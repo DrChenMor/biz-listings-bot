@@ -10,6 +10,9 @@ import { acquisitionsId, businessFolders, folderName, passedId } from "./drive";
 import { binFile, connection, createFolder, disconnect, DriveDisconnected, moveFile, renameFile, saveDoc, startUpload } from "./google";
 import { isKind, SHEETS, worksheetHtml } from "./worksheets";
 import { logEvent } from "./log";
+import { queueDraft } from "./drafts";
+import { buttonFor } from "./steps";
+import { DEFAULT_TEMPLATES, unknownPlaceholders } from "./templates";
 
 export async function signIn(form: FormData): Promise<void> {
   const name = String(form.get("name") || "");
@@ -502,4 +505,100 @@ export async function deleteWatchRule(form: FormData): Promise<void> {
   const { data } = await db().from("watch_rules").delete().eq("id", Number(form.get("id"))).select("name").maybeSingle();
   if (data) await logEvent("action", `Stopped watching "${data.name}"`, null, who, "/find");
   redirect("/find");
+}
+
+/**
+ * A deal button: queue the stage's email as a Gmail draft (the Apps Script makes it within 5 minutes) and move the
+ * business on. The stage the page showed comes with the press, so a second press after the move does nothing.
+ */
+export async function pressButton(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id"));
+  const shown = String(form.get("stage"));
+  const { data: tracked } = await db().from("tracking").select("stage").eq("business_id", id).maybeSingle();
+  const button = buttonFor(shown);
+  if (!button || tracked?.stage !== shown) redirect(link(id));
+  if (button.template) {
+    const problem = await queueDraft(id, button.template, who);
+    if (problem) redirect(`${link(id)}?draft=blocked`);
+  }
+  await moveTo(id, button.to, who);
+  await note(id, who, button.template ? `Pressed ${button.label}: the email is on its way to Gmail drafts` : `Pressed ${button.label}`);
+  redirect(back(form, link(id)));
+}
+
+/** Queue a follow-up draft, from Today or the business's page. The stage stays as it is. */
+export async function draftFollowUp(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id"));
+  const key = String(form.get("template"));
+  if (!/^follow_up_[123]$/.test(key)) throw new Error("Not a follow-up");
+  const problem = await queueDraft(id, key, who);
+  if (problem) redirect(`${link(id)}?draft=blocked`);
+  await note(id, who, `${DEFAULT_TEMPLATES[key].name}: the email is on its way to Gmail drafts`);
+  redirect(back(form, link(id)));
+}
+
+/** A draft Gmail refused, queued again; or a queued or refused one taken back. */
+export async function retryDraft(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = Number(form.get("draft"));
+  const { data } = await db().from("drafts").update({ status: "queued", error: null }).eq("id", id).eq("status", "failed").select("business_id").maybeSingle();
+  if (data) await note(data.business_id, who, "Asked for the draft again");
+  redirect(data ? link(data.business_id) : "/");
+}
+
+export async function cancelDraft(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = Number(form.get("draft"));
+  const { data } = await db().from("drafts").update({ status: "cancelled" }).eq("id", id).in("status", ["queued", "failed"]).select("business_id").maybeSingle();
+  if (data) await note(data.business_id, who, "Took a draft back before it reached Gmail");
+  redirect(data ? link(data.business_id) : "/");
+}
+
+export async function setMeeting(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id"));
+  const day = String(form.get("meeting_on") || "") || null;
+  await saveTracking(id, { meeting_on: day });
+  await note(id, who, day ? `First meeting on ${day}` : "Cleared the meeting date");
+  redirect(link(id));
+}
+
+export async function saveTemplate(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const key = String(form.get("key"));
+  const subject = String(form.get("subject") || "").trim();
+  const body = String(form.get("body") || "").replace(/\r\n/g, "\n").trim();
+  if (!DEFAULT_TEMPLATES[key] || !subject || !body) redirect("/templates?saved=empty");
+  const unknown = unknownPlaceholders(subject + body);
+  if (unknown.length) redirect(`/templates?unknown=${encodeURIComponent(unknown.join(","))}#${key}`);
+  const { error } = await db().from("templates").upsert({ key, subject, body, updated_by: who, updated_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
+  await logEvent("action", `Changed the ${DEFAULT_TEMPLATES[key].name} email`, null, who, "/templates");
+  redirect(`/templates?saved=${key}#${key}`);
+}
+
+export async function resetTemplate(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const key = String(form.get("key"));
+  const { error } = await db().from("templates").delete().eq("key", key);
+  if (error) throw new Error(error.message);
+  await logEvent("action", `Put the ${DEFAULT_TEMPLATES[key]?.name ?? key} email back to the starting version`, null, who, "/templates");
+  redirect(`/templates?saved=${key}#${key}`);
+}
+
+export async function saveSettings(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const booking = String(form.get("booking_link") || "").trim();
+  const name = String(form.get("my_name") || "").trim();
+  if (booking && !/^https:\/\/\S+$/.test(booking)) redirect("/templates?saved=badlink#settings");
+  const at = new Date().toISOString();
+  const { error } = await db().from("settings").upsert([
+    { key: "booking_link", value: booking, updated_by: who, updated_at: at },
+    { key: "my_name", value: name || "Tom", updated_by: who, updated_at: at },
+  ]);
+  if (error) throw new Error(error.message);
+  await logEvent("action", "Changed the email settings", null, who, "/templates");
+  redirect("/templates?saved=settings#settings");
 }

@@ -62,10 +62,12 @@ export async function buildDigest(site: string): Promise<Digest> {
 
   if (due.length) {
     sections.push({
-      title: "Follow up today", note: "Approached, and no contact for a week or more.",
+      title: "Follow up today", note: "Approached and no reply. Open the business to draft the follow-up in Gmail.",
       items: due.slice(0, MAX).map((d) => ({
-        title: d.name, detail: d.last ? `${d.days} days since the last contact` : "No approach date yet", href: `${site}${d.page}`,
-        action: d.follow ? { label: "Follow up", href: d.follow } : undefined,
+        title: d.name, href: `${site}${d.page}`,
+        detail: d.next.kind === "archive" ? `Three follow-ups and no reply in ${d.days} days: archive it?`
+          : `Follow-up ${d.next.number} due, ${d.days} days since the approach`,
+        action: { label: d.next.kind === "archive" ? "Open" : "Draft it", href: `${site}${d.page}` },
       })),
       more: due.length > MAX ? { label: `${due.length - MAX} more on Today`, href: site } : undefined,
     });
@@ -119,7 +121,7 @@ export async function buildDigest(site: string): Promise<Digest> {
 
   const acts = (actRes.data ?? []) as unknown as { who: string; text: string; business_id: string; businesses: { name: string } | null }[];
   const people = acts.filter((a) => a.who === "Tom" || a.who === "Chen");
-  const forward = new Set(["Approached", "NDA signed", "Documents in", "First meet", "Deal analysis", "Pitch / offer", "Term sheet", "Due diligence", "Deal closed", "Completion"]);
+  const forward = new Set(["Approached", "NDA signed", "Documents in", "First meet", "Deal analysis", "Deal bundle", "Pitch / offer", "Term sheet", "Due diligence", "Deal closed", "Completion"]);
   const moved = [...new Set(people.filter((a) => a.text.startsWith("Moved to ") && forward.has(a.text.slice(9))).map((a) => a.businesses?.name?.split(/[|–-]/)[0].trim().slice(0, 40) ?? ""))].filter(Boolean);
   const line = encouragement({
     moved, emailed: new Set((outRes.data ?? []).map((m) => m.business_id)).size,

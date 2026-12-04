@@ -1,38 +1,55 @@
 /**
- * Businesses that need a follow-up: approached, and no email or follow-up for a week or more. The dates come from
- * Tom's own emails (the email copier) and the "Followed up today" button, so the list keeps itself up to date.
+ * Businesses that need a follow-up: approached, no reply since Tom's last email, and the next follow-up's day has
+ * come (5, 12 and 20 days after the approach; after the third, Archive is suggested). The rule is in steps.ts; this
+ * gathers the dates from Tom's own emails (the email copier), the drafts and the "Followed up" dates.
  */
 import { db, link, nameOf, today } from "./db";
-import { followUpLink } from "./mail";
+import { followUpLink, perthDay } from "./mail";
+import { FOLLOW_UP_DAYS, followUpDue, type FollowUp } from "./steps";
+import { NOT_SENT_AFTER_DAYS } from "./outcomes";
 
-export const FOLLOW_UP_AFTER_DAYS = 7;
+export { FOLLOW_UP_DAYS };
 
-export type Due = { id: string; name: string; days: number; last: string; page: string; follow: string | null };
-
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 864e5);
+export type Due = {
+  id: string; name: string; days: number; last: string; page: string; follow: string | null; next: FollowUp; canDraft: boolean;
+};
 
 export async function followUpsDue(): Promise<Due[]> {
-  const [{ data: tracked }, { data: contacts }, { data: threads }] = await Promise.all([
-    db().from("tracking").select("business_id, display_name, approached_on, followed_up_on, archived_at, businesses(name, status)")
-      .eq("stage", "Approached").is("archived_at", null),
-    db().from("contacts").select("business_id, email, name"),
-    db().from("mail").select("business_id, thread_id, sent_at").not("thread_id", "is", null).order("sent_at", { ascending: false }).limit(1000),
+  const { data: tracked, error } = await db().from("tracking")
+    .select("business_id, display_name, approached_on, followed_up_on, archived_at, businesses(name, status)")
+    .eq("stage", "Approached").is("archived_at", null);
+  if (error) throw new Error(error.message);
+  const ids = (tracked ?? []).map((t) => t.business_id);
+  if (!ids.length) return [];
+  const [{ data: contacts }, { data: mail }, { data: drafts }] = await Promise.all([
+    db().from("contacts").select("business_id, email, name").in("business_id", ids),
+    db().from("mail").select("business_id, thread_id, sent_at, incoming").in("business_id", ids).order("sent_at", { ascending: false }).limit(2000),
+    db().from("drafts").select("business_id, template, status, in_gmail_at").in("business_id", ids).in("status", ["queued", "in_gmail", "sent"]),
   ]);
   const now = today();
-  return ((tracked ?? []) as unknown as {
+  const stale = Date.now() - NOT_SENT_AFTER_DAYS * 864e5;
+  const out: Due[] = [];
+  for (const t of (tracked ?? []) as unknown as {
     business_id: string; display_name: string | null; approached_on: string | null; followed_up_on: string | null;
     businesses: { name: string; status: string | null } | null;
-  }[])
-    .filter((t) => t.businesses && t.businesses.status !== "Removed")
-    .map((t) => {
-      const last = [t.approached_on, t.followed_up_on].filter(Boolean).sort().pop() ?? null;
-      const name = nameOf(t.businesses!, t);
-      return {
-        id: t.business_id, name, last: last ?? "", days: last ? daysBetween(last, now) : 999, page: link(t.business_id),
-        follow: followUpLink(name, (contacts ?? []).filter((c) => c.business_id === t.business_id),
-          (threads ?? []).find((m) => m.business_id === t.business_id)?.thread_id ?? null),
-      };
-    })
-    .filter((d) => d.days >= FOLLOW_UP_AFTER_DAYS)
-    .sort((a, b) => b.days - a.days);
+  }[]) {
+    if (!t.businesses || t.businesses.status === "Removed") continue;
+    const own = (drafts ?? []).filter((d) => d.business_id === t.business_id);
+    const reply = (mail ?? []).find((m) => m.business_id === t.business_id && m.incoming);
+    const next = followUpDue({
+      approachedOn: t.approached_on, lastFollowUpOn: t.followed_up_on, today: now,
+      followUpsSent: own.filter((d) => d.template.startsWith("follow_up_") && d.status === "sent").length,
+      lastReplyOn: reply ? perthDay(reply.sent_at) : null,
+      draftWaiting: own.some((d) => d.status === "queued" || (d.status === "in_gmail" && Date.parse(d.in_gmail_at ?? "") > stale)),
+    });
+    if (!next) continue;
+    const name = nameOf(t.businesses, t);
+    const mine = (contacts ?? []).filter((c) => c.business_id === t.business_id);
+    const last = [t.approached_on, t.followed_up_on].filter(Boolean).sort().pop() ?? "";
+    out.push({
+      id: t.business_id, name, days: next.days, last, page: link(t.business_id), next, canDraft: mine.length > 0,
+      follow: followUpLink(name, mine, (mail ?? []).find((m) => m.business_id === t.business_id && m.thread_id)?.thread_id ?? null),
+    });
+  }
+  return out.sort((a, b) => b.days - a.days);
 }

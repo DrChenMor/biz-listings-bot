@@ -1,14 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
 
-/** The deal flow, in order. Passed sits outside it. */
-export const STAGES = ["Shortlist", "Approached", "NDA signed", "Documents in", "First meet", "Deal analysis", "Pitch / offer",
-  "Term sheet", "Due diligence", "Deal re-work", "Deal closed", "Completion"];
-export const PASSED = "Passed";
+export { NEXT_STAGE, PASSED, STAGES } from "./stages.ts";
 
-/** Where Move on takes a business. Due diligence that goes well closes the deal; a re-worked deal is pitched again. */
-export const NEXT_STAGE: Record<string, string> = Object.fromEntries(STAGES.slice(0, -1).map((stage, i) => [stage, STAGES[i + 1]]));
-NEXT_STAGE["Due diligence"] = "Deal closed";
-NEXT_STAGE["Deal re-work"] = "Pitch / offer";
+/** Tom's deals Gmail: the copier reads it and the deal buttons' drafts go into it. */
+export const DEALS_INBOX = "contacttomharari@gmail.com";
 
 /** Businesses added straight into the pipeline, not found by a bot. */
 export const BY_HAND = "Added by hand";
@@ -37,6 +32,7 @@ export type Tracking = {
   location: string | null; product: string | null; selling_reason: string | null; asking_price: number | null; turnover: number | null;
   expenses: number | null; profit: number | null; under_management: string | null; approached_on: string | null; followed_up_on: string | null;
   drive_folder_id: string | null; display_name: string | null; archived_at: string | null; archived_by: string | null;
+  meeting_on?: string | null;
 };
 
 /** The business's real name once someone has set it, or else the listing's headline. */

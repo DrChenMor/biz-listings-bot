@@ -262,3 +262,9 @@ select.mark { cursor: pointer; padding-right: 6px; }
 .tag.drop { background: #e6f6ec; border-color: #9fd8b3; color: #17663a; }
 .duerow { display: flex; flex-direction: column; gap: 2px; }
 .digestframe { width: 100%; max-width: 640px; height: 900px; border: 1px solid var(--line); border-radius: 18px; background: #f7f5ff; }
+
+/* Deal buttons: the numbers table on the Log page, and the template editor. */
+table.mini { min-width: 560px; }
+table.mini th, table.mini td { padding: 6px 8px; }
+textarea.input { width: 100%; min-height: 120px; resize: vertical; font: inherit; line-height: 1.5; padding: 10px 12px; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }

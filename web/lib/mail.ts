@@ -4,7 +4,8 @@
  * script adds to that business's Communication doc. No AI: matching is by the contacts Tom adds to each business.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
-import { db, nameOf } from "./db";
+import { db, DEALS_INBOX, nameOf } from "./db";
+import { draftSeen } from "./drafts";
 
 export type IncomingMail = {
   id: string; threadId?: string; date: string; from: string; to?: string; cc?: string; subject?: string; body?: string;
@@ -111,7 +112,7 @@ export function byListingNumber(mail: IncomingMail, businesses: Map<string, Busi
 }
 
 /** Perth calendar day of an email, as the database stores dates: 2026-11-17. */
-function perthDay(iso: string): string {
+export function perthDay(iso: string): string {
   return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Australia/Perth" });
 }
 
@@ -128,8 +129,6 @@ export async function datesFromTomsEmail(businessId: string, sentAt: string): Pr
   else if (day > data.approached_on && (!data.followed_up_on || day > data.followed_up_on)) change.followed_up_on = day;
   if (Object.keys(change).length) await db().from("tracking").update(change).eq("business_id", businessId);
 }
-
-const DEALS_INBOX = "contacttomharari@gmail.com";
 
 const IGNORED_SENDER = /(no-?reply|do-?not-?reply|notifications?|mailer-daemon|postmaster|newsletter|alerts?)@/i;
 
@@ -197,6 +196,7 @@ export async function saveMail(batch: IncomingMail[]): Promise<{ id: string; tar
       if (error && error.code !== "23505") throw new Error(error.message);
       if (error) continue;
       if (!incoming) await datesFromTomsEmail(id, mail.date);
+      await draftSeen(id, { threadId: mail.threadId ?? null, date: mail.date, body: newPart(mail.body), incoming });
       await db().from("activity").insert({
         business_id: id, who: "Email copier",
         text: `${incoming ? `Email from ${displayName(mail.from)}` : `Tom emailed ${displayName(mail.to)}`}${mail.subject ? `: ${mail.subject}` : ""}`.slice(0, 300),
@@ -225,4 +225,9 @@ export function followUpLink(businessName: string, contacts: { email: string; na
     body: `Hi ${first || "there"},\n\nI'm following up on ${businessName}. Is it still available, and could we take the next step?\n\nKind regards,\nTom`,
   });
   return `https://mail.google.com/mail/?${params}`;
+}
+
+/** Opens one draft in Tom's deals Gmail. */
+export function draftLink(messageId: string): string {
+  return `https://mail.google.com/mail/?authuser=${encodeURIComponent(DEALS_INBOX)}#drafts?compose=${encodeURIComponent(messageId)}`;
 }

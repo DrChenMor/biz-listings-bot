@@ -29,6 +29,8 @@ export default async function Sources({ searchParams }: { searchParams: Promise<
   await checkConnection();
   const drive = await connection();
   const brokenAt = drive ? null : await brokenSince();
+  const { count: stuck } = await db().from("drafts").select("id", { count: "exact", head: true })
+    .eq("status", "queued").lt("made_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
   const copier = (runs ?? []).find((r: { site: string }) => r.site === "email copier") as { started: string; result: string } | undefined;
 
   return (
@@ -54,7 +56,8 @@ export default async function Sources({ searchParams }: { searchParams: Promise<
       </section>
       <section className="card" style={{ marginBottom: 20 }} id="email-copier">
         <h2>Email copier</h2>
-        <p>A small script in Tom&apos;s deals Google account copies emails with each business&apos;s contacts into its Communication doc and its page, every morning at 7. It can only read Gmail: it can&apos;t send, delete or change any email.</p>
+        <p>A small script in Tom&apos;s deals Google account copies emails with each business&apos;s contacts into its Communication doc and its page, every hour, and puts the emails the deal buttons write into Gmail&apos;s Drafts within 5 minutes. It never sends them and never deletes or changes an email; the only email it sends is the morning update, to Tom, at 7.</p>
+        {stuck ? <p className="note warn">{stuck} draft{stuck > 1 ? "s have" : " has"} waited more than 15 minutes to reach Gmail. The script in Tom&apos;s account needs the update below.</p> : null}
         {copier ? <p className={copier.result.startsWith("ok") ? "note" : "note warn"}>Last run {copier.started}: {copier.result}</p>
           : <p className="lsub">Not set up yet. Tom sets it up once, in about five minutes:</p>}
         <details className="more" open={!copier}>
@@ -65,7 +68,16 @@ export default async function Sources({ searchParams }: { searchParams: Promise<
             <li>Back in the editor, replace everything in <b>appsscript.json</b> with <a href="/api/mail/script?file=manifest" target="_blank">this</a>, and everything in <b>Code.gs</b> with <a href="/api/mail/script" target="_blank">this</a>. Save.</li>
             <li>In <b>Project Settings</b>, under <b>Script properties</b>, add <code>DEAL_DESK_URL</code> = <code>https://deal-desk-red.vercel.app</code> and <code>DEAL_DESK_KEY</code> = the key Chen sends you privately.</li>
             <li>Pick <b>setup</b> in the function menu and press <b>Run</b>. Google warns the app isn&apos;t verified, because it&apos;s your own script: choose Advanced, then Go to the project, and allow it to view your email and edit Drive and Docs.</li>
-            <li>That&apos;s it. It runs every morning. To run it now, pick <b>copyEmails</b> and press Run.</li>
+            <li>That&apos;s it. It copies email every hour and makes drafts every 5 minutes. To run it now, pick <b>copyAllEmails</b> and press Run.</li>
+          </ol>
+        </details>
+        <details className="more" open={Boolean(stuck)} style={{ marginTop: 8 }}>
+          <summary>Update it for the deal buttons (once, if it was set up before December 2026)</summary>
+          <ol className="steps">
+            <li>Signed in as <b>contacttomharari@gmail.com</b>, open the &quot;Deal desk email copier&quot; project in <a href="https://script.google.com/home" target="_blank" rel="noreferrer">Apps Script</a>.</li>
+            <li>Replace everything in <b>appsscript.json</b> with <a href="/api/mail/script?file=manifest" target="_blank">this</a>, and everything in <b>Code.gs</b> with <a href="/api/mail/script" target="_blank">this</a>. Save.</li>
+            <li>Pick <b>setup</b> and press <b>Run</b>. Google asks again, because the script now also needs to <b>manage drafts</b>: Google&apos;s wording is &quot;manage drafts and send emails&quot;, but the script only makes drafts. Allow it.</li>
+            <li>Done: it now copies email every hour, makes drafts every 5 minutes, and sends the morning update at 7.</li>
           </ol>
         </details>
       </section>

@@ -1,4 +1,4 @@
-import { Bot, Database, KanbanSquare, LogOut, ScrollText, Search, Sun } from "lucide-react";
+import { Bot, Database, KanbanSquare, LogOut, Mail, ScrollText, Search, Sun } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { signOut } from "@/lib/actions";
@@ -8,6 +8,7 @@ const SCREENS = [
   { href: "/", label: "Today", icon: Sun },
   { href: "/find", label: "Find", icon: Search },
   { href: "/pipeline", label: "Pipeline", icon: KanbanSquare },
+  { href: "/templates", label: "Templates", icon: Mail },
   { href: "/agent", label: "Agent", icon: Bot },
   { href: "/sources", label: "Sources", icon: Database },
   { href: "/log", label: "Log", icon: ScrollText },

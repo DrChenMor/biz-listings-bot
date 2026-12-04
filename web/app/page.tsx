@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
 import { db, link, nameOf, when } from "@/lib/db";
-import { FOLLOW_UP_AFTER_DAYS, followUpsDue } from "@/lib/followups";
+import { archiveBusiness, draftFollowUp } from "@/lib/actions";
+import { followUpsDue } from "@/lib/followups";
+import { DEFAULT_TEMPLATES } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
 
@@ -43,14 +45,26 @@ export default async function Today() {
       </div>
       <div className="cards">
         <section className="card"><h2>Follow up due {due.length ? <span className="lsub">({due.length})</span> : null}</h2>
-          <p className="lsub">Approached, and no email or follow-up for {FOLLOW_UP_AFTER_DAYS} days or more. Oldest first.</p>
+          <p className="lsub">Approached and no reply. Follow-ups at 5, 12 and 20 days; each button drafts the email in Gmail for you to send.</p>
           {due.length ? due.slice(0, 8).map((d) => (
             <div className="item duerow" key={d.id}>
               <Link href={d.page} className="ltitle">{d.name}</Link>
-              <span className="lsub">{d.last ? `${d.days} days since ${when(d.last)}` : "No approach date yet"}
-                {d.follow ? <> · <a href={d.follow} target="_blank" rel="noreferrer">Follow up</a></> : <> · <Link href={d.page}>add a contact to email them</Link></>}</span>
+              <span className="lsub">{d.days} days since the approach
+                {d.next.kind === "archive" ? " · three follow-ups and no reply" : !d.canDraft ? <> · <Link href={d.page}>add a contact to email them</Link></> : null}</span>
+              {d.next.kind === "follow_up" && d.canDraft ? (
+                <form action={draftFollowUp}>
+                  <input type="hidden" name="id" value={d.id} /><input type="hidden" name="template" value={d.next.template} /><input type="hidden" name="back" value="/" />
+                  <button type="submit" className="plain">Draft {DEFAULT_TEMPLATES[d.next.template].name.toLowerCase()}</button>
+                </form>
+              ) : null}
+              {d.next.kind === "archive" ? (
+                <form action={archiveBusiness}>
+                  <input type="hidden" name="id" value={d.id} /><input type="hidden" name="move_folder" value="yes" /><input type="hidden" name="back" value="/" />
+                  <button type="submit" className="plain dark">Archive</button>
+                </form>
+              ) : null}
             </div>
-          )) : <p className="lsub">Nothing due. Every approached business has had contact this week.</p>}
+          )) : <p className="lsub">Nothing due. Every approached business has a reply or a follow-up in hand.</p>}
           {due.length > 8 ? <Link className="lsub" href="/pipeline?stage=Approached">and {due.length - 8} more on the Pipeline</Link> : null}
         </section>
         <section className="card"><h2>Do next</h2>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AgentCard } from "@/components/agent-card";
 import { ConfirmButton } from "@/components/confirm-button";
+import { DealButtonsCard } from "@/components/deal-buttons";
 import { DealCardForm } from "@/components/deal-card";
 import { OverviewCard } from "@/components/overview";
 import { DriveCard } from "@/components/drive-card";
@@ -11,6 +12,7 @@ import { NameSuggestion, NameSuggestions } from "@/components/name-suggestions";
 import { Shell } from "@/components/shell";
 import { addNote, archiveBusiness, deleteBusiness, restoreBusiness, setNextStep } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
+import { followUpsDue } from "@/lib/followups";
 import { Business, BY_HAND, db, Fact, link, nameOf, routeClass, Tracking, when } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +27,9 @@ export default async function BusinessPage({ params, searchParams }: {
 }) {
   const user = await requireUser();
   const id = decodeURIComponent((await params).id);
-  const driveNote = DRIVE_NOTES[(await searchParams).drive ?? ""];
+  const query = await searchParams;
+  const driveNote = DRIVE_NOTES[query.drive ?? ""];
+  const draftBlocked = query.draft === "blocked";
   const { data } = await db().from("businesses").select("*").eq("id", id).maybeSingle();
   if (!data) notFound();
   const b = data as Business;
@@ -36,6 +40,8 @@ export default async function BusinessPage({ params, searchParams }: {
   const name = nameOf(b, tracking);
   const { data: review } = await db().from("reviews").select("mark").eq("business_id", id).maybeSingle();
   const { data: nameData } = await db().from("name_suggestions").select("id, business_id, name, source, evidence").eq("business_id", id).eq("status", "new").order("found_at");
+  const followUp = tracking?.stage === "Approached" && !tracking.archived_at
+    ? (await followUpsDue()).find((d) => d.id === id)?.next ?? null : null;
   const mark = tracking?.archived_at ? "Archived" : tracking?.stage === "Passed" ? "Passed" : tracking ? "In pipeline" : review?.mark ?? "Not reviewed";
 
   return (
@@ -55,6 +61,7 @@ export default async function BusinessPage({ params, searchParams }: {
         </div>
       </div>
       {driveNote ? <p className="note warn" role="status">{driveNote}</p> : null}
+      {draftBlocked ? <p className="note warn" role="status">The draft wasn&apos;t made. The Next move card says what&apos;s missing.</p> : null}
       <NameSuggestions suggestions={(nameData ?? []) as NameSuggestion[]} back={link(b.id)} />
       {tracking?.archived_at ? (
         <div className="note warn archived" role="status">
@@ -81,6 +88,7 @@ export default async function BusinessPage({ params, searchParams }: {
           {b.description ? <section className="card"><h2>In their words</h2><div className="writing">{b.description.replace(/\*\*/g, "")}</div></section> : null}
         </div>
         <div className="stack">
+          {tracking && !tracking.archived_at ? <DealButtonsCard business={b} tracking={tracking} followUp={followUp} /> : null}
           <DealCardForm business={b} tracking={tracking} />
           <DriveCard business={b} tracking={tracking} />
           {tracking ? <ContactsCard id={b.id} name={name} /> : null}
