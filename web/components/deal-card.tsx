@@ -15,7 +15,8 @@ export async function DealCardForm({ business, tracking }: { business: Business;
   return (
     <>
       <section className="card"><h2>{tracking ? "Stage and dates" : "Add to pipeline"}</h2>
-        <form action={saveDealCard} className="fieldgrid">
+        {/* Keyed on what the buttons change, so a stale stage can't be saved back over a button's move. */}
+        <form action={saveDealCard} className="fieldgrid" key={`${tracking?.stage}|${tracking?.approached_on}|${tracking?.followed_up_on}`}>
           <input type="hidden" name="id" value={business.id} />
           <label className="field">Stage
             <select name="stage" defaultValue={tracking?.stage ?? "Shortlist"}>{[...STAGES, PASSED].map((s) => <option key={s}>{s}</option>)}</select>

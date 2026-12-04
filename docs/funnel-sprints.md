@@ -101,3 +101,18 @@ Problems (Gmail refusing a draft, the script failing) go to the Log page's Probl
   updates the script from the Sources page (Google will ask him to allow "manage drafts").
 - Known gap: if the website is down at the moment the script reports a draft, the next run makes that draft again.
   Rare; watch the Log page for it.
+
+### Sprint 1 test run, 4 December 2026: local test database
+
+- `cd web && npm run testdb` builds a local copy of the database (Postgres + PostgREST from Homebrew, no Docker)
+  from the migration files, with 8 made-up businesses, and writes `web/.env.development.local` so `npm run dev`
+  uses it. `npm run testdb stop` stops it. Delete `.env.development.local` to point `npm run dev` back at Supabase.
+- All 16 migrations, including the new one, load cleanly into plain Postgres.
+- Pressed every button in the browser: Interested, Meet (blocked until the booking link was set, then a reply in
+  the thread), Continue, Bundle, Pitch (greets "Dr Max Smith" as Max, flags the [ ] part), follow-up 1 from Today;
+  Archive suggested after three follow-ups. Played the Apps Script with curl: wrong key refused; drafts reported
+  in Gmail or refused; Tom's unchanged Meet counted "sent as is", his rewritten Interested "edited, 25% kept", and
+  Sam's reply counted. The Log page numbers matched.
+- Found and fixed: after a button moved the stage, the "Stage and dates" box kept showing the old stage until a
+  reload, so pressing its Save would have moved the business back. And a refused follow-up still offered a second
+  "Draft follow-up" next to Try again.

@@ -5,7 +5,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test \"tests/**/*.test.ts\""
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "testdb": "bash scripts/testdb.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.118.0",

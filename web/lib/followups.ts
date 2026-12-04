@@ -24,7 +24,7 @@ export async function followUpsDue(): Promise<Due[]> {
   const [{ data: contacts }, { data: mail }, { data: drafts }] = await Promise.all([
     db().from("contacts").select("business_id, email, name").in("business_id", ids),
     db().from("mail").select("business_id, thread_id, sent_at, incoming").in("business_id", ids).order("sent_at", { ascending: false }).limit(2000),
-    db().from("drafts").select("business_id, template, status, in_gmail_at").in("business_id", ids).in("status", ["queued", "in_gmail", "sent"]),
+    db().from("drafts").select("business_id, template, status, in_gmail_at").in("business_id", ids).in("status", ["queued", "in_gmail", "failed", "sent"]),
   ]);
   const now = today();
   const stale = Date.now() - NOT_SENT_AFTER_DAYS * 864e5;
@@ -40,7 +40,8 @@ export async function followUpsDue(): Promise<Due[]> {
       approachedOn: t.approached_on, lastFollowUpOn: t.followed_up_on, today: now,
       followUpsSent: own.filter((d) => d.template.startsWith("follow_up_") && d.status === "sent").length,
       lastReplyOn: reply ? perthDay(reply.sent_at) : null,
-      draftWaiting: own.some((d) => d.status === "queued" || (d.status === "in_gmail" && Date.parse(d.in_gmail_at ?? "") > stale)),
+      // A refused draft is still in hand: Try again or Take back on its card, not a second copy.
+      draftWaiting: own.some((d) => d.status === "queued" || d.status === "failed" || (d.status === "in_gmail" && Date.parse(d.in_gmail_at ?? "") > stale)),
     });
     if (!next) continue;
     const name = nameOf(t.businesses, t);
