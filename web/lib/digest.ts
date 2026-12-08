@@ -4,6 +4,7 @@
  * No AI: the encouraging line is picked from what actually happened, worded a little differently each day.
  */
 import { db, money, nameOf, today } from "./db";
+import { spendingAlert } from "./budget";
 import { followUpsDue } from "./followups";
 import { fits, WatchRule, Watchable } from "./watch";
 
@@ -45,7 +46,7 @@ export function encouragement(stats: { moved: string[]; emailed: number; filed: 
 export async function buildDigest(site: string): Promise<Digest> {
   const since = new Date(Date.now() - 24 * 3600e3).toISOString();
   const page = (id: string) => `${site}/b/${encodeURIComponent(id)}`;
-  const [due, mailRes, ruleRes, newRes, dropRes, endedRes, actRes, outRes] = await Promise.all([
+  const [due, mailRes, ruleRes, newRes, dropRes, endedRes, actRes, outRes, aiAlert] = await Promise.all([
     followUpsDue(),
     db().from("mail").select("business_id, sender, subject, body, sent_at, businesses(name)").eq("incoming", true).gte("saved_at", since).order("sent_at", { ascending: false }).limit(20),
     db().from("watch_rules").select("id, name, filters"),
@@ -56,6 +57,7 @@ export async function buildDigest(site: string): Promise<Digest> {
     db().from("tracking").select("business_id, display_name, stage, archived_at, businesses!inner(name, ended_at)").is("archived_at", null).gte("businesses.ended_at", since),
     db().from("activity").select("who, text, business_id, businesses(name)").gte("at", since).limit(500),
     db().from("mail").select("business_id").eq("incoming", false).gte("sent_at", since),
+    spendingAlert().catch(() => null),
   ]);
   const rules = (ruleRes.data ?? []) as WatchRule[];
   const sections: Section[] = [];
@@ -128,6 +130,10 @@ export async function buildDigest(site: string): Promise<Digest> {
     filed: people.filter((a) => a.text.startsWith("Added ") && a.text.includes("Drive folder")).length,
     named: people.filter((a) => a.text.startsWith("Renamed to ")).length, due: due.length,
   });
+
+  if (aiAlert) {
+    sections.push({ title: "AI spending", items: [{ title: "Worth a look", detail: aiAlert, href: `${site}/ai`, action: { label: "See spending", href: `${site}/ai` } }] });
+  }
 
   const counts = [due.length && plural(due.length, "follow-up"), mail.length && plural(mail.length, "new email"), fresh.length && plural(fresh.length, "new match", "new matches")].filter(Boolean);
   const subject = counts.length ? `Deal desk: ${counts.join(", ")}` : "Deal desk: your morning update";

@@ -3,6 +3,7 @@ import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
 import { db, link, nameOf, PASSED, when } from "@/lib/db";
 import { archiveBusiness, draftFollowUp } from "@/lib/actions";
+import { spendingAlert } from "@/lib/budget";
 import { followUpsDue } from "@/lib/followups";
 import { DEFAULT_TEMPLATES } from "@/lib/templates";
 import { QuickList, QuickRow, StageTiles } from "@/components/quick-list";
@@ -19,7 +20,7 @@ export default async function Today() {
   const user = await requireUser();
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   // Everything at once: one round trip's wait instead of eight in a row.
-  const [forSale, practices, privateSellers, newThisWeek, { data: steps }, { data: fresh }, { data: runs }, due, { data: pipe }] = await Promise.all([
+  const [forSale, practices, privateSellers, newThisWeek, { data: steps }, { data: fresh }, { data: runs }, due, { data: pipe }, aiAlert] = await Promise.all([
     count((q) => q.eq("kind", "sale").neq("status", "Removed")),
     count((q) => q.eq("kind", "practice")),
     count((q) => q.eq("route", "Private seller").neq("status", "Removed")),
@@ -33,6 +34,7 @@ export default async function Today() {
     followUpsDue(),
     db().from("tracking").select("business_id, stage, status_note, status_note_at, status_note_by, approached_on, followed_up_on, display_name, product, location, updated_at, businesses(name, suburb, category)")
       .is("archived_at", null).order("updated_at", { ascending: false }),
+    spendingAlert().catch(() => null),
   ]);
   const newest = (fresh ?? []).map((b: any) => ({ ...b, tracking: Array.isArray(b.tracking) ? b.tracking[0] : b.tracking }))
     .filter((b: any) => !b.tracking?.archived_at).slice(0, 8);
@@ -45,6 +47,7 @@ export default async function Today() {
     <Shell user={user} active="/">
       <h1>Today</h1>
       <p className="lede">Real data, copied from the Google Sheet.</p>
+      {aiAlert ? <p className="note warn">{aiAlert} <Link href="/ai">See AI spending</Link></p> : null}
       <div className="stats">
         <Link className="stat" href="/find?area=all"><span className="statnum">{forSale.toLocaleString()}</span><span className="statlab">For sale in WA</span></Link>
         <Link className="stat" href="/find?route=Private+seller&area=all"><span className="statnum">{privateSellers.toLocaleString()}</span><span className="statlab">Private sellers</span></Link>

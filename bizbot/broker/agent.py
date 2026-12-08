@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from . import AgentError, buyer as buyers, forms
 from .buyer import Buyer
+from ..budget import Budget
 from .database import Database
 from .mailbox import Attachment, Mail
 
@@ -79,7 +80,7 @@ def handle_mail(db: Database, mail: Mail, enquiry: dict, mailbox, claude, buyer:
     business = db.rows("businesses", id=f"eq.{enquiry['business_id']}")[0]
     files = _readable(mail.attachments, signing)
     # Read first: if this fails nothing is saved, so the same email is read again next run.
-    reading = reader.read_reply(claude, business, mail, files)
+    reading = reader.read_reply(claude, business, mail, files, Budget(db))
     email = db.add("agent_emails", {"enquiry_id": enquiry["id"], "direction": "in", "message_id": mail.message_id, "sender": mail.sender,
                                     "subject": mail.subject, "body": mail.body, "kind": reading["kind"], "summary": reading["summary"]})
     kinds = {name: "nda" for name in reading["nda_files"]} | {name: "document" for name in reading["document_files"]}
@@ -128,7 +129,7 @@ def _sign_and_return(db: Database, mail: Mail, enquiry: dict, business: dict, fi
     name = next((n for n in nda_files if n in files), None)
     if len(nda_files) != 1 or name is None:
         raise AgentError("The reply didn't hold one clear NDA to sign.")
-    check = reader.read_nda(claude, name, files[name])
+    check = reader.read_nda(claude, name, files[name], Budget(db), business["id"])
     if not check["plain"]:
         raise AgentError(f"This NDA needs a person to read it: {'; '.join(check['concerns'])}")
     if live and not buyer.signature:
@@ -153,7 +154,7 @@ def _evaluate(db: Database, enquiry: dict, business: dict, claude, signing) -> N
         files.append((document["name"], signing.to_pdf(document["name"], db.download(document["path"]))))
     if not files:
         raise AgentError("The reply had information, but no file to evaluate.")
-    summary = reader.evaluate(claude, business, files)
+    summary = reader.evaluate(claude, business, files, Budget(db))
     db.save("evaluations", {"business_id": business["id"], "enquiry_id": enquiry["id"], "summary": summary, "model": reader.EVALUATOR_MODEL}, "business_id")
     db.save("tracking", {"business_id": business["id"], "stage": "Documents in"}, "business_id")
     db.set_status(enquiry, "Evaluated", f"{summary['verdict']}: {summary['headline']}")

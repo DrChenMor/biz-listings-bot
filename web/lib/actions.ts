@@ -691,3 +691,56 @@ export async function createDriveFile(form: FormData): Promise<void> {
   await note(id, who, `Made the Google ${kind === "sheet" ? "Sheet" : "Doc"} ${name} in the Drive folder`);
   redirect(`${link(id)}?drive=made&file=${encodeURIComponent(made.link)}`);
 }
+
+/** The AI spending page: a monthly cap, overall ('all') or for one helper. Blank means no cap of its own. */
+export async function setAiCap(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const helper = String(form.get("helper") || "").trim().slice(0, 80);
+  const raw = String(form.get("cap") ?? "").replace(/[$,\s]/g, "");
+  const cap = raw === "" ? null : Number(raw);
+  if (!helper || (cap !== null && (!Number.isFinite(cap) || cap < 0 || cap > 10_000))) redirect("/ai?saved=badcap#caps");
+  if (helper === "all" && cap === null) redirect("/ai?saved=needcap#caps");
+  const { error } = await db().from("ai_caps").upsert({ helper, monthly_usd: cap, updated_by: who, updated_at: new Date().toISOString() }, { onConflict: "helper" });
+  if (error) throw new Error(error.message);
+  await logEvent("action", helper === "all" ? `Set the monthly AI cap to $${cap}` : `Set ${helper}'s AI cap to ${cap === null ? "none of its own" : `$${cap}`}`, null, who, "/ai");
+  redirect(saved("/ai#caps"));
+}
+
+/** Switches one helper, or every AI helper ('all'), on or off. */
+export async function switchAiHelper(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const helper = String(form.get("helper") || "").trim().slice(0, 80);
+  const on = form.get("on") === "1";
+  if (!helper) redirect("/ai");
+  const { data: row } = await db().from("ai_caps").select("monthly_usd").eq("helper", helper).maybeSingle();
+  const { error } = await db().from("ai_caps").upsert({
+    helper, monthly_usd: row?.monthly_usd ?? (helper === "all" ? 20 : null), enabled: on, updated_by: who, updated_at: new Date().toISOString(),
+  }, { onConflict: "helper" });
+  if (error) throw new Error(error.message);
+  await logEvent("action", `${on ? "Switched on" : "Switched off"} ${helper === "all" ? "every AI helper" : helper}`, null, who, "/ai");
+  redirect(saved("/ai#caps"));
+}
+
+/** Adds or changes a model's price, dollars per million tokens, for any provider. */
+export async function saveAiPrice(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const text = (key: string) => String(form.get(key) ?? "").trim();
+  const num = (key: string) => {
+    const v = text(key).replace(/[$,\s]/g, "");
+    return v === "" ? null : Number(v);
+  };
+  const model = text("model").slice(0, 120), provider = text("provider").toLowerCase().slice(0, 40);
+  const row = {
+    model, provider, input: num("input"), output: num("output"), cache_read: num("cache_read"), cache_write: num("cache_write"),
+    long_over: num("long_over"), long_input: num("long_input"), long_output: num("long_output"), note: text("note").slice(0, 300) || null,
+    updated_by: who, updated_at: new Date().toISOString(),
+  };
+  const numbers = [row.input, row.output, row.cache_read, row.cache_write, row.long_over, row.long_input, row.long_output];
+  if (!model || !provider || row.input === null || row.output === null || numbers.some((v) => v !== null && (!Number.isFinite(v) || v < 0))) {
+    redirect("/ai?saved=badprice#prices");
+  }
+  const { error } = await db().from("ai_prices").upsert(row, { onConflict: "model" });
+  if (error) throw new Error(error.message);
+  await logEvent("action", `Set the price of ${model} (${provider}): $${row.input} in, $${row.output} out per million tokens`, null, who, "/ai");
+  redirect(saved("/ai#prices"));
+}

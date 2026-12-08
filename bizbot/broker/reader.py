@@ -128,22 +128,24 @@ _EVALUATION_SHAPE = {
 }
 
 
-def read_reply(client, business: dict, mail: Mail, files: list[tuple[str, bytes]]) -> dict:
+def read_reply(client, business: dict, mail: Mail, files: list[tuple[str, bytes]], budget=None) -> dict:
     """What kind of reply this is. `files` holds (name, PDF) for each attachment that could be read."""
     names = ", ".join(a.name for a in mail.attachments) or "none"
     letter = f"Attached files: {names}\n\nFrom: {mail.sender}\nSubject: {mail.subject}\n\n<email>\n{mail.body[:MAX_BODY]}\n</email>"
     return _ask(client, READER_MODEL, _REPLY_SYSTEM, [*_documents(files), {"type": "text", "text": f"The enquiry was about: {business['name']}\n\n{letter}"}],
-                _REPLY_SHAPE, 4000)
+                _REPLY_SHAPE, 4000, budget, "Reply reader", business.get("id"))
 
 
-def read_nda(client, name: str, pdf: bytes) -> dict:
-    return _ask(client, READER_MODEL, _NDA_SYSTEM, [*_documents([(name, pdf)]), {"type": "text", "text": "Check this agreement."}], _NDA_SHAPE, 6000)
+def read_nda(client, name: str, pdf: bytes, budget=None, business_id: str | None = None) -> dict:
+    return _ask(client, READER_MODEL, _NDA_SYSTEM, [*_documents([(name, pdf)]), {"type": "text", "text": "Check this agreement."}], _NDA_SHAPE, 6000,
+                budget, "NDA check", business_id)
 
 
-def evaluate(client, business: dict, files: list[tuple[str, bytes]]) -> dict:
+def evaluate(client, business: dict, files: list[tuple[str, bytes]], budget=None) -> dict:
     listing = {key: business.get(key) for key in ("name", "suburb", "price_text", "turnover", "profit", "summary", "description")}
     text = f"The listing, as advertised:\n{json.dumps(listing, default=str)}\n\nEvaluate this business from the attached documents."
-    return _ask(client, EVALUATOR_MODEL, _EVALUATION_SYSTEM, [*_documents(files), {"type": "text", "text": text}], _EVALUATION_SHAPE, 16000)
+    return _ask(client, EVALUATOR_MODEL, _EVALUATION_SYSTEM, [*_documents(files), {"type": "text", "text": text}], _EVALUATION_SHAPE, 16000,
+                budget, "Evaluation", business.get("id"))
 
 
 def _documents(files: list[tuple[str, bytes]]) -> list[dict]:
@@ -154,10 +156,24 @@ def _documents(files: list[tuple[str, bytes]]) -> list[dict]:
     return blocks
 
 
-def _ask(client, model: str, system: str, content: list[dict], shape: dict, max_tokens: int) -> dict:
-    with client.messages.stream(model=model, max_tokens=max_tokens, system=system, messages=[{"role": "user", "content": content}],
-                                output_config={"format": {"type": "json_schema", "schema": shape}}) as stream:
-        message = stream.get_final_message()
+def _ask(client, model: str, system: str, content: list[dict], shape: dict, max_tokens: int, budget, helper: str, business_id: str | None) -> dict:
+    """One call to Claude, inside the AI budget: checked before it runs, and its cost recorded after."""
+    if budget is None:
+        raise AgentError("No AI budget was given, so nothing ran.")
+    messages = [{"role": "user", "content": content}]
+    try:
+        input_tokens = client.messages.count_tokens(model=model, system=system, messages=messages).input_tokens
+    except Exception:  # noqa: BLE001 - counting is only for the estimate; a generous guess keeps the cap safe
+        input_tokens = len(json.dumps(content)) // 2
+    price = budget.check(helper, model, input_tokens, max_tokens, business_id)
+    try:
+        with client.messages.stream(model=model, max_tokens=max_tokens, system=system, messages=messages,
+                                    output_config={"format": {"type": "json_schema", "schema": shape}}) as stream:
+            message = stream.get_final_message()
+    except Exception as problem:
+        budget.record(helper, price, None, business_id, status="error", note=str(problem))
+        raise
+    budget.record(helper, price, message.usage, business_id)
     if message.stop_reason != "end_turn":
         raise AgentError(f"Claude stopped early ({message.stop_reason}), so this wasn't read.")
     return json.loads(next(block.text for block in message.content if block.type == "text"))

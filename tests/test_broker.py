@@ -207,7 +207,7 @@ def test_documents_are_filed_and_evaluated(monkeypatch):
     verdict = {"verdict": "Worth a closer look", "headline": "Steady profit"}
     seen = {}
     monkeypatch.setattr(reader, "read_reply", lambda *a: reading("documents", documents=["im.pdf"]))
-    monkeypatch.setattr(reader, "evaluate", lambda client, business, files: seen.update(files=[n for n, _ in files]) or verdict)
+    monkeypatch.setattr(reader, "evaluate", lambda client, business, files, budget: seen.update(files=[n for n, _ in files]) or verdict)
     agent.handle_mail(db, reply_with("im.pdf"), enquiry, SendingMailbox(), None, TEST_BUYER, live=False)
     assert enquiry["status"] == "Evaluated" and seen["files"] == ["im.pdf"]
     assert db.saved["evaluations"]["summary"] == verdict and db.saved["tracking"]["stage"] == "Documents in"
@@ -246,7 +246,8 @@ def test_the_enquiry_states_only_the_buyers_details():
 
 class FakeStream:
     def __init__(self, stop_reason):
-        self.message = SimpleNamespace(stop_reason=stop_reason, content=[SimpleNamespace(type="text", text='{"kind": "nda"}')])
+        self.message = SimpleNamespace(stop_reason=stop_reason, content=[SimpleNamespace(type="text", text='{"kind": "nda"}')],
+                                       usage={"input_tokens": 10, "output_tokens": 5})
 
     def __enter__(self):
         return self
@@ -259,13 +260,28 @@ class FakeStream:
 
 
 def fake_claude(stop_reason):
-    return SimpleNamespace(messages=SimpleNamespace(stream=lambda **kwargs: FakeStream(stop_reason)))
+    return SimpleNamespace(messages=SimpleNamespace(stream=lambda **kwargs: FakeStream(stop_reason),
+                                                    count_tokens=lambda **kwargs: SimpleNamespace(input_tokens=10)))
+
+
+class OpenBudget:
+    """A budget with room: the budget itself is tested in test_budget.py."""
+    def __init__(self):
+        self.recorded = []
+
+    def check(self, *args):
+        return {"model": "model", "provider": "anthropic"}
+
+    def record(self, helper, price, usage, *args, **kwargs):
+        self.recorded.append(helper)
 
 
 def test_claudes_answer_is_read_only_when_it_finished():
-    assert reader._ask(fake_claude("end_turn"), "model", "system", [], {}, 100) == {"kind": "nda"}
+    spend = OpenBudget()
+    assert reader._ask(fake_claude("end_turn"), "model", "system", [], {}, 100, spend, "Reply reader", None) == {"kind": "nda"}
     with pytest.raises(AgentError):
-        reader._ask(fake_claude("refusal"), "model", "system", [], {}, 100)
+        reader._ask(fake_claude("refusal"), "model", "system", [], {}, 100, spend, "Reply reader", None)
+    assert spend.recorded == ["Reply reader", "Reply reader"], "a refused answer was still paid for"
 
 
 @pytest.fixture(scope="module")
