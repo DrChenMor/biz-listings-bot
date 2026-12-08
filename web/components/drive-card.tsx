@@ -1,4 +1,4 @@
-import { createDriveFolder, linkFolder } from "@/lib/actions";
+import { createDriveFile, createDriveFolder, linkFolder } from "@/lib/actions";
 import { Business, nameOf, Tracking, when } from "@/lib/db";
 import { businessFolders, driveReady, DriveFile, DriveFolder, filesIn, folderLink, kindOf } from "@/lib/drive";
 import { connection } from "@/lib/google";
@@ -23,6 +23,14 @@ export async function DriveCard({ business, tracking }: { business: Business; tr
         <>
           <p><a className="btn" href={folderLink(tracking.drive_folder_id)} target="_blank" rel="noreferrer">Open the folder in Drive</a></p>
           {connected ? <DriveUpload id={business.id} /> : <p className="lsub">Connect Google Drive on the Sources page to add files from here.</p>}
+          {connected ? (
+            <form action={createDriveFile} className="actions newfile">
+              <input type="hidden" name="id" value={business.id} />
+              <input className="input" name="name" aria-label="Name of the new file" placeholder="Name, e.g. Numbers check" />
+              <button type="submit" name="kind" value="sheet" className="btn">New Sheet</button>
+              <button type="submit" name="kind" value="doc" className="btn">New Doc</button>
+            </form>
+          ) : null}
           {files.length ? files.map((file) => (
             <a className="item" key={file.id} href={file.webViewLink} target="_blank" rel="noreferrer">
               <span className="ltitle">{file.name}</span>

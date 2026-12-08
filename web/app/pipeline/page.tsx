@@ -2,6 +2,9 @@ import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { ConfirmButton } from "@/components/confirm-button";
 import { StageSelect } from "@/components/stage-select";
+import { StatusNote } from "@/components/status-note";
+import { SaveButton } from "@/components/save-button";
+import { suggestBusinesses } from "@/lib/suggest";
 import { OverviewInputs, OVERVIEW_ROWS, overviewValues } from "@/components/overview";
 import { NameSuggestion, NameSuggestions } from "@/components/name-suggestions";
 import { addBusiness, addFromFolder, archiveBusiness, binFolder, deleteBusiness, dismissUnmatched, followedUp, linkFolder, linkUnmatched, restoreBusiness, saveDealCard, setStage } from "@/lib/actions";
@@ -23,7 +26,59 @@ const VIEWS: Record<string, { label: string; shows: (r: Row) => boolean }> = {
   archive: { label: "Archive", shows: (r) => Boolean(r.archived_at) },
 };
 
-const stageLink = (stage: string) => `/pipeline?stage=${encodeURIComponent(stage)}`;
+const stageLink = (stage: string, cards = false) => `/pipeline?stage=${encodeURIComponent(stage)}${cards ? "&layout=cards" : ""}`;
+
+/** Days since the last contact: the later of the approach and the last follow-up. */
+const sinceContact = (r: { approached_on: string | null; followed_up_on: string | null }) => {
+  const last = [r.approached_on, r.followed_up_on].filter(Boolean).sort().pop();
+  return last ? Math.round((Date.now() - Date.parse(last)) / 864e5) : null;
+};
+
+/**
+ * Tom's quick view: one line per business (name and product, stage, status note, days since the last contact,
+ * Follow up), grouped by stage. The stage menu moves a business straight away; the note is edited in place.
+ */
+function QuickList({ rows, here, groups, follow }: { rows: Row[]; here: string; groups: string[]; follow: (r: Row) => string | null }) {
+  return (
+    <div className="qlist" role="table" aria-label="Businesses">
+      {groups.map((group) => {
+        const inGroup = rows.filter((r) => group === "Archived" || r.stage === group);
+        if (!inGroup.length) return null;
+        return (
+          <div key={group} role="rowgroup">
+            <div className="qgroup" role="row"><span role="columnheader">{group} <span className="lsub">({inGroup.length})</span></span></div>
+            {inGroup.map((r) => {
+              const b = r.businesses;
+              const name = nameOf(b, r);
+              const card = dealCard(b, r);
+              const days = sinceContact(r);
+              const link_ = follow(r);
+              return (
+                <div className="qrow" role="row" key={r.business_id}>
+                  <span className="qname" role="cell">
+                    <Link href={link(b.id)} className="ltitle" title={name !== b.name ? `Listed as: ${b.name}` : name}>{name}</Link>
+                    <span className="lsub dclip">{[card.product, card.location].filter(Boolean).join(" · ") || "—"}{b.status === "Removed" ? " · listing ended" : ""}</span>
+                  </span>
+                  <span className="qstage" role="cell">
+                    <form action={setStage}>
+                      <StageSelect stages={[...STAGES, PASSED]} current={r.stage} label={`Stage for ${name}`}>
+                        <input type="hidden" name="id" value={b.id} /><input type="hidden" name="back" value={here} />
+                      </StageSelect>
+                    </form>
+                  </span>
+                  <span className="qnote" role="cell"><StatusNote id={b.id} note={r.status_note ?? null} at={r.status_note_at ?? null} by={r.status_note_by ?? null} compact /></span>
+                  <span className="qlast lsub" role="cell">{days === null ? "" : days === 0 ? "contact today" : `${days}d since contact`}</span>
+                  <span className="qact" role="cell">{link_ ? <a href={link_} target="_blank" rel="noreferrer" className="plain dark">Follow up</a>
+                    : r.stage !== "Shortlist" && r.stage !== PASSED ? <Link href={`${link(b.id)}#contacts`} className="plain nocontact" title="No contact yet: emails about it can't be copied">Add contact</Link> : null}</span>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 /** $710k, $3.6M: short enough for a card. */
 function short(value: number): string {
@@ -41,7 +96,8 @@ function CardActions({ row, name, hidden, follow }: { row: Row; name: string; hi
   return (
     <div className="dsmall">
       {!row.archived_at && row.drive_folder_id ? <a className="plain dark" href={folderLink(row.drive_folder_id)} target="_blank" rel="noreferrer">Drive</a> : null}
-      {!row.archived_at && follow ? <a className="plain dark" href={follow} target="_blank" rel="noreferrer" title="Opens Tom's deals Gmail: the last email thread, or a new email to the contacts. You press Send.">Follow up</a> : null}
+      {!row.archived_at && follow ? <a className="plain dark" href={follow} target="_blank" rel="noreferrer" title="Opens Tom's deals Gmail: the last email thread, or a new email to the contacts. You press Send.">Follow up</a>
+        : !row.archived_at && row.stage !== "Shortlist" && row.stage !== PASSED ? <Link href={`${link(row.business_id)}#contacts`} className="plain nocontact">Add contact</Link> : null}
       {!row.archived_at && row.stage === "Approached"
         ? <form action={followedUp}>{hidden()}<button type="submit" className="plain dark">Followed up today</button></form> : null}
       {row.archived_at
@@ -73,6 +129,7 @@ function DealCard({ row, here, names, follow }: { row: Row; here: string; names:
   return (
     <article className="dcard">
       <Link href={link(b.id)} className="dname" title={name !== b.name ? `Listed as: ${b.name}` : name}>{name}</Link>
+      <StatusNote id={b.id} note={row.status_note ?? null} at={row.status_note_at ?? null} by={row.status_note_by ?? null} />
       <NameSuggestions suggestions={names} back={here} compact />
       {b.status === "Removed" ? <span className="pill r-stop">Listing ended</span> : null}
       {/* Tom's rows, always there: what's known, or a dash until someone fills it in. */}
@@ -89,7 +146,7 @@ function DealCard({ row, here, names, follow }: { row: Row; here: string; names:
         <form action={saveDealCard} className="stack">
           {hidden()}
           <OverviewInputs business={b} tracking={row} />
-          <button type="submit" className="btn primary">Save</button>
+          <SaveButton />
         </form>
       </details>
       {dates ? <p className="dline lsub">{dates}</p> : null}
@@ -107,7 +164,12 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const params = await searchParams;
   const stage = params.stage && [...STAGES, PASSED].includes(params.stage) ? params.stage : null;
   const view = stage ? null : params.view && VIEWS[params.view] ? params.view : "active";
-  const here = stage ? stageLink(stage) : view === "active" ? "/pipeline" : `/pipeline?view=${view}`;
+  // The quick view is the default; "layout=cards" shows the big cards. Archived businesses always show as cards,
+  // which carry Restore and Delete.
+  const cards = params.layout === "cards" || view === "archive";
+  const base = stage ? stageLink(stage) : view === "active" ? "/pipeline" : `/pipeline?view=${view}`;
+  const here = params.layout === "cards" ? `${base}${base.includes("?") ? "&" : "?"}layout=cards` : base;
+  const flip = params.layout === "cards" ? base : `${base}${base.includes("?") ? "&" : "?"}layout=cards`;
   const { data, error } = await db().from("tracking").select("*, businesses(*)").order("updated_at", { ascending: false });
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as Row[];
@@ -141,10 +203,17 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   return (
     <Shell user={user} active="/pipeline">
       <h1>Pipeline</h1>
-      <p className="lede">Every business you're working on, and the stage it's at.</p>
+      <div className="phead">
+        <p className="lede">Every business you're working on, and the stage it's at.</p>
+        {view !== "archive" ? <nav className="layoutpick" aria-label="Layout">
+          <Link href={cards ? flip : here} className={cards ? "chip" : "chip on"} aria-current={cards ? undefined : "page"}>Quick view</Link>
+          <Link href={cards ? here : flip} className={cards ? "chip on" : "chip"} aria-current={cards ? "page" : undefined}>Cards</Link>
+        </nav> : null}
+      </div>
       <nav className="stagestrip" aria-label="Views">
         {Object.entries(VIEWS).map(([key, v]) => {
-          const href = key === "active" ? "/pipeline" : `/pipeline?view=${key}`;
+          const plain = key === "active" ? "/pipeline" : `/pipeline?view=${key}`;
+          const href = cards && key !== "archive" && params.layout === "cards" ? `${plain}${plain.includes("?") ? "&" : "?"}layout=cards` : plain;
           return <Link key={key} href={href} className={href === here ? "chip on" : "chip"} aria-current={href === here ? "page" : undefined}>
             {v.label} {rows.filter(v.shows).length}</Link>;
         })}
@@ -153,10 +222,11 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
         {STAGES.map((s) => {
           const count = live.filter((r) => r.stage === s).length;
           const on = s === stage;
-          return <Link key={s} href={stageLink(s)} className={on ? "chip on" : count ? "chip" : "chip empty"} aria-current={on ? "page" : undefined}>{s} {count}</Link>;
+          return <Link key={s} href={stageLink(s, params.layout === "cards")} className={on ? "chip on" : count ? "chip" : "chip empty"} aria-current={on ? "page" : undefined}>{s} {count}</Link>;
         })}
       </nav>
-      {groups.map((group) => {
+      {!cards && shown.length ? <QuickList rows={shown} here={here} groups={groups} follow={followFor} /> : null}
+      {cards && groups.map((group) => {
         const inGroup = group === "Archived" ? shown : shown.filter((r) => r.stage === group);
         return inGroup.length ? (
           <section key={group} className="stagesec">
@@ -211,7 +281,8 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
               <span className="ltitle">{m.sender_name || m.sender}{m.subject ? `: ${m.subject}` : ""}<span className="lsub"> {m.sender} · {when(m.sent_at)}</span></span>
               <form action={linkUnmatched} className="actions">
                 <input type="hidden" name="gmail_id" value={m.gmail_id} />
-                <select name="id" aria-label={`Business for the email from ${m.sender}`} defaultValue="" required>
+                <select name="id" aria-label={`Business for the email from ${m.sender}`} required
+                  defaultValue={suggestBusinesses(m, inPipeline.map((r) => ({ id: r.business_id, name: r.businesses.name, display_name: r.display_name })))[0] ?? ""}>
                   <option value="" disabled>It's about…</option>
                   {inPipeline.map((r) => <option key={r.business_id} value={r.business_id}>{nameOf(r.businesses, r).slice(0, 70)}</option>)}
                 </select>

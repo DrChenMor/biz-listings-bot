@@ -3,6 +3,7 @@ import { saveDealCard } from "@/lib/actions";
 import { Business, db, link, PASSED, STAGES, Tracking, when } from "@/lib/db";
 import { SHEETS } from "@/lib/worksheets";
 import { OverviewInputs } from "./overview";
+import { SaveButton } from "./save-button";
 
 /**
  * In the pipeline: the stage and the dates (the overview has its own box). Not yet in the pipeline: the overview and a
@@ -24,7 +25,7 @@ export async function DealCardForm({ business, tracking }: { business: Business;
           <label className="field">Approached on<input className="input" type="date" name="approached_on" defaultValue={tracking?.approached_on ?? ""} /></label>
           <label className="field">Last follow-up<input className="input" type="date" name="followed_up_on" defaultValue={tracking?.followed_up_on ?? ""} /></label>
           {tracking ? null : <div className="field wide"><OverviewInputs business={business} tracking={tracking} /></div>}
-          <button type="submit" className="btn primary">{tracking ? "Save" : "Add to pipeline"}</button>
+          <SaveButton>{tracking ? "Save" : "Add to pipeline"}</SaveButton>
         </form>
         {tracking ? <p className="lsub">Tom&apos;s emails to the contacts update these dates by themselves each morning.</p> : null}
       </section>

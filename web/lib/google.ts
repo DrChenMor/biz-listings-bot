@@ -117,6 +117,18 @@ async function accessToken(): Promise<string> {
   }
 }
 
+/** A new, empty Google Sheet or Doc in a folder, as the connected account. Returns its ID and link. */
+export async function createGoogleFile(folderId: string, name: string, kind: "sheet" | "doc"): Promise<{ id: string; link: string }> {
+  const mimeType = kind === "sheet" ? "application/vnd.google-apps.spreadsheet" : "application/vnd.google-apps.document";
+  const response = await fetch("https://www.googleapis.com/drive/v3/files?fields=id,webViewLink", {
+    method: "POST", cache: "no-store", headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ name, mimeType, parents: [folderId] }),
+  });
+  if (!response.ok) throw new Error(`Google Drive didn't make the ${kind} (HTTP ${response.status}).`);
+  const file = await response.json();
+  return { id: file.id, link: file.webViewLink };
+}
+
 export async function createFolder(parentId: string, name: string): Promise<string> {
   const response = await fetch("https://www.googleapis.com/drive/v3/files?fields=id", {
     method: "POST", cache: "no-store", headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },

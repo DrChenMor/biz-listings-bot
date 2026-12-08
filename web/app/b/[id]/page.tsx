@@ -10,6 +10,9 @@ import { CommunicationCard, ContactsCard } from "@/components/mail-cards";
 import { ReviewMark } from "@/components/review-mark";
 import { NameSuggestion, NameSuggestions } from "@/components/name-suggestions";
 import { Shell } from "@/components/shell";
+import { StatusNote } from "@/components/status-note";
+import { SaveButton } from "@/components/save-button";
+import { Suspense } from "react";
 import { addNote, archiveBusiness, deleteBusiness, restoreBusiness, setNextStep } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
 import { followUpsDue } from "@/lib/followups";
@@ -18,8 +21,9 @@ import { Business, BY_HAND, db, Fact, link, nameOf, routeClass, Tracking, when }
 export const dynamic = "force-dynamic";
 
 const DRIVE_NOTES: Record<string, string> = {
-  disconnected: "Google Drive is disconnected, so the folder wasn't made. Reconnect it on the Sources page, then try again.",
-  failed: "Google Drive didn't make the folder. Try again in a minute.",
+  disconnected: "Google Drive is disconnected, so nothing was made in Drive. Reconnect it on the Sources page, then try again.",
+  failed: "Google Drive didn't make it. Try again in a minute.",
+  "no-folder": "Link this business to its Drive folder first.",
 };
 
 export default async function BusinessPage({ params, searchParams }: {
@@ -51,6 +55,8 @@ export default async function BusinessPage({ params, searchParams }: {
         <div>
           <h1>{name}</h1>
           {name !== b.name ? <p className="headline">Listed as: {b.name}</p> : null}
+          {tracking && !tracking.archived_at ? <div style={{ margin: "6px 0 10px", maxWidth: 560 }}>
+            <StatusNote id={b.id} note={tracking.status_note ?? null} at={tracking.status_note_at ?? null} by={tracking.status_note_by ?? null} /></div> : null}
           <p className="lede" style={{ marginBottom: 8 }}>{[b.types[0], b.suburb, b.status].filter(Boolean).join(" · ")}</p>
           <span className="actions"><span className={routeClass(b.route)}>{b.route}</span><ReviewMark key={mark} id={b.id} mark={mark} name={name} /></span>
         </div>
@@ -61,6 +67,9 @@ export default async function BusinessPage({ params, searchParams }: {
         </div>
       </div>
       {driveNote ? <p className="note warn" role="status">{driveNote}</p> : null}
+      {query.drive === "made" && query.file?.startsWith("https://docs.google.com/") ? (
+        <p className="note" role="status">Made in the Drive folder. <a href={query.file} target="_blank" rel="noreferrer"><b>Open it</b></a></p>
+      ) : null}
       {draftBlocked ? <p className="note warn" role="status">The draft wasn&apos;t made. The Next move card says what&apos;s missing.</p> : null}
       <NameSuggestions suggestions={(nameData ?? []) as NameSuggestion[]} back={link(b.id)} />
       {tracking?.archived_at ? (
@@ -90,9 +99,13 @@ export default async function BusinessPage({ params, searchParams }: {
         <div className="stack">
           {tracking && !tracking.archived_at ? <DealButtonsCard business={b} tracking={tracking} followUp={followUp} /> : null}
           <DealCardForm business={b} tracking={tracking} />
-          <DriveCard business={b} tracking={tracking} />
-          {tracking ? <ContactsCard id={b.id} name={name} /> : null}
-          <CommunicationCard id={b.id} />
+          {/* Drive and email are the slow parts: the rest of the page shows first, these follow in a moment. */}
+          <Suspense fallback={<section className="card loadingcard"><h2>Drive folder</h2>Loading the folder…</section>}>
+            <DriveCard business={b} tracking={tracking} />
+          </Suspense>
+          {tracking ? <Suspense fallback={<section className="card loadingcard"><h2>Contacts</h2>Loading…</section>}>
+            <ContactsCard id={b.id} name={name} listed={b.name} /></Suspense> : null}
+          <Suspense fallback={null}><CommunicationCard id={b.id} /></Suspense>
           {tracking && !tracking.archived_at ? (
             <div className="dsmall">
               <form action={archiveBusiness}>
@@ -113,7 +126,7 @@ export default async function BusinessPage({ params, searchParams }: {
               <input type="hidden" name="id" value={b.id} />
               <label className="field">What's next<input className="input" name="step" defaultValue={tracking?.next_step ?? ""} /></label>
               <label className="field">When<input className="input" type="date" name="due" defaultValue={tracking?.next_due ?? ""} /></label>
-              <button type="submit" className="btn">Save next step</button>
+              <SaveButton className="btn">Save next step</SaveButton>
             </form>
           </section>
           <section className="card"><h2>History</h2>

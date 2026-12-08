@@ -1,4 +1,5 @@
 import { saveDealCard } from "@/lib/actions";
+import { SaveButton } from "./save-button";
 import { Business, Card, dealCard, money, nameOf, Tracking } from "@/lib/db";
 
 const plain = (value: number | null) => (value ? String(Math.round(value)) : "");
@@ -55,7 +56,7 @@ export function OverviewCard({ business, tracking }: { business: Business; track
       <form action={saveDealCard} className="stack">
         <input type="hidden" name="id" value={business.id} />
         <OverviewInputs business={business} tracking={tracking} />
-        <button type="submit" className="btn primary">Save</button>
+        <SaveButton />
       </form>
     </section>
   );

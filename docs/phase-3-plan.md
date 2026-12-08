@@ -128,3 +128,19 @@ Following Tom's flow: approach → first meeting → deal analysis → bundle.
 
 Each step: tests first, build, try it in the browser on a test business, ship when Chen says so, watch the Log for a
 week (as in `funnel-sprints.md`).
+
+## 10. Log
+
+### Step 1, 8 December 2026: Tom's must-dos built, not live yet
+
+- Built: quick view (default on Pipeline, "Cards" switches back), status note (card, quick view, business page; each
+  change in the history), contact nudges ("Add contact" past Shortlist, a warning in Contacts) and suggestions (unfiled
+  emails naming the business or its listing number: preselected on Pipeline, one-click Add on the business page),
+  New Sheet / New Doc in the Drive box, Deal Analysis "A/P – accounts payable" plus ⓘ notes on all 25 rows, Saving… /
+  Saved ✓ on every Save, and the slow Drive and email boxes load after the rest of the business page.
+- Tests: 39 website tests (4 new for the contact suggestions); `next build` passes. Tried in the browser on a throwaway
+  business against the live database: status note saved and shown; Overview save showed Saving… then Saved ✓; New
+  Sheet made a sheet in a test folder (binned after); the A/P label and notes show; phone width has no sideways scroll.
+- Migration `20261208000000_status_note.sql` is applied (adds three empty columns).
+- Not in this branch: #7 flipbooks, still on `flipbook` with uncommitted work.
+- Shipping this branch also ships Sprint 1's deal buttons (they're on it); Tom then updates the Apps Script.

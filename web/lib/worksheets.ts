@@ -4,7 +4,7 @@ import type { Business, Card } from "./db";
 export type Field =
   | { key: string; label: string; type: "text" | "long" | "money" }
   | { key: string; label: string; type: "choice"; options: string[] }
-  | { key: string; label: string; type: "row"; money: boolean }
+  | { key: string; label: string; type: "row"; money: boolean; hint?: string }
   | { key: string; label: string; type: "plan"; rows: number };
 
 export type Section = { title: string; fields: Field[]; heads?: string[] };
@@ -14,7 +14,37 @@ export type Kind = "review" | "analysis" | "bundle";
 const text = (key: string, label: string): Field => ({ key, label, type: "text" });
 const long = (key: string, label: string): Field => ({ key, label, type: "long" });
 const cash = (key: string, label: string): Field => ({ key, label, type: "money" });
-const row = (key: string, label: string, money = true): Field => ({ key, label, type: "row", money });
+const row = (key: string, label: string, money = true, hint?: string): Field => ({ key, label, type: "row", money, hint });
+// What each Deal Analysis row means, shown behind an ⓘ. The worksheet copies the Deal Mastery PDF one to one, and
+// some of its rows aren't obvious.
+const HINTS: Record<string, string> = {
+  cash: "Money in the business's bank accounts today. In an asset sale it usually stays with the seller.",
+  ar_in: "Accounts receivable: money customers still owe the business for work already done or goods delivered.",
+  invested: "Money the business has put away: term deposits, crypto or other investments.",
+  security: "Shares or bonds the business owns.",
+  stock: "Parts and materials used to make or deliver the product, not yet sold.",
+  inventory: "Finished goods ready to sell, at cost. Usually counted and paid for on top of the price at settlement.",
+  fixtures: "Fit-out that stays in the premises: shelving, counters, lighting.",
+  equipment: "Machines, tools and computers the business owns (ask for the asset list).",
+  vehicles: "Cars, vans or trucks owned by the business, and any finance still owing on them.",
+  real_estate: "Property the business owns, not leases.",
+  ask: "The asking price.",
+  ebitda: "Earnings before interest, tax, depreciation and amortisation: the profit from running the business, before the owner's add-backs.",
+  ask_multiple: "Asking price divided by EBITDA. The worksheet works it out above.",
+  turnover_annual: "Total sales in a year, before any costs.",
+  turnover_monthly: "Average sales a month.",
+  recurring: "Sales that repeat every month: memberships, subscriptions, retainers, contracts.",
+  customers: "How many paying customers are on the database.",
+  pipeline: "Sales already in progress: quotes sent, deals being discussed.",
+  prospects: "People who haven't bought yet, like a mailing list or social followers who enquired.",
+  ar_out: "Accounts payable: money the business owes its suppliers and still has to pay.",
+  ip: "What the business owns that isn't physical: name and trademarks, website and domain, recipes, software, patents, the customer database.",
+  social: "Followers and activity on Instagram, Facebook, Google reviews and so on.",
+  capacity: "How much more the business could sell with the team, equipment and premises it already has.",
+  management: "Does it run without the owner? Yes, partly or no, and who runs it day to day.",
+  reasons: "Why the owner is selling, in their words.",
+};
+const hinted = (f: Field): Field => (f.type === "row" && HINTS[f.key] ? { ...f, hint: HINTS[f.key] } : f);
 const ROW_HEADS = ["", "Y/N", "Value", "Notes"];
 const PLAN_HEADS = ["Strategy", "Used Y/N", "Cash impact", "Notes"];
 
@@ -38,16 +68,16 @@ export const SHEETS: Record<Kind, Sheet> = {
     kind: "analysis", title: "Deal Analysis", when: "Once the documents are in",
     sections: [
       { title: "Target business", fields: [text("business", "Target business")] },
-      { title: "Business overview", heads: ROW_HEADS, fields: [row("cash", "Cash on hand"), row("ar_in", "A/R (what's coming in)"),
+      { title: "Business overview", heads: ROW_HEADS, fields: ([row("cash", "Cash on hand"), row("ar_in", "A/R (what's coming in)"),
         row("invested", "Invested money (term/crypto)"), row("security", "Security (stocks/bonds)"), row("stock", "Stock (parts of products)"),
         row("inventory", "Inventory (ready to sell)"), row("fixtures", "Fixtures & fittings"), row("equipment", "Equipment"),
-        row("vehicles", "Vehicles"), row("real_estate", "Real estate")] },
-      { title: "Deal overview", heads: ROW_HEADS, fields: [row("ask", "Ask price/value"), row("ebitda", "EBITDA/profit"),
+        row("vehicles", "Vehicles"), row("real_estate", "Real estate")] as Field[]).map(hinted) },
+      { title: "Deal overview", heads: ROW_HEADS, fields: ([row("ask", "Ask price/value"), row("ebitda", "EBITDA/profit"),
         row("ask_multiple", "Ask multiple"), row("turnover_annual", "Turnover annual"), row("turnover_monthly", "Turnover monthly avg"),
         row("recurring", "Recurring monthly avg (if any)"), row("customers", "Customer database total (buyers)"), row("pipeline", "Customer pipeline"),
-        row("prospects", "Prospect database total (non-buyers)"), row("ar_out", "A/R (outstanding to pay)"), row("ip", "IP owned"),
+        row("prospects", "Prospect database total (non-buyers)"), row("ar_out", "A/P – accounts payable (owed to suppliers)"), row("ip", "IP owned"),
         row("social", "Social media presence/following", false), row("capacity", "Capacity – more output potential", false),
-        row("management", "Under management", false), row("reasons", "Reasons for selling", false)] },
+        row("management", "Under management", false), row("reasons", "Reasons for selling", false)] as Field[]).map(hinted) },
       { title: "Deal notes", fields: [long("notes", "Deal notes"), { key: "next_step", label: "Take to next step", type: "choice", options: ["No", "Yes"] }] },
     ],
   },

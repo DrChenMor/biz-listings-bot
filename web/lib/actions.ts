@@ -7,7 +7,7 @@ import { endSession, passwordIsRight, requireUser, startSession } from "./auth";
 import { BY_HAND, db, link, nameOf, NEXT_STAGE, PASSED, STAGES, today } from "./db";
 import { MARKS } from "./marks";
 import { acquisitionsId, businessFolders, folderName, passedId } from "./drive";
-import { binFile, connection, createFolder, disconnect, DriveDisconnected, moveFile, renameFile, saveDoc, startUpload } from "./google";
+import { binFile, connection, createFolder, createGoogleFile, disconnect, DriveDisconnected, moveFile, renameFile, saveDoc, startUpload } from "./google";
 import { isKind, SHEETS, worksheetHtml } from "./worksheets";
 import { logEvent } from "./log";
 import { queueDraft } from "./drafts";
@@ -54,6 +54,12 @@ async function moveTo(id: string, stage: string, who: string, extra: Record<stri
 }
 
 /** Where a form came from, so a button on the Pipeline keeps the view that was open. Only pages on this site. */
+/** The address to return to after a save, marked so the page shows Saved ✓ (kept before any #part). */
+function saved(url: string): string {
+  const [path, hash] = url.split("#");
+  return `${path}${path.includes("?") ? "&" : "?"}saved=1${hash ? `#${hash}` : ""}`;
+}
+
 function back(form: FormData, otherwise: string): string {
   const to = String(form.get("back") || "");
   return to.startsWith("/") && !to.startsWith("//") ? to : otherwise;
@@ -147,7 +153,7 @@ export async function saveDealCard(form: FormData): Promise<void> {
       }
     }
   }
-  redirect(back(form, link(id)));
+  redirect(saved(back(form, link(id))));
 }
 
 export async function addBusiness(form: FormData): Promise<void> {
@@ -340,7 +346,7 @@ export async function archiveBusiness(form: FormData): Promise<void> {
       await note(id, who, "Couldn't move the Drive folder to Passed. Move it in Drive by hand.");
     }
   }
-  redirect(back(form, link(id)));
+  redirect(saved(back(form, link(id))));
 }
 
 export async function restoreBusiness(form: FormData): Promise<void> {
@@ -348,7 +354,7 @@ export async function restoreBusiness(form: FormData): Promise<void> {
   const id = String(form.get("id"));
   await saveTracking(id, { archived_at: null, archived_by: null });
   await note(id, who, "Restored from the archive");
-  redirect(back(form, link(id)));
+  redirect(saved(back(form, link(id))));
 }
 
 /**
@@ -427,7 +433,7 @@ export async function addContact(form: FormData): Promise<void> {
     if (error) throw new Error(error.message);
     await note(id, who, `Added ${email} to the contacts (${role.toLowerCase()})`);
   }
-  redirect(back(form, link(id)));
+  redirect(saved(back(form, link(id))));
 }
 
 export async function removeContact(form: FormData): Promise<void> {
@@ -453,7 +459,7 @@ export async function linkUnmatched(form: FormData): Promise<void> {
     await db().from("unmatched_mail").delete().eq("sender", data.sender);
     await note(id, who, `Added ${data.sender} to the contacts; the email copier will copy their emails on its next run`);
   }
-  redirect("/pipeline#emails");
+  redirect(back(form, "/pipeline#emails"));
 }
 
 /** Not about any business: hide it, and the copier skips that sender from now on. */
@@ -601,4 +607,39 @@ export async function saveSettings(form: FormData): Promise<void> {
   if (error) throw new Error(error.message);
   await logEvent("action", "Changed the email settings", null, who, "/templates");
   redirect("/templates?saved=settings#settings");
+}
+
+/**
+ * Tom's one-line status for a business, finer than its stage ("Meeting Fri 11 Dec with the broker about the offer").
+ * Called from the card, the quick view and the business page; answers instead of redirecting, so the line updates in
+ * place. Each change is kept in the history.
+ */
+export async function saveStatusNote(id: string, text: string): Promise<{ ok: boolean; at?: string; by?: string; problem?: string }> {
+  const who = await requireUser();
+  const note_ = text.replace(/\s+/g, " ").trim().slice(0, 200) || null;
+  const at = new Date().toISOString();
+  const { data, error } = await db().from("tracking").update({ status_note: note_, status_note_at: note_ ? at : null, status_note_by: note_ ? who : null })
+    .eq("business_id", id).select("business_id");
+  if (error || !data?.length) return { ok: false, problem: error?.message ?? "This business isn't in the pipeline." };
+  await note(id, who, note_ ? `Status: ${note_}` : "Cleared the status note");
+  return { ok: true, at, by: who };
+}
+
+/** A new Google Sheet or Doc in the business's Drive folder, then back to the business with a link to open it. */
+export async function createDriveFile(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id"));
+  const kind = form.get("kind") === "doc" ? "doc" : "sheet";
+  const { data: tracked } = await db().from("tracking").select("drive_folder_id").eq("business_id", id).maybeSingle();
+  if (!tracked?.drive_folder_id) redirect(`${link(id)}?drive=no-folder`);
+  const name = folderSafe(words(form.get("name")) ?? (kind === "sheet" ? "New sheet" : "New document"));
+  let made: { id: string; link: string };
+  try {
+    made = await createGoogleFile(tracked.drive_folder_id, name, kind);
+  } catch (e) {
+    await logEvent("problem", `Couldn't make a Google ${kind}`, e instanceof Error ? e.message : String(e), who, link(id));
+    redirect(`${link(id)}?drive=${e instanceof DriveDisconnected ? "disconnected" : "failed"}`);
+  }
+  await note(id, who, `Made the Google ${kind === "sheet" ? "Sheet" : "Doc"} ${name} in the Drive folder`);
+  redirect(`${link(id)}?drive=made&file=${encodeURIComponent(made.link)}`);
 }

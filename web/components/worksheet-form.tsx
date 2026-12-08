@@ -33,7 +33,9 @@ function Input({ field, data, set }: { field: Field; data: Data; set: (key: stri
   if (field.type === "row") {
     return (
       <div className="wrow">
-        <span className="wlabel">{field.label}</span>
+        <span className="wlabel">{field.label}{field.hint ? (
+          <details className="hint"><summary title={field.hint} aria-label={`What "${field.label}" means`}>ⓘ</summary><span>{field.hint}</span></details>
+        ) : null}</span>
         <Choice label={`${field.label}: yes or no`} options={["Y", "N"]} value={value(`${field.key}.yn`)} onPick={(v) => set(`${field.key}.yn`, v)} />
         {field.money ? <Money label={`${field.label}: value`} value={value(`${field.key}.value`)} onType={(v) => set(`${field.key}.value`, v)} /> : <span />}
         <input className="input" aria-label={`${field.label}: notes`} placeholder="Notes" value={value(`${field.key}.notes`)} onChange={(e) => set(`${field.key}.notes`, e.target.value)} />

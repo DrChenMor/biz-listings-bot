@@ -1,6 +1,7 @@
 import { Bot, Database, KanbanSquare, LogOut, Mail, ScrollText, Search, Sun } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { SavedToast } from "./saved-toast";
 import { signOut } from "@/lib/actions";
 import { brokenSince } from "@/lib/google";
 
@@ -40,6 +41,7 @@ export async function Shell({ user, active, children }: { user: string; active: 
           </p>
         ) : null}
         {children}
+        <Suspense fallback={null}><SavedToast /></Suspense>
       </main>
     </div>
   );

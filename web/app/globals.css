@@ -268,3 +268,43 @@ table.mini { min-width: 560px; }
 table.mini th, table.mini td { padding: 6px 8px; }
 textarea.input { width: 100%; min-height: 120px; resize: vertical; font: inherit; line-height: 1.5; padding: 10px 12px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
+/* Status note: one line under the name, click to edit in place. */
+.snote { display: block; width: 100%; text-align: left; background: #fffaeb; border: 1px dashed #f1d58f; border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.snote:hover { border-style: solid; }
+.snote.compact { background: none; border: 0; padding: 0; }
+.snote.compact .lsub { font-size: 12px; }
+.snote.editing { display: flex; gap: 6px; align-items: center; cursor: default; flex-wrap: wrap; }
+.snote.editing .input { flex: 1 1 200px; min-width: 0; }
+.snotetext { font-weight: 600; }
+.ssaved { color: #17663a; font-weight: 600; }
+.sbad { color: #b42318; }
+/* Quick view: one line per business. */
+.phead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.layoutpick { display: flex; gap: 6px; }
+.qlist { background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--pop); margin-top: 12px; overflow: hidden; }
+.qgroup { padding: 10px 16px 6px; font-family: var(--font-display), sans-serif; font-weight: 700; font-size: 15px; background: #faf8ff; border-top: 1px solid var(--line); }
+.qgroup:first-child { border-top: 0; }
+.qrow { display: grid; grid-template-columns: minmax(200px, 2.2fr) 170px minmax(180px, 2fr) 120px 80px; gap: 4px 14px; align-items: center; padding: 8px 16px; border-top: 1px solid #f1eef9; }
+.qrow:hover { background: #fbfaff; }
+.qname { display: flex; flex-direction: column; min-width: 0; }
+.qname .ltitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qstage select { width: 100%; min-height: 32px; font-size: 13px; }
+.qnote { min-width: 0; }
+.qnote .snote.compact .snotetext { font-weight: 500; }
+.qlast { font-size: 12px; }
+@media (max-width: 900px) {
+  .qrow { grid-template-columns: 1fr 150px; }
+  .qnote { grid-column: 1 / -1; }
+  .qlast, .qact { font-size: 12px; }
+}
+.plain.nocontact { color: #9a6700; font-size: 13px; }
+.newfile { margin: 8px 0; }
+.newfile .input { flex: 1 1 180px; min-width: 0; }
+/* ⓘ notes on worksheet rows: hover shows the note, a tap opens it (phones). */
+.hint { display: inline-block; margin-left: 6px; position: relative; }
+.hint summary { list-style: none; cursor: pointer; color: var(--accent); font-size: 13px; }
+.hint summary::-webkit-details-marker { display: none; }
+.hint[open] span { position: absolute; z-index: 5; left: 0; top: 20px; width: 260px; background: #15102a; color: #fff; font-size: 12px; line-height: 1.45; padding: 8px 10px; border-radius: 8px; font-weight: 400; }
+.savedtoast { position: fixed; right: 20px; bottom: 20px; z-index: 50; background: #17663a; color: #fff; font-weight: 600; padding: 10px 16px; border-radius: 12px; box-shadow: var(--pop); }
+.loadingcard { color: var(--quiet); font-size: 14px; }
+button[aria-busy="true"] { opacity: .7; cursor: progress; }
