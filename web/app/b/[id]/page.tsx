@@ -6,6 +6,7 @@ import { DealButtonsCard } from "@/components/deal-buttons";
 import { DealCardForm } from "@/components/deal-card";
 import { OverviewCard } from "@/components/overview";
 import { DriveCard } from "@/components/drive-card";
+import { FlipbookCard } from "@/components/flipbook-card";
 import { CommunicationCard, ContactsCard } from "@/components/mail-cards";
 import { ReviewMark } from "@/components/review-mark";
 import { NameSuggestion, NameSuggestions } from "@/components/name-suggestions";
@@ -103,6 +104,7 @@ export default async function BusinessPage({ params, searchParams }: {
           <Suspense fallback={<section className="card loadingcard"><h2>Drive folder</h2>Loading the folder…</section>}>
             <DriveCard business={b} tracking={tracking} />
           </Suspense>
+          <Suspense fallback={null}><FlipbookCard id={b.id} tracking={tracking} result={query.flipbook} /></Suspense>
           {tracking ? <Suspense fallback={<section className="card loadingcard"><h2>Contacts</h2>Loading…</section>}>
             <ContactsCard id={b.id} name={name} listed={b.name} /></Suspense> : null}
           <Suspense fallback={null}><CommunicationCard id={b.id} /></Suspense>

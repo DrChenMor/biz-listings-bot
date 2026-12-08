@@ -10,6 +10,8 @@ import { acquisitionsId, businessFolders, folderName, forgetFolders, passedId } 
 import { binFile, connection, createFolder, createGoogleFile, disconnect, DriveDisconnected, moveFile, renameFile, saveDoc, startUpload } from "./google";
 import { isKind, SHEETS, worksheetHtml } from "./worksheets";
 import { logEvent } from "./log";
+import { BookDetails, bookDetails, bookFromLink, configLink, flipbookStatus, pdfName } from "./flipbook";
+import { startFlipbookBot } from "./github";
 import { queueDraft } from "./drafts";
 import { buttonFor } from "./steps";
 import { DEFAULT_TEMPLATES, unknownPlaceholders } from "./templates";
@@ -240,6 +242,49 @@ export async function beginUpload(id: string, name: string, type: string, size: 
     await logEvent("problem", `Couldn't upload ${name}`, e instanceof Error ? e.message : String(e), who, link(id));
     return { problem: e instanceof DriveDisconnected ? e.message : "Google Drive didn't take the file. Try again in a minute." };
   }
+}
+
+/**
+ * A FlipHTML5 report as a PDF in the business's Drive folder. Checks the link, starts the upload into the folder as
+ * Tom, and queues it for the bot on GitHub, which makes the PDF from the book's pages and sends it there.
+ */
+export async function saveFlipbook(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id"));
+  const pasted = String(form.get("link") || "").trim();
+  const done = (result: string): never => redirect(`${link(id)}?flipbook=${result}#flipbook`);
+  const book = bookFromLink(pasted) ?? done("badlink");
+  const { data: tracked } = await db().from("tracking").select("drive_folder_id").eq("business_id", id).maybeSingle();
+  const folder: string = tracked?.drive_folder_id ?? done("nofolder");
+  // The same book still on its way: don't make it twice. One that seems stuck can be tried again.
+  const { data: waiting } = await db().from("flipbooks").select("status, problem, page_count, pages_saved, asked_at, started_at")
+    .eq("business_id", id).eq("book", book).in("status", ["queued", "working"]);
+  if ((waiting ?? []).some((row) => flipbookStatus(row, new Date()).tone === "wait")) done("already");
+  let details: BookDetails | null = null;
+  try {
+    const response = await fetch(configLink(book), { cache: "no-store", signal: AbortSignal.timeout(15_000), headers: { "User-Agent": "Mozilla/5.0" } });
+    details = response.ok ? bookDetails(await response.text()) : null;
+  } catch {
+    details = null;
+  }
+  if (!details) return done("notbook");
+  const fileName = pdfName(details.title, book);
+  let uploadUrl = "";
+  try {
+    uploadUrl = await startUpload(folder, fileName, "application/pdf");
+  } catch (e) {
+    await logEvent("problem", "Couldn't start the Drive upload for a FlipHTML5 PDF", e instanceof Error ? e.message : String(e), who, link(id));
+    done(e instanceof DriveDisconnected ? "disconnected" : "drivefailed");
+  }
+  const { error } = await db().from("flipbooks").insert({
+    business_id: id, link: pasted.slice(0, 500), book, title: details.title, page_count: details.pageCount,
+    file_name: fileName, upload_url: uploadUrl, asked_by: who,
+  });
+  if (error) throw new Error(error.message);
+  await note(id, who, `Asked for ${fileName} from FlipHTML5 as a PDF`);
+  const bot = await startFlipbookBot();
+  if (bot.problem) await logEvent("problem", "Couldn't start the FlipHTML5 bot on GitHub", bot.problem, who, link(id));
+  done(bot.started ? "started" : "queued");
 }
 
 export async function disconnectDrive(): Promise<void> {

@@ -11,6 +11,7 @@
   python -m bizbot names    suggest real business names from the pipeline's Drive folders (ABNs and file names)
   python -m bizbot agent-send    the broker agent sends the enquiries queued in the app, in a visible browser window
   python -m bizbot agent-inbox   the broker agent reads replies, returns plain NDAs and evaluates documents
+  python -m bizbot flipbooks     FlipHTML5 reports pasted on the website -> PDFs in the businesses' Drive folders
 
 Most take [--store sheet|local] [--limit N] [--jitter]. For seek, --limit is result pages per search.
 Settings for this computer (SHEET_ID, GOOGLE_SERVICE_ACCOUNT_FILE, ...) can live in a .env file in the project folder.
@@ -60,6 +61,7 @@ def main() -> int:
     commands.add_parser("names", help="Suggest real business names from the pipeline's Drive folders (ABNs and file names)")
     commands.add_parser("agent-send", parents=[options], help="The broker agent sends the enquiries queued in the app")
     commands.add_parser("agent-inbox", help="The broker agent reads replies, returns plain NDAs and evaluates documents")
+    commands.add_parser("flipbooks", help="FlipHTML5 reports pasted on the website -> PDFs in the businesses' Drive folders")
     args = parser.parse_args()
     if args.command == "setup":
         return setup()
@@ -73,6 +75,8 @@ def main() -> int:
         return agent_send(args.limit)
     if args.command == "agent-inbox":
         return agent_inbox()
+    if args.command == "flipbooks":
+        return make_flipbooks()
     job = {"run": run, "health": health.run, "seek": seek.run, "seek-alerts": seek_alerts.run, "reread": reread}[args.command]
 
     logging.basicConfig(
@@ -224,6 +228,22 @@ def agent_inbox() -> int:
         return 1
     try:
         print(f"Handled {agent.read_inbox(Database.connect(), is_live(), Gmail.connect(), anthropic.Anthropic())} replies.")
+    except AgentError as e:
+        print(e)
+        return 1
+    return 0
+
+
+def make_flipbooks() -> int:
+    """Make the FlipHTML5 PDFs waiting in the website's queue and send them to the businesses' Drive folders."""
+    from . import flipbook
+    from .broker import AgentError
+    from .broker.database import Database
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # its lines name the book, and the run logs are public
+    try:
+        print(f"Saved {flipbook.run(Database.connect())} PDFs to Drive.")
     except AgentError as e:
         print(e)
         return 1

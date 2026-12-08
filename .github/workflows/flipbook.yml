@@ -1,0 +1,48 @@
+name: FlipHTML5 reports
+
+# Turns the FlipHTML5 links pasted on the Deal desk into PDFs in the businesses' Drive folders.
+# The website starts this straight away when GITHUB_DISPATCH_TOKEN is set on Vercel. Otherwise it checks every 15
+# minutes, and a check with nothing waiting stops after a few seconds. This repository's run logs are public, so the
+# bot logs only job numbers, never a book's title or link.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '4,19,34,49 * * * *'
+
+concurrency:
+  group: flipbook
+  cancel-in-progress: false
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+    steps:
+      - name: Anything waiting?
+        id: queue
+        run: |
+          found=$(curl -sS --max-time 20 "$SUPABASE_URL/rest/v1/flipbooks?select=id&status=in.(queued,working)&limit=1" \
+            -H "apikey: $SUPABASE_SERVICE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" | grep -c '"id"' || true)
+          echo "waiting=$found" >> "$GITHUB_OUTPUT"
+
+      - if: steps.queue.outputs.waiting != '0'
+        uses: actions/checkout@v7
+
+      - if: steps.queue.outputs.waiting != '0'
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies and a headless browser
+        if: steps.queue.outputs.waiting != '0'
+        run: |
+          pip install -r requirements.txt pillow playwright
+          python -m playwright install --with-deps --only-shell chromium
+
+      - name: Make the PDFs
+        if: steps.queue.outputs.waiting != '0'
+        run: python -m bizbot flipbooks

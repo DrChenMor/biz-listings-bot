@@ -173,13 +173,16 @@ export async function moveFile(id: string, toFolder: string): Promise<void> {
 /**
  * Start an upload into a folder. The browser then sends the file straight to the returned address, so big files such
  * as videos never pass through the website. `origin` is the website's address, which Google lets send the file.
+ * Without a size or origin (the FlipHTML5 bot's PDFs, whose size isn't known yet), any program holding the address
+ * can send the one file, for a week.
  */
-export async function startUpload(folderId: string, name: string, type: string, size: number, origin: string): Promise<string> {
+export async function startUpload(folderId: string, name: string, type: string, size?: number, origin?: string): Promise<string> {
   const response = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id", {
     method: "POST", cache: "no-store",
     headers: {
-      Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json; charset=UTF-8", Origin: origin,
-      "X-Upload-Content-Type": type || "application/octet-stream", "X-Upload-Content-Length": String(size),
+      Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json; charset=UTF-8",
+      "X-Upload-Content-Type": type || "application/octet-stream",
+      ...(origin ? { Origin: origin } : {}), ...(size !== undefined ? { "X-Upload-Content-Length": String(size) } : {}),
     },
     body: JSON.stringify({ name, parents: [folderId] }),
   });
