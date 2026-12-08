@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { endSession, passwordIsRight, requireUser, startSession } from "./auth";
 import { BY_HAND, db, link, nameOf, NEXT_STAGE, PASSED, STAGES, today } from "./db";
 import { MARKS } from "./marks";
-import { acquisitionsId, businessFolders, folderName, passedId } from "./drive";
+import { acquisitionsId, businessFolders, folderName, forgetFolders, passedId } from "./drive";
 import { binFile, connection, createFolder, createGoogleFile, disconnect, DriveDisconnected, moveFile, renameFile, saveDoc, startUpload } from "./google";
 import { isKind, SHEETS, worksheetHtml } from "./worksheets";
 import { logEvent } from "./log";
@@ -212,6 +212,7 @@ export async function createDriveFolder(form: FormData): Promise<void> {
   let folder: string;
   try {
     folder = await createFolder(root, name);
+    forgetFolders();
   } catch (e) {
     await logEvent("problem", "Couldn't make a Drive folder", e instanceof Error ? e.message : String(e), who, link(id));
     redirect(`${link(id)}?drive=${e instanceof DriveDisconnected ? "disconnected" : "failed"}`);
@@ -341,6 +342,7 @@ export async function archiveBusiness(form: FormData): Promise<void> {
       const passed = await passedId();
       if (!passed) throw new Error("No Passed folder");
       await moveFile(tracked.drive_folder_id, passed);
+      forgetFolders();
       await note(id, who, "Moved the Drive folder to Acquisitions/Passed");
     } catch {
       await note(id, who, "Couldn't move the Drive folder to Passed. Move it in Drive by hand.");
@@ -397,6 +399,7 @@ export async function binFolder(form: FormData): Promise<void> {
   const known = (await businessFolders()).some((f) => f.id === folder);
   if (linked || !known) throw new Error("Only a folder in Acquisitions that no business uses can be deleted here.");
   await binFile(folder);
+  forgetFolders();
   redirect("/pipeline");
 }
 

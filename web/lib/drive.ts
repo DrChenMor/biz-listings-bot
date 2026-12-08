@@ -62,7 +62,24 @@ export async function acquisitionsId(): Promise<string | null> {
 }
 
 /** Every business's folder in Acquisitions, including the ones moved into Acquisitions/Passed. */
-export async function businessFolders(): Promise<DriveFolder[]> {
+export function businessFolders(): Promise<DriveFolder[]> {
+  // Kept for two minutes, so moving between pages doesn't ask Drive every time. A failure isn't kept.
+  if (!folderCache || folderCache.until < Date.now()) {
+    const value = readBusinessFolders();
+    folderCache = { value, until: Date.now() + 120_000 };
+    value.catch(() => { folderCache = null; });
+  }
+  return folderCache.value;
+}
+
+let folderCache: { value: Promise<DriveFolder[]>; until: number } | null = null;
+
+/** Forget the kept folder list, after the site itself adds, moves or bins a folder. */
+export function forgetFolders(): void {
+  folderCache = null;
+}
+
+async function readBusinessFolders(): Promise<DriveFolder[]> {
   const rootId = await acquisitionsId();
   if (!rootId) return [];
   const root = { id: rootId };

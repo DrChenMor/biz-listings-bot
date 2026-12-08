@@ -1,6 +1,7 @@
 import { Bot, Database, KanbanSquare, LogOut, Mail, ScrollText, Search, Sun } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { BusyBar } from "./busy-bar";
 import { SavedToast } from "./saved-toast";
 import { signOut } from "@/lib/actions";
 import { brokenSince } from "@/lib/google";
@@ -15,8 +16,17 @@ const SCREENS = [
   { href: "/log", label: "Log", icon: ScrollText },
 ];
 
-export async function Shell({ user, active, children }: { user: string; active: string; children: ReactNode }) {
+/** The Drive warning. It streams in, so the page doesn't wait for one more database question. */
+async function DriveWarning() {
   const driveDown = await brokenSince().catch(() => null);
+  return driveDown ? (
+    <p className="note warn noprint" role="alert">
+      Google Drive is disconnected, so files can&apos;t be added and folders can&apos;t be made. <Link href="/sources">Reconnect it on Sources</Link>, signed in as contacttomharari@gmail.com.
+    </p>
+  ) : null;
+}
+
+export function Shell({ user, active, children }: { user: string; active: string; children: ReactNode }) {
   return (
     <div className="app">
       <aside className="side noprint">
@@ -35,13 +45,9 @@ export async function Shell({ user, active, children }: { user: string; active: 
         </form>
       </aside>
       <main className="main">
-        {driveDown ? (
-          <p className="note warn noprint" role="alert">
-            Google Drive is disconnected, so files can&apos;t be added and folders can&apos;t be made. <Link href="/sources">Reconnect it on Sources</Link>, signed in as contacttomharari@gmail.com.
-          </p>
-        ) : null}
+        <Suspense fallback={null}><DriveWarning /></Suspense>
         {children}
-        <Suspense fallback={null}><SavedToast /></Suspense>
+        <Suspense fallback={null}><SavedToast /><BusyBar stamp={Date.now()} /></Suspense>
       </main>
     </div>
   );

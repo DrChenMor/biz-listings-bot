@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
-import { db, link, nameOf, when } from "@/lib/db";
+import { db, link, nameOf, PASSED, when } from "@/lib/db";
 import { archiveBusiness, draftFollowUp } from "@/lib/actions";
 import { followUpsDue } from "@/lib/followups";
 import { DEFAULT_TEMPLATES } from "@/lib/templates";
+import { QuickList, QuickRow, StageTiles } from "@/components/quick-list";
 
 export const dynamic = "force-dynamic";
 
@@ -17,21 +18,28 @@ async function count(filter: (q: any) => any): Promise<number> {
 export default async function Today() {
   const user = await requireUser();
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const [forSale, practices, privateSellers, newThisWeek] = await Promise.all([
+  // Everything at once: one round trip's wait instead of eight in a row.
+  const [forSale, practices, privateSellers, newThisWeek, { data: steps }, { data: fresh }, { data: runs }, due, { data: pipe }] = await Promise.all([
     count((q) => q.eq("kind", "sale").neq("status", "Removed")),
     count((q) => q.eq("kind", "practice")),
     count((q) => q.eq("route", "Private seller").neq("status", "Removed")),
     count((q) => q.eq("kind", "sale").gte("first_seen", weekAgo)),
+    db().from("tracking").select("business_id, next_step, next_due, owner, display_name, businesses(name)")
+      .not("next_step", "is", null).is("archived_at", null).order("next_due", { ascending: true, nullsFirst: false }).limit(8),
+    db().from("businesses").select("id, name, suburb, price_text, route, tracking(display_name, archived_at)")
+      .eq("kind", "sale").eq("on_sheet", true).is("same_as", null).neq("status", "Removed")
+      .order("first_seen", { ascending: false, nullsFirst: false }).limit(12),
+    db().from("site_runs").select("*").order("site"),
+    followUpsDue(),
+    db().from("tracking").select("business_id, stage, status_note, status_note_at, status_note_by, approached_on, followed_up_on, display_name, product, location, updated_at, businesses(name, suburb, category)")
+      .is("archived_at", null).order("updated_at", { ascending: false }),
   ]);
-  const { data: steps } = await db().from("tracking").select("business_id, next_step, next_due, owner, display_name, businesses(name)")
-    .not("next_step", "is", null).is("archived_at", null).order("next_due", { ascending: true, nullsFirst: false }).limit(8);
-  const { data: fresh } = await db().from("businesses").select("id, name, suburb, price_text, route, tracking(display_name, archived_at)")
-    .eq("kind", "sale").eq("on_sheet", true).is("same_as", null).neq("status", "Removed")
-    .order("first_seen", { ascending: false, nullsFirst: false }).limit(12);
   const newest = (fresh ?? []).map((b: any) => ({ ...b, tracking: Array.isArray(b.tracking) ? b.tracking[0] : b.tracking }))
     .filter((b: any) => !b.tracking?.archived_at).slice(0, 8);
-  const { data: runs } = await db().from("site_runs").select("*").order("site");
-  const due = await followUpsDue();
+  // The pipeline at a glance: how many at each stage, and the businesses touched most recently with their status.
+  const working = ((pipe ?? []) as unknown as (QuickRow & { updated_at: string })[]).filter((r) => r.stage !== PASSED);
+  const touched = (r: { updated_at: string; status_note_at?: string | null }) => [r.updated_at, r.status_note_at ?? ""].sort().pop() ?? "";
+  const latest = [...working].sort((a, b) => touched(b).localeCompare(touched(a))).slice(0, 8);
 
   return (
     <Shell user={user} active="/">
@@ -43,6 +51,17 @@ export default async function Today() {
         <Link className="stat" href="/find?area=all&fresh=1"><span className="statnum">{newThisWeek.toLocaleString()}</span><span className="statlab">New this week</span></Link>
         <Link className="stat" href="/find?show=practice&area=all"><span className="statnum">{practices.toLocaleString()}</span><span className="statlab">Health practices</span></Link>
       </div>
+      {working.length ? (
+        <section className="card overview">
+          <div className="phead">
+            <h2>Pipeline <span className="lsub inline">{working.length} businesses</span></h2>
+            <Link href="/pipeline" className="qbtn">Open the pipeline</Link>
+          </div>
+          <StageTiles rows={working} />
+          <h3>Latest</h3>
+          <QuickList rows={latest} here="/" groups={null} label="Latest in the pipeline" />
+        </section>
+      ) : null}
       <div className="cards">
         <section className="card"><h2>Follow up due {due.length ? <span className="lsub">({due.length})</span> : null}</h2>
           <p className="lsub">Approached and no reply. Follow-ups at 5, 12 and 20 days; each button drafts the email in Gmail for you to send.</p>
