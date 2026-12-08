@@ -33,6 +33,89 @@ test("hourly runs ask Gmail only for email since the last run; the daily sweep l
   assert.ok(daily[2].includes("newer_than:14d"), "the unmatched inbox query keeps its own window");
 });
 
+test("labels in DEAL_DESK_LABELS are searched for new senders, with Gmail's label names", () => {
+  const s = load();
+  assert.equal(s.labelSearch_("Deals"), "label:deals");
+  assert.equal(s.labelSearch_(" Brokers/New leads "), "label:brokers-new-leads");
+  assert.equal(s.labelSearch_("  "), "");
+  const q = s.queries_(["a@x.com"], "newer_than:120d", 14, ["Deals", ""]);
+  assert.equal(q.length, 3, "contacts, inbox, one label");
+  assert.equal(q[2], "label:deals -from:me -in:drafts newer_than:14d");
+  assert.equal(s.queries_(["a@x.com"], "after:5", 14).length, 2, "no labels set: as before");
+});
+
+test("a Gmail 'slow down' answer waits and tries again; other errors don't", () => {
+  const waits: number[] = [];
+  const s = load({ Utilities: { sleep: (ms: number) => waits.push(ms) } });
+  let calls = 0;
+  const quota = new Error("Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user'");
+  assert.equal(s.gmail_(() => { if (++calls < 3) throw quota; return "ok"; }), "ok");
+  assert.deepEqual(waits, [10000, 20000]);
+  assert.throws(() => s.gmail_(() => { throw quota; }), /Quota exceeded/);
+  assert.deepEqual(waits.slice(2), [10000, 20000, 40000], "gives up after 10, 20 and 40 seconds");
+  assert.throws(() => s.gmail_(() => { throw new Error("Not Found"); }), /Not Found/);
+  assert.equal(waits.length, 5, "no wait for an email Google can't hand over");
+});
+
+/** Runs copy_ against stubbed Google services: Gmail lists the given ids and refuses to read those in `busy`. */
+function copyRun(opts: { ids: string[]; known?: string[]; busy?: string[]; props?: Record<string, string> }) {
+  const props: Record<string, string> = { DEAL_DESK_URL: "https://desk", DEAL_DESK_KEY: "k", ...opts.props };
+  const posted: Record<string, any[]> = {};
+  const read: string[] = [];
+  const queries: string[] = [];
+  const fetch = (url: string, o: any) => {
+    const path = url.replace("https://desk", "");
+    const body = o.payload ? JSON.parse(o.payload) : null;
+    (posted[path] ??= []).push(body);
+    const json = path === "/api/mail" && o.method === "get" ? { contacts: ["a@x.com"], lookbackDays: 120, unmatchedDays: 14 }
+      : path === "/api/mail/known" ? { known: (opts.known ?? []).filter((id) => body.ids.includes(id)) }
+      : path === "/api/mail" ? { results: body.messages.map((m: any) => ({ id: m.id, unmatched: true, targets: [] })) }
+      : { ok: true };
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify(json) };
+  };
+  const s = load({
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k: string) => props[k] ?? null, setProperty: (k: string, v: string) => { props[k] = v; } }) },
+    UrlFetchApp: { fetch },
+    Utilities: { sleep: () => {} },
+    Gmail: { Users: { Messages: {
+      list: (_: string, o: any) => { queries.push(o.q); return o.q.startsWith("{") ? { messages: opts.ids.map((id) => ({ id })) } : {}; },
+      get: (_: string, id: string) => {
+        if (opts.busy?.includes(id)) throw new Error("Quota exceeded for quota metric 'Total Query Cost'");
+        read.push(id);
+        return { id, threadId: "t", internalDate: "1764800000000", labelIds: [], payload: { mimeType: "text/plain", headers: [{ name: "From", value: "a@x.com" }], body: { data: "" } } };
+      },
+    } } },
+  });
+  s.copy_(false);
+  return { props, posted, read, queries };
+}
+
+test("emails the Deal desk already has aren't read again", () => {
+  const run = copyRun({ ids: ["aa01", "aa02", "aa03"], known: ["aa02"], props: { LAST_COPY: "1764800000" } });
+  assert.deepEqual(run.read, ["aa01", "aa03"]);
+  assert.deepEqual(run.posted["/api/mail/known"][0].ids, ["aa01", "aa02", "aa03"]);
+  assert.equal(run.props.LAST_COPY !== "1764800000", true, "a finished run moves the start point on");
+  assert.equal(run.posted["/api/mail/done"][0].left, 0);
+});
+
+test("when Gmail keeps saying slow down, the run stops and the next run carries on from there", () => {
+  const run = copyRun({ ids: ["bb01", "bb02", "bb03", "bb04"], busy: ["bb02"], props: { LAST_COPY: "1764800000" } });
+  assert.deepEqual(run.read, ["bb01"], "stops at the email Google wouldn't hand over");
+  assert.deepEqual(run.posted["/api/mail"].at(-1).messages.map((m: any) => m.id), ["bb01"], "what it did read is saved");
+  assert.equal(run.posted["/api/mail/done"][0].left, 3);
+  assert.equal(run.props.LAST_COPY, "1764800000", "the start point stays, so the next run looks back as far");
+  assert.equal(run.posted["/api/mail/done"][0].error, "", "not reported as a failure");
+});
+
+test("a daily sweep that couldn't finish makes the next hourly run a sweep too", () => {
+  const first = copyRun({ ids: ["cc01", "cc02"], busy: ["cc01"], props: { SWEEP_LEFT: "1", LAST_COPY: "1764800000" } });
+  assert.ok(first.queries[0].endsWith("newer_than:120d"), "an hourly run carries on the sweep");
+  assert.equal(first.props.SWEEP_LEFT, "1");
+  const second = copyRun({ ids: ["cc01", "cc02"], props: { SWEEP_LEFT: "1" } });
+  assert.equal(second.props.SWEEP_LEFT, "0", "finished: back to hourly");
+});
+
 test("the script's reply subject matches the website's", () => {
   const s = load();
   for (const subject of ["Enquiry: Acme", "RE: re: Enquiry", "Fwd: IM attached", ""]) {

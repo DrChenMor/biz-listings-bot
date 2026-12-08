@@ -80,6 +80,10 @@ export default async function Sources({ searchParams }: { searchParams: Promise<
             <li>Done: it now copies email every hour, makes drafts every 5 minutes, and sends the morning update at 7.</li>
           </ol>
         </details>
+        <details className="more" style={{ marginTop: 8 }}>
+          <summary>Deal emails go under a Gmail label?</summary>
+          <p>Emails from a business&apos;s contacts are found under any label already. Emails from new senders are looked for in the inbox&apos;s Primary tab. To look under labels too, add a Script property <code>DEAL_DESK_LABELS</code> with the label names, separated by commas, for example <code>Deals, Brokers/Leads</code>. No need to run anything after.</p>
+        </details>
       </section>
       <div className="tablewrap"><table>
         <thead><tr><th scope="col">Site</th><th scope="col">Rows here</th></tr></thead>

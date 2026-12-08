@@ -31,6 +31,8 @@ export const SCRIPT = String.raw`/**
  *
  * Setup, once: Project Settings > Script properties > add DEAL_DESK_URL and DEAL_DESK_KEY, then run setup().
  * Run setup() again after pasting a new version, so the timers match it.
+ * Optional: DEAL_DESK_LABELS = Gmail labels to check for email from new senders, besides the inbox, separated by
+ * commas (for example: Deals, Brokers/Leads). Email from saved contacts is found under any label already.
  */
 
 function setup() {
@@ -51,65 +53,126 @@ function copyEmails() { copy_(false); }
 /** Every morning at 6: everything from the last 120 days, so an email whose contact was added later still gets copied. */
 function copyAllEmails() { copy_(true); }
 
-/** Gmail searches for email with the contacts (15 to a search), and for new inbox email that may match a listing. */
-function queries_(contacts, window, unmatchedDays) {
+/**
+ * Gmail searches for email with the contacts (15 to a search), and for new email that may match a listing: in the
+ * inbox's Primary tab, and under the labels in DEAL_DESK_LABELS.
+ */
+function queries_(contacts, window, unmatchedDays, labels) {
   var queries = [];
   for (var i = 0; i < contacts.length; i += 15) {
     var chunk = contacts.slice(i, i + 15).map(function (a) { return 'from:' + a + ' to:' + a + ' cc:' + a; });
     queries.push('{' + chunk.join(' ') + '} -in:drafts ' + window);
   }
-  queries.push('in:inbox category:primary -from:me -in:drafts ' + (window.indexOf('after:') === 0 ? window : 'newer_than:' + unmatchedDays + 'd'));
+  var recent = window.indexOf('after:') === 0 ? window : 'newer_than:' + unmatchedDays + 'd';
+  queries.push('in:inbox category:primary -from:me -in:drafts ' + recent);
+  (labels || []).forEach(function (name) {
+    var label = labelSearch_(name);
+    if (label) queries.push(label + ' -from:me -in:drafts ' + recent);
+  });
   return queries;
+}
+
+/** Gmail's search name for a label: "Brokers/New leads" is label:brokers-new-leads. */
+function labelSearch_(name) {
+  var slug = String(name || '').trim().toLowerCase().replace(/[\s\/&()"]+/g, '-').replace(/^-+|-+$/g, '');
+  return slug ? 'label:' + slug : '';
+}
+
+/** Google's "slow down" answers, as opposed to an email it can't hand over. */
+function busy_(e) {
+  return /quota|rate ?limit|too many|429/i.test(String(e && e.message || e));
+}
+
+/** A Gmail call that waits and tries again (10, 20, then 40 seconds) when Google says to slow down. */
+function gmail_(call) {
+  for (var wait = 10000; ; wait *= 2) {
+    try { return call(); } catch (e) {
+      if (!busy_(e) || wait > 40000) throw e;
+      console.log('Gmail asked to slow down; waiting ' + wait / 1000 + ' seconds.');
+      Utilities.sleep(wait);
+    }
+  }
+}
+
+/** The labels in DEAL_DESK_LABELS, split on commas. */
+function labels_(props) {
+  return String(props.getProperty('DEAL_DESK_LABELS') || '').split(',')
+    .map(function (s) { return s.trim(); }).filter(function (s) { return s; });
 }
 
 function copy_(full) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) { console.log('Another run is busy; skipped this one.'); return; }
-  var copied = 0, unmatched = 0, skipped = 0, problem = '';
+  var copied = 0, unmatched = 0, skipped = 0, left = 0, problem = '';
   var props = PropertiesService.getScriptProperties();
   var started = Math.floor(Date.now() / 1000);
+  // Apps Script stops a run at 6 minutes: stop reading at 4 and leave the rest for the next run.
+  var deadline = Date.now() + 4 * 60 * 1000;
   var last = Number(props.getProperty('LAST_COPY') || 0);
+  // A daily sweep that couldn't finish carries on in the next hourly run.
+  if (props.getProperty('SWEEP_LEFT') === '1') full = true;
   try {
     var info = api_('get', '/api/mail');
     // An hour's overlap with the last run, so nothing slips between two runs.
     var window = !full && last ? 'after:' + (last - 3600) : 'newer_than:' + info.lookbackDays + 'd';
     var ids = {};
-    queries_(info.contacts, window, info.unmatchedDays).forEach(function (q) {
+    queries_(info.contacts, window, info.unmatchedDays, labels_(props)).forEach(function (q) {
       var page;
       do {
-        var found = Gmail.Users.Messages.list('me', { q: q, maxResults: 100, pageToken: page });
+        var found = gmail_(function () { return Gmail.Users.Messages.list('me', { q: q, maxResults: 100, pageToken: page }); });
         (found.messages || []).forEach(function (m) { ids[m.id] = true; });
         page = found.nextPageToken;
-      } while (page && Object.keys(ids).length < 500);
+      } while (page && Object.keys(ids).length < 3000);
     });
 
-    var all = Object.keys(ids);
+    // Emails the Deal desk already has aren't read again, so each run only reads what's new.
+    var known = {};
+    var listed = Object.keys(ids);
+    for (var k = 0; k < listed.length; k += 1000) {
+      api_('post', '/api/mail/known', { ids: listed.slice(k, k + 1000) }).known.forEach(function (id) { known[id] = true; });
+    }
+    var all = listed.filter(function (id) { return !known[id]; });
+    console.log(listed.length + ' emails found, ' + all.length + ' new.');
+
     for (var start = 0; start < all.length; start += 20) {
-      // One email Google can't hand over cleanly is skipped and counted, rather than stopping the whole run.
+      if (Date.now() > deadline) { left = all.length - start; break; }
+      var slowed = false;
       var batch = all.slice(start, start + 20).map(function (id) {
+        if (slowed) return null;
         // Drafts come back empty: they aren't emails Tom sent.
-        try { return read_(id); } catch (e) { skipped++; console.log('Skipped email ' + id + ': ' + e); return null; }
+        try { return gmail_(function () { return read_(id); }); } catch (e) {
+          // Google still saying slow down: stop here, and the next run carries on from this email.
+          if (busy_(e)) { slowed = true; return null; }
+          // One email Google can't hand over cleanly is skipped and counted, rather than stopping the whole run.
+          skipped++; console.log('Skipped email ' + id + ': ' + e); return null;
+        }
       }).filter(function (m) { return m; });
-      if (!batch.length) continue;
-      var reply = api_('post', '/api/mail', { messages: batch.map(function (m) { return m.summary; }) });
-      reply.results.forEach(function (result) {
-        if (result.unmatched) unmatched++;
-        var message = batch.filter(function (m) { return m.summary.id === result.id; })[0];
-        result.targets.forEach(function (target) {
-          if (target.folder_id) {
-            var folder = DriveApp.getFolderById(target.folder_id);
-            appendToDoc_(folder, target.text);
-            saveAttachments_(folder, message);
-          }
-          copied++;
+      if (slowed) { left = all.length - start - batch.length; }
+      if (batch.length) {
+        var reply = api_('post', '/api/mail', { messages: batch.map(function (m) { return m.summary; }) });
+        reply.results.forEach(function (result) {
+          if (result.unmatched) unmatched++;
+          var message = batch.filter(function (m) { return m.summary.id === result.id; })[0];
+          result.targets.forEach(function (target) {
+            if (target.folder_id) {
+              var folder = DriveApp.getFolderById(target.folder_id);
+              appendToDoc_(folder, target.text);
+              saveAttachments_(folder, message);
+            }
+            copied++;
+          });
         });
-      });
+      }
+      if (slowed) break;
     }
   } catch (e) {
     problem = String(e && e.message || e);
   }
-  if (!problem) props.setProperty('LAST_COPY', String(started));
-  try { api_('post', '/api/mail/done', { copied: copied, unmatched: unmatched, skipped: skipped, error: problem, full: full }); } catch (ignored) {}
+  // With emails left over, the next run looks back as far as this one did, so it picks them up.
+  if (!problem && !left) props.setProperty('LAST_COPY', String(started));
+  if (full) props.setProperty('SWEEP_LEFT', left || problem ? '1' : '0');
+  if (left) console.log(left + ' emails left for the next run.');
+  try { api_('post', '/api/mail/done', { copied: copied, unmatched: unmatched, skipped: skipped, left: left, error: problem, full: full }); } catch (ignored) {}
   lock.releaseLock();
   if (problem) throw new Error(problem);
 }
@@ -260,7 +323,7 @@ function appendToDoc_(folder, text) {
 function saveAttachments_(folder, message) {
   message.files.forEach(function (f) {
     if (folder.getFilesByName(f.name).hasNext()) return;
-    var data = Gmail.Users.Messages.Attachments.get('me', message.id, f.attachmentId).data;
+    var data = gmail_(function () { return Gmail.Users.Messages.Attachments.get('me', message.id, f.attachmentId).data; });
     folder.createFile(Utilities.newBlob(bytes_(data), f.type, f.name));
   });
 }
