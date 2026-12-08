@@ -387,4 +387,10 @@ button[aria-busy="true"] { opacity: .7; cursor: progress; }
   .filters > .chips::-webkit-scrollbar { display: none; }
   .filters > .chips > * { flex: 0 0 auto; white-space: nowrap; }
   .phead .lede { margin-bottom: 6px; }
+  /* Smaller chips with room around each, so neighbours and rows don't touch. */
+  .chip { min-height: 32px; padding: 4px 11px; font-size: 13px; }
+  .stagestrip .chip { min-height: 30px; padding: 3px 10px; font-size: 12.5px; }
+  .chips, .stagestrip, .layoutpick { gap: 8px; }
+  .phead { margin-bottom: 10px; }
+  .stagestrip { margin-bottom: 10px; }
 }
