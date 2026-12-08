@@ -405,3 +405,39 @@ button[aria-busy="true"] { opacity: .7; cursor: progress; }
   .phead { margin-bottom: 10px; }
   .stagestrip { margin-bottom: 10px; }
 }
+/* Find: the same look as the Pipeline quick view. Wide screens get six columns; narrower ones a tidy three-line card. */
+.findlist { margin-top: 12px; }
+.findhead, .findlist .row { display: grid; grid-template-columns: minmax(0, 2.4fr) 128px minmax(0, 2fr) 132px 96px 156px; gap: 6px 18px; align-items: center; }
+.findhead { padding: 10px 18px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--quiet); background: #fbfaff; border-bottom: 1px solid var(--line); }
+.findlist .row { min-height: 0; padding: 14px 18px; border-top: 1px solid #f3f0fa; transition: background .12s; }
+.findlist .findhead + .row { border-top: 0; }
+.findlist .row:hover { background: #faf8ff; }
+.findlist .row::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); opacity: 0; transition: opacity .12s; }
+.findlist .row:hover::before { opacity: 1; }
+.findlist .row > span { min-width: 0; }
+.findlist .c1 .ltitle { line-height: 1.3; }
+.findlist .c1 .lsub { margin-top: 2px; font-size: 12.5px; }
+.findlist .c3 { display: flex; flex-wrap: wrap; gap: 4px; }
+.findlist .tag { margin: 0; padding: 2px 9px; border: 0; border-radius: 999px; background: #f2f0f9; font-size: 12px; font-weight: 500; }
+.findlist .tag.star { background: #fff4d6; }
+.findlist .tag.drop { background: #e3f8f0; color: #0b7a5c; }
+.findlist .c4 { font-size: 13.5px; font-weight: 600; }
+.findlist .c5 { font-size: 12.5px; white-space: nowrap; }
+.findlist .c6 { justify-self: end; }
+/* The review menu: room on the right for its own arrow, like the stage menus. */
+select.mark { appearance: none; -webkit-appearance: none; padding: 4px 32px 4px 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236b6584' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; }
+select.mark:hover { border-color: var(--accent); }
+@media (max-width: 1100px) {
+  .findhead { display: none; }
+  .findlist .row { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name name route" "tags tags tags" "price added mark"; gap: 8px 14px; }
+  .findlist .c1 { grid-area: name; } .findlist .c2 { grid-area: route; align-self: start; justify-self: end; } .findlist .c3 { grid-area: tags; }
+  .findlist .c4 { grid-area: price; } .findlist .c5 { grid-area: added; } .findlist .c6 { grid-area: mark; }
+  .findlist .c3:empty { display: none; }
+}
+@media (max-width: 520px) {
+  .findlist .row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "route route" "tags tags" "price added" "mark mark"; padding: 14px; }
+  .findlist .c2 { justify-self: start; }
+  .findlist .c6 { justify-self: start; }
+}

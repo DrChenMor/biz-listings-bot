@@ -178,8 +178,8 @@ export default async function Find({ searchParams }: { searchParams: Promise<Sea
           </form>
         ) : !rules.length ? <span className="lsub">Pick some filters, then save them here. New listings that fit get a ★ and go into Tom&apos;s morning email.</span> : null}
       </section>
-      <div className="head"><span className="c1">Business</span><span className="c2">Route</span><span className="c3">Details</span><span className="c4">Price</span><span className="c5">Added</span><span className="c6">Reviewed</span></div>
-      <div className="list">
+      <div className="list findlist">
+        <div className="findhead" aria-hidden="true"><span>Business</span><span>Route</span><span>Details</span><span>Price</span><span>Added</span><span>Reviewed</span></div>
         {rows.map((b) => (
           <div className="row" key={b.id}>
             <span className="c1"><Link className="rowlink" href={link(b.id)}><span className="ltitle">{nameOf(b, b)}</span></Link><span className="lsub">{[b.display_name ? `Listed as: ${b.name}` : null, b.types[0], b.suburb].filter(Boolean).join(" · ")}</span></span>
