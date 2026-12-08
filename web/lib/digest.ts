@@ -5,6 +5,8 @@
  */
 import { db, money, nameOf, today } from "./db";
 import { spendingAlert } from "./budget";
+import { headline, type Waiting } from "./waiting";
+import { waitingFor } from "./waiting-load";
 import { followUpsDue } from "./followups";
 import { fits, WatchRule, Watchable } from "./watch";
 
@@ -46,7 +48,7 @@ export function encouragement(stats: { moved: string[]; emailed: number; filed: 
 export async function buildDigest(site: string): Promise<Digest> {
   const since = new Date(Date.now() - 24 * 3600e3).toISOString();
   const page = (id: string) => `${site}/b/${encodeURIComponent(id)}`;
-  const [due, mailRes, ruleRes, newRes, dropRes, endedRes, actRes, outRes, aiAlert] = await Promise.all([
+  const [due, mailRes, ruleRes, newRes, dropRes, endedRes, actRes, outRes, aiAlert, liveRes] = await Promise.all([
     followUpsDue(),
     db().from("mail").select("business_id, sender, subject, body, sent_at, businesses(name)").eq("incoming", true).gte("saved_at", since).order("sent_at", { ascending: false }).limit(20),
     db().from("watch_rules").select("id, name, filters"),
@@ -58,6 +60,7 @@ export async function buildDigest(site: string): Promise<Digest> {
     db().from("activity").select("who, text, business_id, businesses(name)").gte("at", since).limit(500),
     db().from("mail").select("business_id").eq("incoming", false).gte("sent_at", since),
     spendingAlert().catch(() => null),
+    db().from("tracking").select("business_id, display_name, stage, businesses(name)").is("archived_at", null).neq("stage", "Passed"),
   ]);
   const rules = (ruleRes.data ?? []) as WatchRule[];
   const sections: Section[] = [];
@@ -72,6 +75,20 @@ export async function buildDigest(site: string): Promise<Digest> {
         action: { label: d.next.kind === "archive" ? "Open" : "Draft it", href: `${site}${d.page}` },
       })),
       more: due.length > MAX ? { label: `${due.length - MAX} more on Today`, href: site } : undefined,
+    });
+  }
+
+  // What waits for a decision on each deal (the Actions box). Follow-ups are in their own section above; plain
+  // replies are in "New from sellers and brokers" below, so this keeps the rest: documents, meetings, drafts, asks.
+  const live = (liveRes.data ?? []) as unknown as { business_id: string; display_name: string | null; businesses: { name: string } | null }[];
+  const waiting = [...(await waitingFor(live.map((t) => t.business_id)).catch(() => new Map<string, Waiting[]>()))]
+    .flatMap(([id, items]) => items.filter((w) => w.kind !== "reply").map((w) => ({ id, w })));
+  if (waiting.length) {
+    const named = new Map(live.map((t) => [t.business_id, nameOf(t.businesses ?? { name: t.business_id }, t)]));
+    sections.push({
+      title: "Waiting for you", note: "Each opens the deal's Actions box on the desk.",
+      items: waiting.slice(0, MAX).map(({ id, w }) => ({ title: named.get(id) ?? id, detail: headline(w), href: `${page(id)}#actions` })),
+      more: waiting.length > MAX ? { label: `${waiting.length - MAX} more on Today`, href: site } : undefined,
     });
   }
 

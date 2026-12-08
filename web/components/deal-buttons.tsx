@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { addContact, cancelDraft, draftFollowUp, pressButton, retryDraft, setMeeting } from "@/lib/actions";
+import { addContact, cancelDraft, pressButton, retryDraft, setMeeting } from "@/lib/actions";
 import { AGENT_SITES, type Business, link, type Tracking, when } from "@/lib/db";
 import { compose, type Composed, draftsFor } from "@/lib/drafts";
 import { draftLink } from "@/lib/mail";
-import { buttonFor, type FollowUp } from "@/lib/steps";
+import { buttonFor } from "@/lib/steps";
 import { DEFAULT_TEMPLATES, draftProblem } from "@/lib/templates";
 
 const STATUS: Record<string, string> = {
@@ -15,10 +15,10 @@ const STATUS: Record<string, string> = {
   cancelled: "Taken back",
 };
 
-const templateName = (key: string) => DEFAULT_TEMPLATES[key]?.name ?? key;
+export const templateName = (key: string) => DEFAULT_TEMPLATES[key]?.name ?? key;
 
 /** What the draft will say, before the button is pressed. */
-function Preview({ c }: { c: Composed }) {
+export function Preview({ c }: { c: Composed }) {
   return (
     <details className="mail">
       <summary>
@@ -31,7 +31,7 @@ function Preview({ c }: { c: Composed }) {
   );
 }
 
-function Problem({ text, business }: { text: string; business: Business }) {
+export function Problem({ text, business }: { text: string; business: Business }) {
   const listed = business.email?.split(/[;,\s]+/).find((e) => e.includes("@"));
   return (
     <div className="note warn">{text}{" "}
@@ -50,17 +50,15 @@ function Problem({ text, business }: { text: string; business: Business }) {
 
 /**
  * The business's next move: the stage's button (which drafts its email into Tom's Gmail and moves the business on),
- * a follow-up when one is due, the meeting date, and every draft with what happened to it.
+ * the meeting date, and every draft with what happened to it. Follow-ups due are in the Actions box above it.
  */
-export async function DealButtonsCard({ business, tracking, followUp }: { business: Business; tracking: Tracking; followUp: FollowUp | null }) {
+export async function DealButtonsCard({ business, tracking }: { business: Business; tracking: Tracking }) {
   const button = buttonFor(tracking.stage);
-  const [drafts, preview, followPreview] = await Promise.all([
+  const [drafts, preview] = await Promise.all([
     draftsFor(business.id),
     button?.template ? compose(business.id, button.template) : null,
-    followUp?.kind === "follow_up" ? compose(business.id, followUp.template) : null,
   ]);
   const problem = preview ? draftProblem(preview) : null;
-  const followProblem = followPreview ? draftProblem(followPreview) : null;
 
   return (
     <section className="card"><h2>Next move</h2>
@@ -78,21 +76,6 @@ export async function DealButtonsCard({ business, tracking, followUp }: { busine
           </form>
         </>
       ) : <p className="lsub">No button at {tracking.stage}: use the stage menu below.</p>}
-
-      {followUp?.kind === "follow_up" ? (
-        <div className="stack" style={{ marginTop: 12 }}>
-          <p className="ltitle">{templateName(followUp.template)} is due: {followUp.days} days since the approach, and no reply.</p>
-          {followPreview ? <Preview c={followPreview} /> : null}
-          {followProblem ? <Problem text={followProblem} business={business} /> : null}
-          <form action={draftFollowUp}>
-            <input type="hidden" name="id" value={business.id} /><input type="hidden" name="template" value={followUp.template} />
-            <button type="submit" className="btn" disabled={Boolean(followProblem)}>Draft {templateName(followUp.template).toLowerCase()}</button>
-          </form>
-        </div>
-      ) : null}
-      {followUp?.kind === "archive" ? (
-        <p className="note warn" style={{ marginTop: 12 }}>Three follow-ups and no reply in {followUp.days} days. Archive it? (The Archive button is below.)</p>
-      ) : null}
 
       {tracking.stage === "First meet" ? (
         <form action={setMeeting} className="actions" style={{ marginTop: 12 }}>

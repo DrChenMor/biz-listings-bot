@@ -5,6 +5,8 @@ import { db, link, nameOf, PASSED, when } from "@/lib/db";
 import { archiveBusiness, draftFollowUp } from "@/lib/actions";
 import { spendingAlert } from "@/lib/budget";
 import { followUpsDue } from "@/lib/followups";
+import { headline } from "@/lib/waiting";
+import { waitingFor } from "@/lib/waiting-load";
 import { DEFAULT_TEMPLATES } from "@/lib/templates";
 import { QuickList, QuickRow, StageTiles } from "@/components/quick-list";
 
@@ -42,6 +44,12 @@ export default async function Today() {
   const working = ((pipe ?? []) as unknown as (QuickRow & { updated_at: string })[]).filter((r) => r.stage !== PASSED);
   const touched = (r: { updated_at: string; status_note_at?: string | null }) => [r.updated_at, r.status_note_at ?? ""].sort().pop() ?? "";
   const latest = [...working].sort((a, b) => touched(b).localeCompare(touched(a))).slice(0, 8);
+  // What waits for Tom across the deals (the Actions box on each page). Follow-ups have their own list below.
+  const waitingMap = await waitingFor(working.map((r) => r.business_id));
+  const waitCounts = new Map([...waitingMap].map(([id, items]) => [id, items.length + (due.some((d) => d.id === id) ? 1 : 0)]));
+  const nameById = new Map(working.map((r) => [r.business_id, nameOf(r.businesses, r)]));
+  const waitingList = [...waitingMap].flatMap(([id, items]) => items.map((w) => ({ id, w })))
+    .sort((a, b) => b.w.at.localeCompare(a.w.at));
 
   return (
     <Shell user={user} active="/">
@@ -62,7 +70,19 @@ export default async function Today() {
           </div>
           <StageTiles rows={working} />
           <h3>Latest</h3>
-          <QuickList rows={latest} here="/" groups={null} label="Latest in the pipeline" />
+          <QuickList rows={latest} here="/" groups={null} waiting={waitCounts} label="Latest in the pipeline" />
+        </section>
+      ) : null}
+      {waitingList.length ? (
+        <section className="card" style={{ marginBottom: 14 }}>
+          <h2>Waiting for you <span className="lsub inline">{waitingList.length}</span></h2>
+          <p className="lsub">Replies, documents and drafts that need a decision. Each opens the deal&apos;s Actions box.</p>
+          {waitingList.slice(0, 8).map(({ id, w }) => (
+            <Link className="item" key={`${id}-${w.key}`} href={`${link(id)}#actions`}>
+              <span className="ltitle">{nameById.get(id) ?? id}</span><span className="lsub">{headline(w)}</span>
+            </Link>
+          ))}
+          {waitingList.length > 8 ? <p className="lsub">{waitingList.length - 8} more: see “waiting” on the Pipeline.</p> : null}
         </section>
       ) : null}
       <div className="cards">

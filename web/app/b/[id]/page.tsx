@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AgentCard } from "@/components/agent-card";
 import { ConfirmButton } from "@/components/confirm-button";
+import { ActionsBox } from "@/components/actions-box";
 import { DealButtonsCard } from "@/components/deal-buttons";
 import { DealCardForm } from "@/components/deal-card";
 import { OverviewCard } from "@/components/overview";
@@ -17,6 +18,7 @@ import { Suspense } from "react";
 import { addNote, archiveBusiness, deleteBusiness, restoreBusiness, setNextStep } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
 import { followUpsDue } from "@/lib/followups";
+import { waitingFor } from "@/lib/waiting-load";
 import { Business, BY_HAND, db, Fact, link, nameOf, routeClass, Tracking, when } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +49,7 @@ export default async function BusinessPage({ params, searchParams }: {
   const { data: nameData } = await db().from("name_suggestions").select("id, business_id, name, source, evidence").eq("business_id", id).eq("status", "new").order("found_at");
   const followUp = tracking?.stage === "Approached" && !tracking.archived_at
     ? (await followUpsDue()).find((d) => d.id === id)?.next ?? null : null;
+  const waiting = tracking && !tracking.archived_at ? (await waitingFor([id], new Map([[id, followUp]]))).get(id) ?? [] : null;
   const mark = tracking?.archived_at ? "Archived" : tracking?.stage === "Passed" ? "Passed" : tracking ? "In pipeline" : review?.mark ?? "Not reviewed";
 
   return (
@@ -98,7 +101,8 @@ export default async function BusinessPage({ params, searchParams }: {
           {b.description ? <section className="card"><h2>In their words</h2><div className="writing">{b.description.replace(/\*\*/g, "")}</div></section> : null}
         </div>
         <div className="stack">
-          {tracking && !tracking.archived_at ? <DealButtonsCard business={b} tracking={tracking} followUp={followUp} /> : null}
+          {waiting ? <ActionsBox business={b} name={name} items={waiting} /> : null}
+          {tracking && !tracking.archived_at ? <DealButtonsCard business={b} tracking={tracking} /> : null}
           <DealCardForm business={b} tracking={tracking} />
           {/* Drive and email are the slow parts: the rest of the page shows first, these follow in a moment. */}
           <Suspense fallback={<section className="card loadingcard"><h2>Drive folder</h2>Loading the folder…</section>}>

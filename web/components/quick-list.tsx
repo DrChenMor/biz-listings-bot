@@ -36,8 +36,10 @@ function Days({ days }: { days: number | null }) {
  * Tom's quick view: one line per business (name and product, stage, status note, days since the last contact,
  * Follow up), grouped by stage. The stage menu moves a business straight away; the note is edited in place.
  */
-export function QuickList({ rows, here, groups, follow, label = "Businesses" }: {
-  rows: QuickRow[]; here: string; groups: string[] | null; follow?: (r: QuickRow) => string | null; label?: string;
+export function QuickList({ rows, here, groups, follow, waiting, label = "Businesses" }: {
+  rows: QuickRow[]; here: string; groups: string[] | null; follow?: (r: QuickRow) => string | null;
+  /** How many things wait for Tom on each business (the Actions box), by business id. */
+  waiting?: Map<string, number>; label?: string;
 }) {
   return (
     <div className="qlist" role="table" aria-label={label}>
@@ -64,6 +66,7 @@ export function QuickList({ rows, here, groups, follow, label = "Businesses" }: 
                     <span className="qmark" aria-hidden="true">{name.trim().slice(0, 1).toUpperCase()}</span>
                     <span className="qtext">
                       <Link href={link(id)} className="ltitle" title={name !== b.name ? `Listed as: ${b.name}` : name}>{name}</Link>
+                      {waiting?.get(id) ? <Link href={`${link(id)}#actions`} className="waitcount" title="Waiting for Tom: open the Actions box">{waiting.get(id)} waiting</Link> : null}
                       <span className="lsub dclip">{what || "—"}{b.status === "Removed" ? " · listing ended" : ""}</span>
                     </span>
                   </span>

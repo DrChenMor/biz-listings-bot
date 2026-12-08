@@ -5,6 +5,8 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { StageSelect } from "@/components/stage-select";
 import { StatusNote } from "@/components/status-note";
 import { QuickList, QuickRow } from "@/components/quick-list";
+import { followUpsDue } from "@/lib/followups";
+import { waitingFor } from "@/lib/waiting-load";
 import { SaveButton } from "@/components/save-button";
 import { suggestBusinesses } from "@/lib/suggest";
 import { OverviewInputs, OVERVIEW_ROWS, overviewValues } from "@/components/overview";
@@ -186,6 +188,10 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
     (contactData ?? []).filter((c) => c.business_id === r.business_id),
     (threadData ?? []).find((m) => m.business_id === r.business_id)?.thread_id ?? null);
   const namesFor = (id: string) => ((nameData ?? []) as NameSuggestion[]).filter((n) => n.business_id === id);
+  // What waits for Tom on each live business (the Actions box), shown as "2 waiting" on its row.
+  const due = await followUpsDue();
+  const waitingMap = await waitingFor(inPipeline.map((r) => r.business_id), new Map(due.map((d) => [d.id, d.next])));
+  const waiting = new Map([...waitingMap].map(([id, items]) => [id, items.length]));
   const overview = view === "active" || view === "all";
   const groups = stage ? [stage] : view === "archive" ? ["Archived"] : view === "passed" ? [PASSED] : view === "all" || view === "ended" ? [...STAGES, PASSED] : STAGES;
 
@@ -214,7 +220,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
           return <Link key={s} href={stageLink(s, params.layout === "cards")} className={on ? "chip on" : count ? "chip" : "chip empty"} aria-current={on ? "page" : undefined}>{s} {count}</Link>;
         })}
       </nav>
-      {!cards && shown.length ? <QuickList rows={shown} here={here} groups={groups} follow={(r: QuickRow) => followFor(r as Row)} /> : null}
+      {!cards && shown.length ? <QuickList rows={shown} here={here} groups={groups} waiting={waiting} follow={(r: QuickRow) => followFor(r as Row)} /> : null}
       {cards && groups.map((group) => {
         const inGroup = group === "Archived" ? shown : shown.filter((r) => r.stage === group);
         return inGroup.length ? (

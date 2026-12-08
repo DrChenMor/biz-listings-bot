@@ -744,3 +744,36 @@ export async function saveAiPrice(form: FormData): Promise<void> {
   await logEvent("action", `Set the price of ${model} (${provider}): $${row.input} in, $${row.output} out per million tokens`, null, who, "/ai");
   redirect(saved("/ai#prices"));
 }
+
+/** Something Tom or Chen wants remembered or done on a deal: it waits in the Actions box until someone marks it done. */
+export async function askOnDeal(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id"));
+  const text = String(form.get("text") || "").replace(/\s+/g, " ").trim().slice(0, 300);
+  if (text) {
+    const { error } = await db().from("actions").insert({ business_id: id, kind: "ask", title: text, proposed_by: who });
+    if (error) throw new Error(error.message);
+    await note(id, who, `Added to the Actions box: ${text}`);
+  }
+  redirect(saved(back(form, `${link(id)}#actions`)));
+}
+
+/** Done or Skip on an item in the Actions box. Remembered by key, so it doesn't come back. */
+export async function closeWaiting(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id"));
+  const key = String(form.get("key") || "");
+  const decision = form.get("decision") === "skipped" ? "skipped" : "done";
+  const title = String(form.get("title") || "").slice(0, 300);
+  const decided = { status: decision, decided_by: who, decided_at: new Date().toISOString() };
+  const ask = /^ask:(\d+)$/.exec(key);
+  const { error } = ask
+    ? await db().from("actions").update(decided).eq("id", Number(ask[1])).eq("business_id", id)
+    : await db().from("actions").upsert(
+      { business_id: id, key, kind: key.split(":")[0] || "item", title: title || key, proposed_by: "Deal desk", ...decided },
+      { onConflict: "business_id,key" },
+    );
+  if (error) throw new Error(error.message);
+  await note(id, who, `${decision === "done" ? "Done" : "Skipped"}: ${title || key}`);
+  redirect(saved(back(form, `${link(id)}#actions`)));
+}
