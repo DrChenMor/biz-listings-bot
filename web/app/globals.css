@@ -272,9 +272,20 @@ textarea.input { width: 100%; min-height: 120px; resize: vertical; font: inherit
 .snote { display: block; width: 100%; text-align: left; background: #fffaeb; border: 1px dashed #f1d58f; border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
 .snote:hover { border-style: solid; }
 .snote.compact { background: none; border: 0; padding: 0; }
+/* Typing fields: one clear, slightly bolder violet border when in use, instead of a border plus a ring around it. */
+.input:focus, .input:focus-visible, textarea:focus, select.input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .snote.compact .lsub { font-size: 12px; }
-.snote.editing { display: flex; gap: 6px; align-items: center; cursor: default; flex-wrap: wrap; }
+.snote.editing { display: flex; flex-direction: column; gap: 6px; cursor: default; }
+.snoterow { display: flex; gap: 6px; align-items: center; }
 .snote.editing .input { flex: 1 1 200px; min-width: 0; }
+.snotehint { font-size: 12px; }
+/* Clicked away from a changed note: a small dark bubble asks to save it. */
+.snoteask { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border-radius: 12px; background: var(--sidebar); color: #fff; font-size: 13px; font-weight: 600; box-shadow: var(--pop); animation: popin .15s ease-out; }
+@keyframes popin { from { opacity: 0; transform: translateY(-4px); } }
+.snoteask::before { content: ""; position: absolute; top: -5px; left: 22px; width: 10px; height: 10px; background: var(--sidebar); transform: rotate(45deg); }
+.snoteask span { flex: 1 1 100%; }
+.snoteask .btn { min-height: 30px; padding: 3px 12px; font-size: 13px; }
+.snoteask .btn:not(.primary) { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .35); }
 .snotetext { font-weight: 600; }
 .ssaved { color: #17663a; font-weight: 600; }
 .sbad { color: #b42318; }

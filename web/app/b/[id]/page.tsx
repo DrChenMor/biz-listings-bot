@@ -129,7 +129,7 @@ export default async function BusinessPage({ params, searchParams }: {
               <SaveButton className="btn">Save next step</SaveButton>
             </form>
           </section>
-          <section className="card"><h2>History</h2>
+          <section className="card" id="history"><h2>History</h2>
             <form action={addNote} className="actions">
               <input type="hidden" name="id" value={b.id} />
               <input className="input" name="text" aria-label="Add a note" placeholder="Add a note, like a call you made" style={{ flex: "1 1 180px" }} />
