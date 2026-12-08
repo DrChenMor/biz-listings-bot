@@ -113,6 +113,10 @@ Following Tom's flow: approach → first meeting → deal analysis → bundle.
 | nanobot (HKU) | Small (~4,000 lines) personal agent, reads email by IMAP | Good reference for a small inbox loop; not needed as a base |
 | OpenManus | General "do anything" agent framework (browser, code) | Not a fit for a controlled deal flow |
 | Google ADK / Vertex with the $300 credit | Google's agent stack, Gemini models | Worth one trial on the credit; same Actions/budget rules apply |
+| **Inbox Zero** (elie222/inbox-zero) | Open-source AI email assistant: sorts the inbox by rules, pre-drafts replies, tracks follow-ups; TypeScript/Next.js like the desk; AGPL-3.0; self-host or hosted | **Best reference for the inbox agent:** read how its rules, reply drafts and follow-up tracking work and borrow the approach. Running it whole would be a second app beside the desk |
+| Hermes Agent (Nous Research) | Self-hosted agent whose memory is Markdown files it reviews and turns into reusable "skills" after hard tasks | **Pattern for the mind** (section 6): review corrections, keep them as readable lessons/skills |
+| OpenMausBot | Desktop chat app where each contact is an AI agent with its own memory and apps; 500+ connectors through Composio | Idea for the per-deal chat (one "contact" per deal). Composio/Pipedream connectors send our data through another company: not for NDA documents |
+| Muse (Meta) and its open alternatives (Khoj, Leon, Rakazo, OpenHuman…) | Hosted or self-hosted general personal assistants | General assistants, not deal flows; nothing to adopt |
 
 ## 9. Order
 
