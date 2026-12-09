@@ -105,3 +105,20 @@ def test_perth_metro_and_notes():
         "Hair Salon in Morley, Perth Region WA. Asking $95,000. Turnover ~$281,700/yr. "
         "Net profit ~$50,000/yr. Price is 1.9x profit. Est. 2009. Selling because: Retirement."
     )
+
+
+def test_profit_isnt_the_price_after_a_bar_in_the_title():
+    text = (
+        "Long-Standing Business, Forward Work Secured | $285K Avg Adjusted Profit to One Owner-Operator | $713,400\n"
+        "- Average adjusted profit of $285,356 (PEBITDA, one full-time owner-operator, FY2025FY2026)"
+    )
+    assert extract.profit(text) == (285000, "Adjusted net profit")
+    assert extract.profit("Net profit to owner | $713,400") == (None, "")
+
+
+def test_a_what_if_figure_doesnt_beat_the_real_one():
+    text = (
+        "- FY2026 Adjusted EBITDA of $80,664, with a 5-year average of $70,142\n"
+        "A buyer with premises could lift earnings to about $103,664 Adjusted EBITDA on FY2026 figures."
+    )
+    assert extract.profit(text)[0] == 80664

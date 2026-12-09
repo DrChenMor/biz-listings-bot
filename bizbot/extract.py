@@ -18,7 +18,7 @@ _PER_MONTH = re.compile(r"^\s*(?:(?:per|a|/|p\.?)\s*(?:month|mth)\b|pm\b|p/m\b|m
 _PRICE_WORDS = re.compile(r"asking|price|priced|offers|\bsav\b|stock|rent|lease", re.I)
 
 _TURNOVER_WORDS = r"turnover|revenue|gross sales|annual sales|sales|takings"
-_PROFIT_WORDS = r"adjusted net profit|net profit|ebitda|ebit|profit|net income|sde|owner'?s? (?:earnings|benefit|income|return)|return to (?:the )?owners?"
+_PROFIT_WORDS = r"adjusted net profit|adjusted profit|net profit|ebitda|ebit|profit|net income|sde|owner'?s? (?:earnings|benefit|income|return)|return to (?:the )?owners?"
 _TURNOVER = re.compile(rf"\b(?:{_TURNOVER_WORDS}|averaging)\b", re.I)
 _PROFIT = re.compile(rf"\b(?:{_PROFIT_WORDS})\b", re.I)
 # bsale's own labelled lines, "Turnover: $1.3m" and "Net Profit: $120,000": the best source when they give a figure.
@@ -28,7 +28,7 @@ _PROFIT_LINE = re.compile(r"^[^\S\r\n]*net profit[^\S\r\n]*:", re.I | re.M)
 # share a line: bsale lists "Turnover: $1.3m" above "Net Profit: $120,000", and the amount isn't that next line's.
 _SPACE = r"[^\S\r\n]"
 _LEAD_IN = (
-    rf"^{_SPACE}*((?:(?:weekly|per week|a week|monthly|per month|annual|yearly|approx\.?|approximately|in|of){_SPACE}+)*)"
+    rf"^{_SPACE}*((?:(?:weekly|per week|a week|monthly|per month|annual|yearly|approx\.?|approximately|in|of|avg\.?|average){_SPACE}+)*)"
     rf"(?:net{_SPACE}+)?(?:{{words}})\b"
 )
 _PHONE = re.compile(r"(?:\+?61\s?|\b0)[2-478](?:[ -]?\d){8}\b|\b1[38]00(?:[ -]?\d){6}\b|\b13(?:[ -]?\d){4}\b")
@@ -222,9 +222,10 @@ def _amount_after(keyword: re.Pattern, text: str, window: int = 80) -> tuple[int
         if not match:
             continue
         between = tail[: match.start()]
-        # A comma or a new sentence in between usually means the amount belongs to something else,
-        # e.g. "sales are cash, so there are no debtors, and $250,000 in forward orders".
-        if _PRICE_WORDS.search(between) or re.search(r"[,;]\s|\.\s+(?=[A-Z])", between):
+        # A comma, a new sentence or a "|" in between usually means the amount belongs to something else,
+        # e.g. "sales are cash, so there are no debtors, and $250,000 in forward orders", or a title like
+        # "$285K Avg Adjusted Profit to One Owner-Operator | $713,400", where the last figure is the price.
+        if _PRICE_WORDS.search(between) or re.search(r"[,;|]\s|\.\s+(?=[A-Z])", between):
             continue
         after = tail[match.end():]
         # The same line and sentence before the keyword: "Weekly sales: $6,370", "Weekly turnover averaging $20,000".
