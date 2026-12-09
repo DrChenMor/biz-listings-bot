@@ -39,7 +39,7 @@ def send_queued(db: Database, live: bool, limit: int | None = None) -> int:
 
 def _send(db: Database, page, enquiry: dict, buyer: Buyer, live: bool) -> None:
     business = db.rows("businesses", id=f"eq.{enquiry['business_id']}")[0]
-    if reason := _cannot_approach(business):
+    if reason := _cannot_approach(business) or _already_in_touch(db, business["id"]):
         db.set_status(enquiry, "Needs you", reason)
         return
     message = enquiry_message(business, buyer)
@@ -55,6 +55,23 @@ def _cannot_approach(business: dict) -> str:
         return "This listing is sold or gone."
     if business["kind"] != "sale" or business["site"] not in forms.SITES or not business["url"]:
         return f"The agent can't send through {business['site']} yet."
+    return ""
+
+
+# Stages a first enquiry belongs to. Anything later means Tom (or the agent) is already talking to the broker.
+FIRST_STAGES = ("Shortlist", "Approached")
+
+
+def _already_in_touch(db: Database, business_id: str) -> str:
+    """The agent and Tom share the desk: if Tom has written to the broker himself, moved the deal on, passed on it or
+    archived it since the enquiry was queued, the agent stays out of it."""
+    tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
+    if tracking.get("archived_at") or tracking.get("stage") == "Passed":
+        return "Passed on or archived, so the agent didn't send it."
+    if tracking.get("stage") and tracking["stage"] not in FIRST_STAGES:
+        return f"Already at {tracking['stage']}, so the agent didn't send a first enquiry."
+    if db.rows("mail", business_id=f"eq.{business_id}", incoming="eq.false", limit="1"):
+        return "Tom has already emailed about this business, so the agent didn't send it."
     return ""
 
 

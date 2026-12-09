@@ -38,12 +38,12 @@ def page_text(pdf: bytes) -> str:
 
 class MemoryDatabase(Database):
     def __init__(self):
-        self.tables = {"businesses": [dict(BUSINESS)], "enquiries": [], "agent_emails": [], "agent_documents": [], "activity": []}
+        self.tables = {"businesses": [dict(BUSINESS)], "enquiries": [], "agent_emails": [], "agent_documents": [], "activity": [], "tracking": [], "mail": []}
         self.saved, self.files = {}, {}
 
     def rows(self, table, **filters):
         wanted = {k: v[3:] for k, v in filters.items() if str(v).startswith("eq.")}
-        return [r for r in self.tables[table] if all(str(r.get(k)) == v for k, v in wanted.items())]
+        return [r for r in self.tables[table] if all(str(r.get(k)).lower() == v.lower() for k, v in wanted.items())]
 
     def add(self, table, row):
         self.tables[table].append({"id": len(self.tables[table]) + 1, **row})
@@ -407,3 +407,21 @@ def test_replies_go_to_the_buyers_own_address_unless_tagging_is_asked_for(monkey
     assert load(True).form_fields(5)["email"] == "a@b.co"
     monkeypatch.setenv("BUYER_PROFILE", '{"name": "A B", "email": "a@b.co", "phone": "0400000000", "postcode": "6000", "tag_replies": true}')
     assert load(True).form_fields(5)["email"] == "a+e5@b.co"
+
+
+@pytest.mark.parametrize("tracking, mail, sent", [
+    ({"stage": "Approached"}, [], True),
+    ({"stage": "NDA signed"}, [], False),
+    ({"stage": "Passed"}, [], False),
+    ({"stage": "Approached", "archived_at": "2026-12-10"}, [], False),
+    ({"stage": "Approached"}, [{"incoming": False}], False),
+    ({"stage": "Approached"}, [{"incoming": True}], True),
+])
+def test_the_agent_stays_out_when_tom_is_already_in_touch(monkeypatch, tracking, mail, sent):
+    db = MemoryDatabase()
+    db.tables["tracking"].append({"business_id": BUSINESS["id"], **tracking})
+    db.tables["mail"] += [{"business_id": BUSINESS["id"], **m} for m in mail]
+    enquiry = db.add("enquiries", {"business_id": BUSINESS["id"], "status": "Queued"})
+    monkeypatch.setattr(forms, "approach", lambda *a, **k: forms.Outcome("Sent", "Sent through the listing's form."))
+    agent._send(db, None, enquiry, TEST_BUYER, live=True)
+    assert (enquiry["status"] == "Sent") is sent
