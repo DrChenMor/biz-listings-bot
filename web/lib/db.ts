@@ -65,7 +65,7 @@ export function today(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Perth" });
 }
 
-export const AGENT_SITES = ["bsale", "business2sell", "AnyBusiness", "businessforsale.com.au", "No Agent Business"];
+export const AGENT_SITES = ["bsale", "business2sell", "AnyBusiness", "businessforsale.com.au", "No Agent Business", "commercialrealestate.com.au"];
 
 export type Enquiry = {
   id: number; business_id: string; status: string; detail: string | null; asked_by: string | null; message: string | null;

@@ -364,3 +364,46 @@ def test_a_security_check_stops_the_enquiry(browser):
 
 def test_a_page_with_no_form_goes_to_a_person(browser):
     assert forms.complete(open_page(browser, "<p>Nothing here</p>"), ANSWERS, live=True).status == "Needs you"
+
+
+# commercialrealestate.com.au: no <form>, a text box for the email, a plain button, and an invisible reCAPTCHA.
+CRE_FORM = """<div><h2>Enquire</h2><div id="box">
+  <label for="n">Name*</label><input type="text" name="name" id="n"><label for="p">Phone*</label><input type="text" name="phone" id="p">
+  <label for="e">Email*</label><input type="text" name="email" id="e">
+  <label><input type="checkbox" name="fin"> Financials &amp; turnover</label><label><input type="checkbox" name="disc"> Arrange private discussion</label>
+  <label><input type="checkbox" name="lease"> Lease &amp; premises details</label>
+  <textarea name="message" placeholder="Hi, I would like to know more"></textarea>
+  <label><input type="checkbox" name="consentCreateAccount"> I'd like to create an account</label>
+  <label><input type="checkbox" name="sendSimilarListings" checked> Email me similar opportunities</label>
+  <button type="button" onclick="window.sent = true; document.getElementById('box').innerHTML = '<p>Thanks! Your enquiry has been sent</p>'">Submit</button>
+</div><div class="grecaptcha-badge" style="visibility:hidden"><iframe src="https://www.google.com/recaptcha/api2/anchor?k=x&amp;size=invisible" style="display:none"></iframe></div></div>"""
+
+
+def test_a_form_without_a_form_tag_is_filled_and_its_useful_boxes_ticked(browser):
+    page = open_page(browser, CRE_FORM)
+    outcome = forms.complete(page, ANSWERS, live=False)
+    assert outcome.status == "Test only" and not page.evaluate("window.sent")
+    assert (value(page, "name"), value(page, "email"), value(page, "message")) == ("Test Buyer", "test.buyer+e1@example.com", "Hello")
+    assert page.is_checked("[name=fin]") and page.is_checked("[name=disc]")
+    assert not any(page.is_checked(f"[name={n}]") for n in ("lease", "consentCreateAccount", "sendSimilarListings"))
+
+
+def test_an_invisible_recaptcha_doesnt_wait_for_a_person(browser):
+    page = open_page(browser, CRE_FORM)
+    assert forms.complete(page, ANSWERS, live=True, person_wait=1).status == "Sent" and page.evaluate("window.sent")
+
+
+def test_the_enquiry_reads_like_the_buyer():
+    business = {**BUSINESS, "name": "Long-Standing Business — Forward Work | $285K Profit | $713,400",
+                "seller": "Cameron Seale / Seale & Associates", "description": "Ref: 848"}
+    message = agent.enquiry_message(business, TEST_BUYER)
+    assert message.startswith("Hi Cameron,") and "(Ref: 848)" in message and "$713,400" not in message
+    assert "—" not in message and "–" not in message and "Cheers," in message
+    assert agent.enquiry_message({**BUSINESS, "seller": "Bonza Broker"}, TEST_BUYER).startswith("Hi there,")
+
+
+def test_replies_go_to_the_buyers_own_address_unless_tagging_is_asked_for(monkeypatch):
+    monkeypatch.setenv("BUYER_PROFILE", '{"name": "A B", "email": "a@b.co", "phone": "0400000000", "postcode": "6000"}')
+    assert load(True).form_fields(5)["email"] == "a@b.co"
+    monkeypatch.setenv("BUYER_PROFILE", '{"name": "A B", "email": "a@b.co", "phone": "0400000000", "postcode": "6000", "tag_replies": true}')
+    assert load(True).form_fields(5)["email"] == "a+e5@b.co"

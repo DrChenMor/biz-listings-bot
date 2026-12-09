@@ -1,7 +1,9 @@
 """Who the agent says the buyer is. It states only what is in this profile.
 
 Test mode uses a made-up buyer. Live mode reads BUYER_PROFILE, a JSON object with name, email, phone and postcode, and
-optionally company, abn and address. The signature is a PNG in BUYER_SIGNATURE_FILE or, base64 encoded, BUYER_SIGNATURE_B64.
+optionally company, abn, address, sign_off (the lines under "Cheers," in place of name and phone) and
+tag_replies (true puts the enquiry number in the reply address, for an inbox only the agent reads; off by default, so
+brokers reply to the buyer's own address). The signature is a PNG in BUYER_SIGNATURE_FILE or, base64 encoded, BUYER_SIGNATURE_B64.
 """
 import base64
 import json
@@ -27,9 +29,14 @@ class Buyer:
     abn: str = ""
     address: str = ""
     signature: bytes | None = None
+    sign_off: str = ""
+    tag_replies: bool = True
 
     def address_for(self, enquiry_id: int) -> str:
-        """The buyer's email with the enquiry in it, so a reply finds its way back: deals+e12@gmail.com."""
+        """The buyer's email with the enquiry in it, so a reply finds its way back: deals+e12@gmail.com. Or just the
+        buyer's own email when replies go to the buyer's everyday inbox."""
+        if not self.tag_replies:
+            return self.email
         local, domain = self.email.split("@", 1)
         return f"{local}+e{enquiry_id}@{domain}"
 
@@ -60,8 +67,8 @@ def load(live: bool) -> Buyer:
         raise AgentError(f"BUYER_PROFILE needs {', '.join(missing)}.")
     if not re.fullmatch(r"[^@\s]+@[^@\s]+", profile["email"]):
         raise AgentError("BUYER_PROFILE's email doesn't look like an email address.")
-    known = {key: str(profile[key]) for key in (*REQUIRED, "company", "abn", "address") if profile.get(key)}
-    return Buyer(**known, signature=_signature())
+    known = {key: str(profile[key]) for key in (*REQUIRED, "company", "abn", "address", "sign_off") if profile.get(key)}
+    return Buyer(**known, signature=_signature(), tag_replies=profile.get("tag_replies") is True)
 
 
 def _signature() -> bytes | None:

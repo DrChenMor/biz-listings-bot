@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 log = logging.getLogger(__name__)
 
-SITES = {"bsale", "business2sell", "AnyBusiness", "businessforsale.com.au", "No Agent Business"}
+SITES = {"bsale", "business2sell", "AnyBusiness", "businessforsale.com.au", "No Agent Business", "commercialrealestate.com.au"}
 PERSON_WAIT_SECONDS = 600
 
 _OPEN_FORM = re.compile(r"^(send (an )?enquiry|enquire( now)?|contact (the )?(owner|seller|broker|agent))$", re.I)
@@ -21,6 +21,11 @@ _ANSWER = re.compile(r"\b(answer|captcha|security.?code|verification)\b|\d\s*[-+
 _CHECK = re.compile(r"verify you are human|are you a robot|checking your browser|unusual traffic|access denied", re.I)
 _SENT = re.compile(r"thank you for your enquiry|your (enquiry|message) (has been|was) (sent|received)|enquiry sent|message sent|"
                    r"successfully sent|we have received your", re.I)
+# Boxes worth ticking on forms that ask what the buyer wants, as commercialrealestate.com.au's does. Nothing else is ticked
+# (no accounts, no marketing emails).
+_WANT = re.compile(r"financ|turnover|information memorandum|private discussion|inspection", re.I)
+# Boxes some sites tick for the buyer (bsale's eMagazine and "similar businesses"): marketing, so the agent unticks them.
+_UNWANTED = re.compile(r"magazine|newsletter|similar|marketing|special offers|promotion|create an account", re.I)
 _SKIP = re.compile(r"best.?time|search|subject|company", re.I)
 _FIELDS = [
     (re.compile(r"first.?name|fname", re.I), "first_name"),
@@ -82,7 +87,24 @@ def _enquiry_form(page):
     for form in page.locator("form:has(textarea)").all():
         if form.is_visible() and form.locator("input[type=email], input[name*=email]").count():
             return form
+    # Some sites (commercialrealestate.com.au) build the form from plain boxes with no <form>: take the smallest
+    # block around a visible message box that also holds an email box and a button.
+    for box in page.locator("textarea").all():
+        if box.is_visible() and box.evaluate(_MARK_BLOCK):
+            return page.locator("[data-agent-form]").first
     return None
+
+
+_MARK_BLOCK = """box => {
+  for (let n = box.parentElement; n && n !== document.body; n = n.parentElement) {
+    if (n.querySelector("input[type=email], input[name*=email i]") && n.querySelector("button")) {
+      document.querySelectorAll("[data-agent-form]").forEach(e => e.removeAttribute("data-agent-form"));
+      n.setAttribute("data-agent-form", "");
+      return true;
+    }
+  }
+  return false;
+}"""
 
 
 def _fill(form, fields: dict) -> None:
@@ -95,14 +117,33 @@ def _fill(form, fields: dict) -> None:
             field = "email" if kind == "email" else "phone" if kind == "tel" else next((f for p, f in _FIELDS if p.search(hint)), "")
             if field:
                 control.fill(re.sub(r"\D", "", fields[field]) if kind == "number" else fields[field])
+        elif kind == "checkbox":
+            label = _label(control)
+            if _UNWANTED.search(label):
+                control.set_checked(False)
+            elif _WANT.search(label):
+                control.set_checked(True)
 
 
 def _gated(page, form) -> bool:
-    return page.locator(_CAPTCHA).count() > 0 or any(_ANSWER.search(_hint(c)) for c in _controls(form))
+    return any(_needs_person(c) for c in page.locator(_CAPTCHA).all()) or any(_ANSWER.search(_hint(c)) for c in _controls(form))
+
+
+def _needs_person(check) -> bool:
+    """An invisible reCAPTCHA (commercialrealestate.com.au) asks nothing unless Google shows a challenge, and a challenge
+    shows as a visible frame. So a hidden frame doesn't count, nor does a box marked invisible."""
+    if check.evaluate("e => e.tagName") == "IFRAME":
+        return check.is_visible() and "size=invisible" not in (check.get_attribute("src") or "")
+    return check.get_attribute("data-size") != "invisible" and "grecaptcha-badge" not in (check.get_attribute("class") or "")
 
 
 def _controls(form) -> list:
     return [c for c in form.locator("input, textarea").all() if c.is_visible()] if form.count() else []
+
+
+def _label(control) -> str:
+    """The words next to a box: its own label, or the label around it."""
+    return control.evaluate("e => (e.labels && e.labels[0] ? e.labels[0].innerText : (e.closest('label') || {}).innerText || '')") or ""
 
 
 def _hint(control) -> str:
@@ -141,7 +182,10 @@ def _check_done(page, form) -> str:
 
 def _submit_button(form):
     buttons = form.locator("button[type=submit], input[type=submit]")
-    return buttons.first if buttons.count() else form.locator("button").last
+    if buttons.count():
+        return buttons.first
+    named = form.locator("button:visible").filter(has_text=re.compile(r"^\s*(submit|send|enquire)", re.I))
+    return named.first if named.count() else form.locator("button").last
 
 
 def _confirmed(page, form, start: str, seconds: int) -> bool:

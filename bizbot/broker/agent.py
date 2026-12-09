@@ -5,6 +5,7 @@
 
 Anything unusual stops at "Needs you", with the reason, for a person to pick up.
 """
+import re
 import logging
 from datetime import datetime, timezone
 
@@ -58,8 +59,48 @@ def _cannot_approach(business: dict) -> str:
 
 
 def enquiry_message(business: dict, buyer: Buyer) -> str:
-    return (f"Hello,\n\nI'm interested in {business['name']} and would like more information. Please send through the details, "
-            f"along with any confidentiality agreement you need signed first.\n\nRegards,\n{buyer.name}\n{buyer.phone}")
+    """The first enquiry, in the buyer's own way of writing: short lines, "Cheers," and no dashes as punctuation."""
+    ref = _listing_ref(business)
+    lines = [
+        f"Hi {_first_name(business.get('seller') or '')},",
+        "I hope that everything is well.",
+        f'I\'m interested in your listing "{_headline(business["name"])}"{f" (Ref: {ref})" if ref else ""} and would love to learn more.',
+        "Could you please send through the Information Memorandum, along with any confidentiality agreement I need to sign first?",
+        "I would also love to arrange a call to introduce myself and discuss the business further.",
+        "Cheers,",
+        buyer.sign_off.replace("\\n", "\n") or f"{buyer.name}\n{buyer.phone}",
+    ]
+    return "\n\n".join(_no_dashes(line) for line in lines)
+
+
+_FIRM_WORDS = re.compile(r"broker|business|associates|group|pty|ltd|realty|sales|advisory|partners|agency|commercial|&", re.I)
+
+
+def _first_name(seller: str) -> str:
+    """"Cameron Seale / Seale & Associates" -> "Cameron". A firm's name alone ("Bonza Broker") -> "there"."""
+    person = seller.split("/")[0].strip()
+    words = person.split()
+    if 2 <= len(words) <= 3 and not _FIRM_WORDS.search(person) and all(w[:1].isupper() for w in words):
+        return words[0]
+    return "there"
+
+
+def _headline(name: str) -> str:
+    """The listing's title up to its first "|", without bsale's leading ad number: "35513 Established Student ..." ."""
+    return re.sub(r"^\d{4,}\s+", "", name.split("|")[0]).strip(" -,")
+
+
+def _listing_ref(business: dict) -> str:
+    text = f"{business.get('name') or ''}\n{business.get('description') or ''}"
+    if match := re.search(r"\bRef(?:erence)?(?: No\.?)?\s*[:#]?\s*([A-Z0-9-]{2,12})\b", text, re.I):
+        return match.group(1)
+    if match := re.match(r"\s*(\d{4,})\s", business.get("name") or ""):
+        return match.group(1)
+    return ""
+
+
+def _no_dashes(text: str) -> str:
+    return re.sub(r"\s*[\u2014\u2013]\s*", ", ", text)
 
 
 def read_inbox(db: Database, live: bool, mailbox, claude) -> int:
