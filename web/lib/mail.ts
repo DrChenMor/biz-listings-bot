@@ -4,6 +4,7 @@
  * script adds to that business's Communication doc. No AI: matching is by the contacts Tom adds to each business.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
+import { bySeller } from "./seller-match.ts";
 import { db, DEALS_INBOX, nameOf } from "./db";
 import { draftSeen } from "./drafts";
 
@@ -137,10 +138,15 @@ const IGNORED_SENDER = /(no-?reply|do-?not-?reply|notifications?|mailer-daemon|p
  * Emails that match no business go to the Not matched list, unless their sender was dismissed before.
  */
 export async function saveMail(batch: IncomingMail[]): Promise<{ id: string; targets: Target[]; unmatched: boolean }[]> {
-  const [{ data: contacts }, { data: tracked }] = await Promise.all([
+  const since = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+  const [{ data: contacts }, { data: tracked }, { data: asked }] = await Promise.all([
     db().from("contacts").select("business_id, email"),
     db().from("tracking").select("business_id, display_name, drive_folder_id, archived_at, businesses(name)"),
+    db().from("enquiries").select("business_id, businesses(seller)").gte("sent_at", since),
   ]);
+  // Businesses the agent wrote to lately: a broker's first reply is matched to them by the seller's name.
+  const enquired = ((asked ?? []) as unknown as { business_id: string; businesses: { seller: string | null } | null }[])
+    .map((e) => ({ id: e.business_id, seller: e.businesses?.seller ?? null }));
   const businesses = new Map<string, Business>(((tracked ?? []) as unknown as {
     business_id: string; display_name: string | null; drive_folder_id: string | null; archived_at: string | null; businesses: { name: string };
   }[]).filter((t) => !t.archived_at).map((t) => [t.business_id, {
@@ -159,8 +165,10 @@ export async function saveMail(batch: IncomingMail[]): Promise<{ id: string; tar
     const sender = addresses(mail.from)[0] ?? "";
     let matched = matchBusinesses(mail, contacts ?? [], businesses);
     if (!matched.length) {
-      // No contact yet, but the email names the listing: file it there, and remember the other person as a contact.
+      // No contact yet, but the email names the listing (or comes from the seller of a listing the agent wrote to): file
+      // it there, and remember the other person as a contact.
       matched = byListingNumber(mail, businesses);
+      if (!matched.length && sender !== DEALS_INBOX && !IGNORED_SENDER.test(sender)) matched = bySeller(mail, enquired.filter((e) => businesses.has(e.id)));
       const other = sender !== DEALS_INBOX ? sender : addresses(mail.to).find((a) => a !== DEALS_INBOX) ?? "";
       for (const id of other && !IGNORED_SENDER.test(other) ? matched : []) {
         const { error } = await db().from("contacts").upsert({
@@ -168,7 +176,7 @@ export async function saveMail(batch: IncomingMail[]): Promise<{ id: string; tar
         }, { onConflict: "business_id,email", ignoreDuplicates: true });
         if (!error) {
           contacts?.push({ business_id: id, email: other });
-          await db().from("activity").insert({ business_id: id, who: "Email copier", text: `Added ${other} to the contacts: their email named this listing` });
+          await db().from("activity").insert({ business_id: id, who: "Email copier", text: `Added ${other} to the contacts: their email named this listing or came from its seller` });
         }
       }
     }
