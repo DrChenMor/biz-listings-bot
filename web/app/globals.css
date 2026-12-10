@@ -468,3 +468,52 @@ select.mark:hover { border-color: var(--accent); }
 .waititem form { margin: 0; }
 .waitcount { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #fff1db; color: #8a5a00; font-size: 11.5px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .waitcount:hover { text-decoration: underline; }
+
+/* The broker agent's progress on a deal: six steps in a row, hover or tab to a step for more. */
+.funnel { margin: 4px 0 18px; padding: 14px 18px 12px; border: 1px solid var(--line); border-radius: 20px; background: #fff; box-shadow: var(--pop); }
+.fhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 12px; }
+.ftitle { font-family: var(--font-display), sans-serif; font-weight: 700; font-size: 15px; }
+.fnow { flex: 1 1 240px; color: var(--quiet); font-size: 14px; }
+.fnow.problem { color: #c0322b; font-weight: 600; }
+.fcost { padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--quiet); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.fcost:hover { color: var(--accent-dark); background: #ebe6ff; }
+.fsteps { display: flex; margin: 0; padding: 0; list-style: none; }
+.fstep { position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; outline: none; cursor: default; }
+.fstep::before { content: ""; position: absolute; top: 11px; right: 50%; width: 100%; height: 3px; background: var(--line); z-index: 0; }
+.fstep:first-child::before { display: none; }
+.fstep.done::before, .fstep.now::before, .fstep.problem::before { background: var(--accent); }
+.fdot { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 999px;
+  border: 2px solid var(--line); background: #fff; color: #fff; font-size: 13px; font-weight: 700; }
+.fstep.done .fdot { border-color: var(--accent); background: var(--accent); }
+.fstep.now .fdot { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(108, 71, 255, .15); animation: fpulse 1.8s ease-in-out infinite; }
+.fstep.now .fdot::after { content: ""; width: 8px; height: 8px; border-radius: 999px; background: var(--accent); }
+.fstep.problem .fdot { border-color: #e5484d; background: #e5484d; }
+.flabel { font-size: 12.5px; color: var(--quiet); text-align: center; line-height: 1.25; }
+.fstep.done .flabel, .fstep.now .flabel { color: var(--ink); }
+.fstep.now .flabel, .fstep.problem .flabel { font-weight: 600; }
+.ftip { position: absolute; top: 100%; left: 50%; z-index: 5; width: max-content; max-width: 260px; margin-top: 8px; padding: 8px 10px; border-radius: 12px;
+  background: var(--sidebar); color: #fff; font-size: 12.5px; line-height: 1.4; transform: translateX(-50%); opacity: 0; pointer-events: none; transition: opacity .12s; }
+.fstep:first-child .ftip { left: 0; transform: none; }
+.fstep:last-child .ftip { left: auto; right: 0; transform: none; }
+.fstep:hover .ftip, .fstep:focus .ftip { opacity: 1; }
+@keyframes fpulse { 50% { box-shadow: 0 0 0 7px rgba(108, 71, 255, .06); } }
+@media (prefers-reduced-motion: reduce) { .fstep.now .fdot { animation: none; } }
+@media (max-width: 560px) { .flabel { font-size: 11px; } .fsteps { gap: 2px; } }
+
+/* Today: the broker agent's deals by step. Hover or tab to a step to see its deals. */
+.astrip { margin-bottom: 14px; }
+.asteps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.astep { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--soft); color: var(--quiet); outline: none; }
+.astep.has { background: #efeaff; color: var(--ink); }
+.astep.problem { background: #fdecec; }
+.anum { font-family: var(--font-display), sans-serif; font-weight: 800; font-size: 22px; line-height: 1.1; }
+.astep.problem .anum { color: #c0322b; }
+.alab { font-size: 12.5px; }
+.alist { position: absolute; top: 100%; left: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; width: max-content; max-width: 280px; margin-top: 6px;
+  padding: 10px 12px; border-radius: 12px; background: var(--sidebar); font-size: 12.5px; line-height: 1.35; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.astep:last-child .alist, .astep:nth-child(5) .alist { left: auto; right: 0; }
+.alist a { color: #fff; text-decoration: none; }
+.alist a span { color: var(--sidebar-text); }
+.alist a:hover b { text-decoration: underline; }
+.astep:hover .alist, .astep:focus-within .alist { opacity: 1; pointer-events: auto; }
+@media (max-width: 700px) { .asteps { grid-template-columns: repeat(3, minmax(0, 1fr)); } .astep:nth-child(3n) .alist { left: auto; right: 0; } }

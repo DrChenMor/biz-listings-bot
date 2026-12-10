@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AgentCard } from "@/components/agent-card";
+import { AgentFunnel } from "@/components/agent-funnel";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ActionsBox } from "@/components/actions-box";
 import { DealButtonsCard } from "@/components/deal-buttons";
@@ -75,6 +76,7 @@ export default async function BusinessPage({ params, searchParams }: {
         <p className="note" role="status">Made in the Drive folder. <a href={query.file} target="_blank" rel="noreferrer"><b>Open it</b></a></p>
       ) : null}
       {draftBlocked ? <p className="note warn" role="status">The draft wasn&apos;t made. The Next move card says what&apos;s missing.</p> : null}
+      <Suspense fallback={null}><AgentFunnel id={b.id} stage={tracking?.stage ?? null} /></Suspense>
       <NameSuggestions suggestions={(nameData ?? []) as NameSuggestion[]} back={link(b.id)} />
       {tracking?.archived_at ? (
         <div className="note warn archived" role="status">

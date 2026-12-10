@@ -9,6 +9,8 @@ import { headline } from "@/lib/waiting";
 import { waitingFor } from "@/lib/waiting-load";
 import { DEFAULT_TEMPLATES } from "@/lib/templates";
 import { QuickList, QuickRow, StageTiles } from "@/components/quick-list";
+import { AgentStrip } from "@/components/agent-strip";
+import { Suspense } from "react";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +64,7 @@ export default async function Today() {
         <Link className="stat" href="/find?area=all&fresh=1"><span className="statnum">{newThisWeek.toLocaleString()}</span><span className="statlab">New this week</span></Link>
         <Link className="stat" href="/find?show=practice&area=all"><span className="statnum">{practices.toLocaleString()}</span><span className="statlab">Health practices</span></Link>
       </div>
+      <Suspense fallback={null}><AgentStrip /></Suspense>
       {working.length ? (
         <section className="card overview">
           <div className="phead">
