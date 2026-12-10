@@ -425,3 +425,44 @@ def test_the_agent_stays_out_when_tom_is_already_in_touch(monkeypatch, tracking,
     monkeypatch.setattr(forms, "approach", lambda *a, **k: forms.Outcome("Sent", "Sent through the listing's form."))
     agent._send(db, None, enquiry, TEST_BUYER, live=True)
     assert (enquiry["status"] == "Sent") is sent
+
+
+@pytest.mark.parametrize("name, description, ref", [
+    ("Shop", "Ref: 848", "848"),
+    ("Shop", "Reference No. 7.1 here", "7.1"),
+    ("35513 Homestay Business", "Proven growth built on word-of-mouth referrals", "35513"),
+    ("Homestay", "built on referrals and a reference from the council", ""),
+])
+def test_the_listing_reference_is_a_real_reference(name, description, ref):
+    assert agent._listing_ref({"name": name, "description": description}) == ref
+
+
+UNKNOWN_REPLY = """<form><input type="email" name="email"><textarea name="message"></textarea>
+  <button type="button" onclick="window.presses = (window.presses || 0) + 1; document.querySelector('h1').textContent = 'All done, talk soon!'">Send</button>
+</form><h1></h1>"""
+LATE_CHECK = """<form><input type="email" name="email"><textarea name="message"></textarea>
+  <button type="button" onclick="window.presses = (window.presses || 0) + 1;
+    document.body.insertAdjacentHTML('beforeend', '<iframe src=&quot;https://www.google.com/recaptcha/api2/bframe?k=x&quot; style=&quot;width:300px;height:300px&quot;></iframe>')">Send</button>
+</form>"""
+
+
+def test_an_unknown_thank_you_is_read_by_the_judge(browser):
+    page = open_page(browser, UNKNOWN_REPLY)
+    seen = {}
+    def judge(picture, words):
+        seen.update(picture=picture, words=words)
+        return "sent", "All done, talk soon!"
+    outcome = forms.complete(page, ANSWERS, live=True, judge=judge)
+    assert outcome.status == "Sent" and "All done, talk soon!" in outcome.detail
+    assert seen["picture"].startswith(b"\x89PNG") and "All done" in seen["words"]
+
+
+def test_without_a_judge_an_unknown_reply_stays_with_a_person(browser):
+    page = open_page(browser, UNKNOWN_REPLY)
+    assert forms.complete(page, ANSWERS, live=True).status == "Needs you" and page.evaluate("window.presses") == 1
+
+
+def test_a_check_after_send_waits_for_a_person_and_never_presses_send_again(browser):
+    page = open_page(browser, LATE_CHECK)
+    outcome = forms.complete(page, ANSWERS, live=True, person_wait=2, judge=lambda p, w: ("not_sent", "Security check waiting"))
+    assert outcome.status == "Needs you" and page.evaluate("window.presses") == 1
