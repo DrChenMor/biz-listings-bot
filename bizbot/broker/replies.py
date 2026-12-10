@@ -110,7 +110,7 @@ def draft(db, enquiry: dict, mail: dict, summary: str, settings: dict, ask) -> N
     if settings.get("agent_signature"):
         body = f"{body}\n\n{settings['agent_signature']}"
     subject = mail.get("subject") or ""
-    db.add("drafts", {"business_id": enquiry["business_id"], "template": "agent_reply", "recipients": [to],
+    db.add("drafts", {"business_id": enquiry["business_id"], "template": "Agent reply", "recipients": [to],
                       "subject": subject if subject.lower().startswith("re:") else f"Re: {subject}".strip(),
                       "body": body, "thread_id": mail.get("thread_id"), "made_by": "Agent"})
     db.log(enquiry["business_id"], "The agent drafted a reply in Tom's Gmail")
