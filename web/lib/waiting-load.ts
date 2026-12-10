@@ -12,7 +12,7 @@ export async function waitingFor(ids: string[], follows: Map<string, FollowUp | 
       .in("business_id", ids).order("sent_at", { ascending: false }).limit(3000),
     db().from("drafts").select("id, business_id, template, status, in_gmail_at, gmail_message_id, error")
       .in("business_id", ids).in("status", ["in_gmail", "failed"]),
-    db().from("actions").select("id, business_id, key, kind, title, detail, proposed_by, status, created_at")
+    db().from("actions").select("id, business_id, key, kind, title, detail, proposed_by, status, created_at, payload")
       .in("business_id", ids).or("status.eq.open,key.not.is.null"),
   ]);
   if (error) throw new Error(error.message);

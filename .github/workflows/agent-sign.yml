@@ -1,0 +1,47 @@
+name: Sign confidentiality forms
+
+# Completes a broker's online confidentiality form after Tom presses "Let the agent sign it" on the deal (the desk
+# starts this at once). Checks hourly too, in case that start didn't reach GitHub. Gemini checks the agreement is plain
+# and answers only from Tom's details; anything else stops it and tells Tom why. The log shows counts only: this
+# repository is public.
+on:
+  schedule:
+    - cron: '52 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: agent-sign
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: Australia/Perth
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_VIA: vertex
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Anything to sign?
+        id: queue
+        run: python -m bizbot agent-sign --check && echo "waiting=yes" >> "$GITHUB_OUTPUT" || echo "waiting=no" >> "$GITHUB_OUTPUT"
+
+      - name: Install the browser
+        if: steps.queue.outputs.waiting == 'yes'
+        run: pip install playwright && python -m playwright install --with-deps chromium
+
+      - name: Sign
+        if: steps.queue.outputs.waiting == 'yes'
+        run: python -m bizbot agent-sign

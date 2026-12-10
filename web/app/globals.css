@@ -521,3 +521,8 @@ select.mark:hover { border-color: var(--accent); }
 /* The document reader's card: which blank fields it filled, folded away until opened. */
 .filled { margin-top: 12px; }
 .filled summary { cursor: pointer; font-weight: 600; }
+
+/* What the agent is doing with a broker's form, on its Waiting item. */
+.signstate { display: block; margin-top: 4px; font-size: 13px; color: var(--quiet); }
+.signstate.stopped { color: #a3461f; }
+.signstate.done { color: #1f7a4d; }

@@ -30,7 +30,10 @@ Memorandum, financials or other documents attached or linked), "meeting" (propos
 offer or withdrawn), "other";
  "summary": one plain sentence on what the broker said or sent, naming documents by what they are,
  "next_step": what the buyer should do next, in under 12 words, starting with a verb,
- "needs_reply": true when the buyer should write back}"""
+ "needs_reply": true when the buyer should write back,
+ "links": the web links in the reply that the buyer should open, each {"url": exactly as written in the email,
+   "purpose": "nda" (a confidentiality agreement to sign or fill in online), "booking" (book a call or meeting),
+   "documents" (a data room or files), or "other", "label": what it is in under 6 words}}"""
 
 WRITE_PROMPT = """Write Tom's reply to the broker's latest email below, following Tom's style guide exactly.
 Rules: use only facts in the emails and the guide; where something is unknown, leave a blank in square brackets for Tom,
@@ -72,6 +75,7 @@ def handle(db, enquiry: dict, mail: dict, settings: dict, ask) -> None:
                   f"From: {mail.get('sender')}\nSubject: {mail.get('subject')}\nAttachments: {files}\n\n{mail.get('body') or ''}",
                   max_output=400, business_id=business_id)
     kind = reading.get("kind") if reading.get("kind") in KINDS else "other"
+    found = links(reading, mail.get("body") or "")
     summary = gemini.no_dashes(str(reading.get("summary") or "The broker replied."))[:500]
     next_step = gemini.no_dashes(str(reading.get("next_step") or ""))[:200]
     db.add("agent_emails", {"enquiry_id": enquiry["id"], "direction": "in", "message_id": mail["gmail_id"], "sender": mail.get("sender"),
@@ -89,14 +93,31 @@ def handle(db, enquiry: dict, mail: dict, settings: dict, ask) -> None:
     if kind == "documents" and tracking.get("stage") in EARLY_STAGES:
         db.save("tracking", {"business_id": business_id, "stage": "Documents in"}, "business_id")
         db.log(business_id, "Moved to Documents in: the broker sent documents")
-    if kind in ("nda", "not_available") or (kind == "questions" and next_step):
-        title = {"nda": "Sign the NDA and send it back", "not_available": "The broker says it's gone: pass on it?"}.get(kind, next_step)
+    if kind in ("nda", "not_available") or (kind == "questions" and next_step) or found:
+        nda_url = next((l["url"] for l in found if l["purpose"] == "nda"), None)
+        title = {"nda": "Complete the broker's confidentiality form" if nda_url else "Sign the NDA and send it back",
+                 "not_available": "The broker says it's gone: pass on it?"}.get(kind, next_step or "Open the broker's links")
+        payload = {"gmail_id": mail["gmail_id"], "thread_id": mail.get("thread_id"), "kind": kind, "links": found}
+        if nda_url and kind == "nda":
+            payload["nda_url"] = nda_url
         db.save("actions", {"business_id": business_id, "key": f"agent:{mail['gmail_id']}", "kind": "ask", "title": title[:200],
-                            "detail": summary, "proposed_by": "Agent", "payload": {"gmail_id": mail["gmail_id"], "kind": kind}},
-                "business_id,key")
+                            "detail": summary, "proposed_by": "Agent", "payload": payload}, "business_id,key")
 
     if reading.get("needs_reply") and kind != "not_available" and settings.get("agent_style"):
         draft(db, enquiry, mail, summary, settings, ask)
+
+
+def links(reading: dict, body: str) -> list[dict]:
+    """The links Gemini picked out, kept only when they are really in the email (word for word), at most six."""
+    written = set(re.findall(r"https?://[^\s<>\"')\]]+", body))
+    out = []
+    for link in reading.get("links") or []:
+        url = str((link or {}).get("url") or "").strip().rstrip(".,;")
+        if url in written and url not in [l["url"] for l in out]:
+            purpose = link.get("purpose") if link.get("purpose") in ("nda", "booking", "documents", "other") else "other"
+            label = gemini.no_dashes(str(link.get("label") or "Open the link")).strip()[:60]
+            out.append({"url": url, "purpose": purpose, "label": label})
+    return out[:6]
 
 
 def draft(db, enquiry: dict, mail: dict, summary: str, settings: dict, ask) -> None:

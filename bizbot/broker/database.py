@@ -41,6 +41,9 @@ class Database:
     def download(self, path: str) -> bytes:
         return _check(self.http.get(f"/storage/v1/object/{BUCKET}/{quote(path)}")).content
 
+    def patch(self, table: str, filters: dict, fields: dict) -> None:
+        _check(self.http.patch(f"/rest/v1/{table}", params=filters, json=fields))
+
     def remove(self, table: str, **filters) -> None:
         _check(self.http.delete(f"/rest/v1/{table}", params=filters))
 

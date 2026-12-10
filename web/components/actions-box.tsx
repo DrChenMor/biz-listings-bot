@@ -1,4 +1,5 @@
-import { archiveBusiness, askOnDeal, cancelDraft, closeWaiting, draftFollowUp, pressButton, retryDraft, setStage } from "@/lib/actions";
+import { archiveBusiness, askOnDeal, cancelDraft, closeWaiting, draftFollowUp, pressButton, requestSigning, retryDraft, setStage } from "@/lib/actions";
+import { RefreshWhile } from "./refresh-while";
 import { type Business, link, when } from "@/lib/db";
 import { compose } from "@/lib/drafts";
 import { draftLink, followUpLink } from "@/lib/mail";
@@ -18,6 +19,12 @@ function Close({ id, w, back, label = "Done", decision = "done" }: { id: string;
 }
 
 const thread = (name: string, id: string | null) => (id ? followUpLink(name, [], id) : null);
+
+const LINK_WORDS: Record<string, string> = { nda: "Open the confidentiality form", booking: "Book a call", documents: "Open the documents" };
+const SIGN_STATES: Record<string, string> = {
+  queued: "The agent will complete the form in a minute or two.", working: "The agent is completing the form now.",
+  done: "The agent completed the form.", stopped: "The agent stopped:",
+};
 
 /**
  * The Actions box: everything on this deal that's waiting for Tom, each with what to do about it. Worked out from the
@@ -40,7 +47,13 @@ export async function ActionsBox({ business, name, items }: { business: Business
           <span className="ltitle">{headline(w)}</span>
           {w.kind === "docs" ? <span className="lsub">{w.files.join(", ")} · {when(w.at)}. Saved in the Drive folder.</span> : null}
           {w.kind === "reply" ? <span className="lsub">{when(w.at)}. Goes by itself once Tom answers.</span> : null}
-          {w.kind === "ask" ? <span className="lsub">Added by {w.by} {when(w.at)}{w.detail ? ` · ${w.detail}` : ""}</span> : null}
+          {w.kind === "ask" ? <span className="lsub">{w.by === "Agent" ? "From the agent" : `Added by ${w.by}`} {when(w.at)}{w.detail ? ` · ${w.detail}` : ""}</span> : null}
+          {w.kind === "ask" && w.payload?.sign ? (
+            <span className={`signstate ${w.payload.sign.state}`} role="status">
+              {w.payload.sign.state === "queued" || w.payload.sign.state === "working" ? <RefreshWhile seconds={15} /> : null}
+              {SIGN_STATES[w.payload.sign.state]}{w.payload.sign.note && w.payload.sign.state !== "queued" ? ` ${w.payload.sign.note}` : ""}
+            </span>
+          ) : null}
           {w.kind === "draft" && !w.failed ? <span className="lsub">{templateName(w.template)}. Send it from Gmail, or delete it there if it's not needed.</span> : null}
           {w.kind === "follow" && followPreview ? <Preview c={followPreview} /> : null}
           {w.kind === "follow" && followProblem ? <Problem text={followProblem} business={business} /> : null}
@@ -76,6 +89,17 @@ export async function ActionsBox({ business, name, items }: { business: Business
                 <form action={retryDraft}><input type="hidden" name="draft" value={w.draft} /><button type="submit" className="btn">Try again</button></form>
                 <form action={cancelDraft}><input type="hidden" name="draft" value={w.draft} /><button type="submit" className="plain danger">Take back</button></form>
               </>
+            ) : null}
+            {w.kind === "ask" ? w.payload?.links?.map((l) => (
+              <a key={l.url} className={l.purpose === "nda" ? "btn primary" : "qbtn"} href={l.url} target="_blank" rel="noreferrer">{LINK_WORDS[l.purpose] ?? l.label}</a>
+            )) : null}
+            {w.kind === "ask" && w.payload?.nda_url && (!w.payload.sign || w.payload.sign.state === "stopped") ? (
+              <form action={requestSigning}>
+                <input type="hidden" name="id" value={id} /><input type="hidden" name="action" value={w.action} /><input type="hidden" name="back" value={back} />
+                <button type="submit" className="btn" title="The agent opens the form, checks the agreement is a plain confidentiality agreement, fills it in with your details and submits it. It stops and tells you why if anything is unusual.">
+                  {w.payload.sign?.state === "stopped" ? "Let the agent try again" : "Let the agent sign it"}
+                </button>
+              </form>
             ) : null}
             {w.kind === "reply" || w.kind === "ask" ? <Close id={id} w={w} back={back} /> : null}
             <Close id={id} w={w} back={back} label={w.kind === "ask" ? "Remove" : "Skip"} decision="skipped" />

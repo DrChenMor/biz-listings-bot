@@ -17,7 +17,13 @@ export type DraftRow = {
 };
 export type ActionRow = {
   id: number; business_id: string; key: string | null; kind: string; title: string; detail: string | null;
-  proposed_by: string; status: string; created_at: string;
+  proposed_by: string; status: string; created_at: string; payload?: AgentPayload | null;
+};
+
+/** What an agent's item carries: the links in the broker's email, and the online form the agent can sign. */
+export type AgentPayload = {
+  links?: { url: string; purpose: string; label: string }[]; nda_url?: string;
+  sign?: { state: "queued" | "working" | "done" | "stopped"; note?: string; requested_by?: string; requested_at?: string };
 };
 
 export type Waiting =
@@ -26,7 +32,7 @@ export type Waiting =
   | { kind: "meeting"; key: string; at: string; day: string }
   | { kind: "follow"; key: string; at: string; next: FollowUp }
   | { kind: "draft"; key: string; at: string; draft: number; template: string; days: number; message: string | null; failed: string | null }
-  | { kind: "ask"; key: string; at: string; action: number; title: string; detail: string | null; by: string };
+  | { kind: "ask"; key: string; at: string; action: number; title: string; detail: string | null; by: string; payload?: AgentPayload | null };
 
 /** A draft left in Gmail this many days is worth a nudge (after 14 it counts as not sent, see outcomes.ts). */
 export const DRAFT_WAIT_DAYS = 2;
@@ -95,7 +101,10 @@ export function waitingItems(p: {
   }
 
   for (const a of p.actions) {
-    if (a.status === "open" && !a.key) items.push({ kind: "ask", key: `ask:${a.id}`, at: a.created_at, action: a.id, title: a.title, detail: a.detail, by: a.proposed_by });
+    // Asks typed by Tom or Chen have no key; the agent's items have one (so it never adds the same twice) and show too.
+    if (a.status === "open" && (!a.key || a.proposed_by === "Agent")) {
+      items.push({ kind: "ask", key: `ask:${a.id}`, at: a.created_at, action: a.id, title: a.title, detail: a.detail, by: a.proposed_by, payload: a.payload ?? null });
+    }
   }
 
   return items.filter((i) => !closed.has(i.key))

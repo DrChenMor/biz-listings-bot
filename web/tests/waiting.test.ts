@@ -67,3 +67,17 @@ test("emails no person wrote don't wait for an answer", () => {
   assert.ok(!automatic({ sender: "Shalee Bird <shalee@x.com>", subject: "Re: [Bsale ID: 690959] Enquiry via Bsale" }));
   assert.deepEqual(waitingItems({ ...base, mail: [mail({ subject: "Declined: Meeting" })] }), []);
 });
+
+test("the agent's items show in the Waiting box with their links; done ones go", () => {
+  const row = (over: Partial<ActionRow>): ActionRow => ({
+    id: 9, business_id: "b", key: "agent:m1", kind: "ask", title: "Complete the broker's confidentiality form", detail: "Cam sent a link",
+    proposed_by: "Agent", status: "open", created_at: "2026-12-10T03:20:00Z",
+    payload: { nda_url: "https://forms.example/ca", links: [{ url: "https://forms.example/ca", purpose: "nda", label: "Form" }] }, ...over,
+  });
+  const items = waitingItems({ ...base, actions: [row({})] });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].kind === "ask" && items[0].payload?.nda_url, "https://forms.example/ca");
+  assert.deepEqual(waitingItems({ ...base, actions: [row({ status: "done" })] }), []);
+  // A key Tom's own Done wrote (not the agent's) still only hides, never shows.
+  assert.deepEqual(waitingItems({ ...base, actions: [row({ proposed_by: "Deal desk", key: "reply:m1" })] }), []);
+});

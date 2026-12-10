@@ -63,6 +63,8 @@ def main() -> int:
     commands.add_parser("agent-inbox", help="The broker agent reads replies, returns plain NDAs and evaluates documents")
     commands.add_parser("agent-replies", help="Reads brokers' replies to the agent's enquiries and drafts Tom's answers (Gemini)")
     commands.add_parser("read-docs", help="Gemini reads the documents in pipeline deals' Drive folders and writes Tom a summary")
+    sign_cmd = commands.add_parser("agent-sign", help="Completes the broker confidentiality forms Tom asked the agent to sign")
+    sign_cmd.add_argument("--check", action="store_true", help="Only say whether any form is waiting (exit 0 if so)")
     commands.add_parser("flipbooks", help="FlipHTML5 reports pasted on the website -> PDFs in the businesses' Drive folders")
     args = parser.parse_args()
     if args.command == "setup":
@@ -81,6 +83,8 @@ def main() -> int:
         return agent_replies()
     if args.command == "read-docs":
         return read_documents()
+    if args.command == "agent-sign":
+        return agent_sign(args.check)
     if args.command == "flipbooks":
         return make_flipbooks()
     job = {"run": run, "health": health.run, "seek": seek.run, "seek-alerts": seek_alerts.run, "reread": reread}[args.command]
@@ -275,6 +279,40 @@ def read_documents() -> int:
     try:
         print(f"Read the documents of {documents.run(Database.connect(), Drive(_google_credentials()))} deals.")
     except (SheetError, AgentError) as e:
+        print(e)
+        return 1
+    return 0
+
+
+def agent_sign(check: bool) -> int:
+    """Sign the forms Tom asked for, in a browser with no window (GitHub). Counts only in the log."""
+    from . import gemini
+    from .broker import AgentError, sign
+    from .broker.database import Database
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    try:
+        db = Database.connect()
+        waiting = len(sign.queued(db))
+        if check:
+            print(f"{waiting} forms waiting to be signed.")
+            return 0 if waiting else 1
+        if not waiting:
+            print("No forms waiting.")
+            return 0
+        if not gemini.available():
+            print("Set GEMINI_API_KEY first.")
+            return 1
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                print(f"Signed {sign.run(db, browser)} of {waiting} forms.")
+            finally:
+                browser.close()
+    except AgentError as e:
         print(e)
         return 1
     return 0

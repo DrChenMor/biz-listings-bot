@@ -1,5 +1,6 @@
 import { Shell } from "@/components/shell";
-import { resetTemplate, saveSettings, saveTemplate } from "@/lib/actions";
+import { resetTemplate, saveBuyerDetails, saveSettings, saveTemplate } from "@/lib/actions";
+import { BUYER_FIELDS, buyerDetails } from "@/lib/buyer-fields";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { settings, templates } from "@/lib/drafts";
@@ -9,7 +10,7 @@ import { VARIABLES } from "@/lib/templates";
 export const dynamic = "force-dynamic";
 
 const SAVED: Record<string, string> = {
-  settings: "Settings saved.", badlink: "The booking link must start with https://.", empty: "A template needs a subject and some words.",
+  settings: "Settings saved.", buyer: "Tom's details for broker forms saved.", badlink: "The booking link must start with https://.", empty: "A template needs a subject and some words.",
 };
 
 /** The emails the deal buttons draft, for Tom to put in his own words, with how each one is doing. */
@@ -19,6 +20,7 @@ export default async function Templates({ searchParams }: { searchParams: Promis
   const [all, set, { data: rows }] = await Promise.all([
     templates(), settings(), db().from("drafts").select("template, status, outcome, similarity, in_gmail_at, replied_at"),
   ]);
+  const buyer = buyerDetails(set.agent_buyer);
   const stats = Object.fromEntries(draftStats(rows ?? [], new Date().toISOString()).map((s) => [s.template, s]));
   const message = query.unknown ? `Not saved: {{${query.unknown.split(",").join("}}, {{")}}} isn't one of the names below. Check the spelling.`
     : query.saved ? SAVED[query.saved] ?? "Saved." : null;
@@ -58,6 +60,15 @@ export default async function Templates({ searchParams }: { searchParams: Promis
               <span className="actions"><button type="submit" className="btn">Save settings</button></span>
             </form>
             <p className="lsub">To make the booking link: in Google Calendar, Create, then Appointment schedule. Copy its booking page link here.</p>
+          </section>
+          <section className="card" id="buyer"><h2>Tom&apos;s details for broker forms</h2>
+            <p className="lsub">When Tom presses &quot;Let the agent sign it&quot;, the agent fills a broker&apos;s confidentiality form with these. It never makes up an answer: a question these don&apos;t answer stops it, and it says which.</p>
+            <form action={saveBuyerDetails} className="stack">
+              {BUYER_FIELDS.map(([key, label]) => (
+                <label className="field" key={key}>{label}<input className="input" name={key} defaultValue={buyer[key] ?? ""} /></label>
+              ))}
+              <span className="actions"><button type="submit" className="btn">Save details</button></span>
+            </form>
           </section>
           <section className="card"><h2>Names you can use</h2>
             <p className="lsub">Write them with two curly brackets, like {"{{first_name}}"}. Write [ ] around anything Tom must fill in himself; the draft reminds him.</p>

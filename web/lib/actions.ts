@@ -12,6 +12,7 @@ import { isKind, SHEETS, worksheetHtml } from "./worksheets";
 import { logEvent } from "./log";
 import { BookDetails, bookDetails, bookFromLink, configLink, flipbookStatus, pdfName } from "./flipbook";
 import { startFlipbookBot, startWorkflow } from "./github";
+import { BUYER_FIELDS } from "./buyer-fields";
 import { queueDraft } from "./drafts";
 import { buttonFor } from "./steps";
 import { DEFAULT_TEMPLATES, unknownPlaceholders } from "./templates";
@@ -792,4 +793,34 @@ export async function requestRead(form: FormData): Promise<void> {
   const started = await startWorkflow("agent-replies.yml");
   if (started.problem) await logEvent("error", `Couldn't start the document reader: ${started.problem}`, id, who, link(id));
   redirect(`${link(id)}#documents`);
+}
+
+/**
+ * "Let the agent sign it" on a broker's confidentiality form: queued on the item, and the signing run on GitHub starts
+ * at once (it also checks hourly). The agent stops and says why if the agreement isn't plain or the form asks
+ * something Tom's details don't answer.
+ */
+export async function requestSigning(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id") || "");
+  const actionId = Number(form.get("action"));
+  const { data: row, error } = await db().from("actions").select("payload").eq("id", actionId).eq("business_id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!row) redirect(back(form, link(id)));
+  const payload = { ...(row.payload ?? {}), sign: { state: "queued", requested_by: who, requested_at: new Date().toISOString() } };
+  const { error: saveError } = await db().from("actions").update({ payload }).eq("id", actionId);
+  if (saveError) throw new Error(saveError.message);
+  await note(id, who, "Asked the agent to complete the broker's confidentiality form");
+  const started = await startWorkflow("agent-sign.yml");
+  if (started.problem) await logEvent("error", `Couldn't start the form signer: ${started.problem}`, id, who, link(id));
+  redirect(back(form, `${link(id)}#actions`));
+}
+
+export async function saveBuyerDetails(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const details = Object.fromEntries(BUYER_FIELDS.map(([key]) => [key, String(form.get(key) || "").trim().slice(0, 600)]).filter(([, v]) => v));
+  const { error } = await db().from("settings").upsert({ key: "agent_buyer", value: JSON.stringify(details), updated_by: who, updated_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
+  await logEvent("action", "Changed Tom's details for broker forms", null, who, "/templates");
+  redirect("/templates?saved=buyer#buyer");
 }
