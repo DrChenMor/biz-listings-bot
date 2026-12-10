@@ -61,6 +61,7 @@ def main() -> int:
     commands.add_parser("names", help="Suggest real business names from the pipeline's Drive folders (ABNs and file names)")
     commands.add_parser("agent-send", parents=[options], help="The broker agent sends the enquiries queued in the app")
     commands.add_parser("agent-inbox", help="The broker agent reads replies, returns plain NDAs and evaluates documents")
+    commands.add_parser("agent-replies", help="Reads brokers' replies to the agent's enquiries and drafts Tom's answers (Gemini)")
     commands.add_parser("flipbooks", help="FlipHTML5 reports pasted on the website -> PDFs in the businesses' Drive folders")
     args = parser.parse_args()
     if args.command == "setup":
@@ -75,6 +76,8 @@ def main() -> int:
         return agent_send(args.limit)
     if args.command == "agent-inbox":
         return agent_inbox()
+    if args.command == "agent-replies":
+        return agent_replies()
     if args.command == "flipbooks":
         return make_flipbooks()
     job = {"run": run, "health": health.run, "seek": seek.run, "seek-alerts": seek_alerts.run, "reread": reread}[args.command]
@@ -228,6 +231,25 @@ def agent_inbox() -> int:
         return 1
     try:
         print(f"Handled {agent.read_inbox(Database.connect(), is_live(), Gmail.connect(), anthropic.Anthropic())} replies.")
+    except AgentError as e:
+        print(e)
+        return 1
+    return 0
+
+
+def agent_replies() -> int:
+    """Read the brokers' replies the email copier filed. Counts only in the log: the repository is public."""
+    from . import gemini
+    from .broker import AgentError, replies
+    from .broker.database import Database
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    if not gemini.available():
+        print("Set GEMINI_API_KEY first.")
+        return 1
+    try:
+        print(f"Read {replies.run(Database.connect())} new replies.")
     except AgentError as e:
         print(e)
         return 1

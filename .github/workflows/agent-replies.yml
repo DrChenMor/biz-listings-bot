@@ -1,0 +1,37 @@
+name: Broker replies
+
+# Reads brokers' replies to the agent's enquiries (filed on each deal by the email copier in Tom's Gmail), moves the
+# deal on, and drafts Tom's answer into his Gmail. Nothing is sent. The log shows counts only: this repository is public.
+on:
+  schedule:
+    - cron: '7,37 * * * *'  # every 30 minutes
+  workflow_dispatch:
+
+concurrency:
+  group: agent-replies
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TZ: Australia/Perth
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_VIA: vertex
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Read the replies
+        if: env.GEMINI_API_KEY != '' && env.SUPABASE_URL != ''
+        run: python -m bizbot agent-replies
