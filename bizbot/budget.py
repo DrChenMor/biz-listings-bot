@@ -79,7 +79,10 @@ def month_start(now: datetime) -> datetime:
 
 def usd(value: float) -> str:
     v = float(value or 0)
-    return f"{v * 100:.2f}¢" if 0 < v < 0.01 else f"${v:.2f}"
+    # Always dollars, like the website: under a cent keeps four decimals, so it can't be misread.
+    if 0 < v < 0.0001:
+        return "<$0.0001"
+    return f"${v:.4f}" if 0 < v < 0.01 else f"${v:.2f}"
 
 
 def decide(helper: str, caps: list[dict], spent_all: float, spent_helper: float, estimate: float) -> str | None:

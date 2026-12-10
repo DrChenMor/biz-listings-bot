@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { usd } from "@/lib/ai-cost";
 import { RefreshWhile } from "@/components/refresh-while";
 import { db, link, nameOf } from "@/lib/db";
 import { BUCKETS, bucket, busy, current, funnel } from "@/lib/funnel";
@@ -41,7 +42,7 @@ export async function AgentStrip() {
       <RefreshWhile seconds={rows.some((r) => busy(r.status)) ? 10 : 60} />
       <div className="phead">
         <h2>Broker agent <span className="lsub inline">{rows.length} {rows.length === 1 ? "deal" : "deals"}</span></h2>
-        <span className="actions"><Link href="/ai" className="fcost" title="AI cost on these deals so far">AI ${cost.toFixed(2)}</Link><Link href="/agent" className="qbtn">Open the agent</Link></span>
+        <span className="actions"><Link href="/ai" className="fcost" title="AI cost on these deals so far">AI {usd(cost)}</Link><Link href="/agent" className="qbtn">Open the agent</Link></span>
       </div>
       <ol className="asteps">
         {BUCKETS.map(({ key, label }) => {

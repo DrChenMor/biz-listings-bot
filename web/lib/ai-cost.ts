@@ -116,10 +116,14 @@ export function forecast(spent: number, cap: number, now: Date): { projected: nu
   return { projected, day: Math.min(days, Math.floor(elapsed) + 1), days, tone };
 }
 
-/** Dollars as people read them: cents for small sums, never "$0" for a real cost. */
+/**
+ * Always in dollars, so a small cost can't be misread: a sum under a cent keeps four decimals ($0.0043), and a real
+ * cost never shows as $0.
+ */
 export function usd(value: number): string {
   const v = Number(value) || 0;
-  if (v > 0 && v < 0.01) return `${(v * 100).toFixed(2)}¢`;
+  if (v > 0 && v < 0.0001) return "<$0.0001";
+  if (v > 0 && v < 0.01) return `$${v.toFixed(4)}`;
   return `$${v.toFixed(2)}`;
 }
 

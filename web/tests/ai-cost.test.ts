@@ -64,6 +64,9 @@ test("the forecast runs today's pace to the end of the month", () => {
 
 test("dollars read as people say them", () => {
   assert.equal(usd(6.4), "$6.40");
-  assert.equal(usd(0.0042), "0.42¢");
+  assert.equal(usd(0.0042), "$0.0042");
+  assert.equal(usd(0.00002), "<$0.0001");
+  assert.equal(usd(0), "$0.00");
+  assert.equal(usd(1.5), "$1.50");
   assert.equal(usd(0), "$0.00");
 });

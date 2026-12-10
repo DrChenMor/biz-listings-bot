@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { usd } from "@/lib/ai-cost";
 import { RefreshWhile } from "@/components/refresh-while";
 import { db } from "@/lib/db";
 import { busy, current, funnel } from "@/lib/funnel";
@@ -29,7 +30,7 @@ export async function AgentFunnel({ id, stage }: { id: string; stage: string | n
       <div className="fhead">
         <span className="ftitle">Broker agent</span>
         <span className={`fnow ${at.state}`}>{at.state === "done" ? "All done" : at.label}: {at.tip}</span>
-        <Link className="fcost" href="/ai" title="What the AI has cost on this deal so far. Opens AI spend.">AI {cost < 0.01 && cost > 0 ? "<$0.01" : `$${cost.toFixed(2)}`}</Link>
+        <Link className="fcost" href="/ai" title="What the AI has cost on this deal so far. Opens AI spend.">AI {usd(cost)}</Link>
       </div>
       <ol className="fsteps">
         {steps.map((s) => (
