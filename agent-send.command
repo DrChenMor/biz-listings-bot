@@ -10,6 +10,13 @@ echo
 echo "==== $(date '+%Y-%m-%d %H:%M') agent send (live)"
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
 caffeinate -i -w $$ &
+# A Mac that has just woken up may not be online yet (10 Dec: the 10:00 start ran at wake-up and couldn't reach the
+# desk). Wait for the desk's database to answer, checking every 30 seconds for up to 10 minutes.
+waited=0
+until curl -s -m 10 -o /dev/null "${SUPABASE_URL:-https://supabase.com}"; do
+  if [ "$waited" -ge 600 ]; then echo "$(date '+%H:%M') still no internet after 10 minutes: nothing sent"; exit 1; fi
+  sleep 30; waited=$((waited + 30))
+done
 AGENT_LIVE=yes .venv/bin/python -m bizbot agent-send --limit "${AGENT_SEND_LIMIT:-2}"
 echo "==== $(date '+%H:%M') done"
 once=~/Library/LaunchAgents/com.dealdesk.agent-send-once.plist
