@@ -14,7 +14,7 @@ NOW = datetime(2026, 12, 11, 2, 0, tzinfo=timezone.utc)
 class Desk(FakeDb):
     def __init__(self):
         super().__init__()
-        self.tables.update({"read_requests": [], "evaluations": [], "worksheets": [], "name_suggestions": [], "businesses": [
+        self.tables.update({"read_requests": [], "read_failures": [], "evaluations": [], "worksheets": [], "name_suggestions": [], "businesses": [
             {"id": "bsale:1", "name": "Pilates studio | Applecross", "suburb": "Applecross", "price_text": "$350,000"}]})
 
     def rows(self, table, **filters):
@@ -183,6 +183,24 @@ def test_the_history_names_what_was_filled_in_words():
     documents.run(db, Drive(FOLDER), fake_gemini(), NOW)
     line = next(a["text"] for a in db.tables["activity"] if a["text"].startswith("Read "))
     assert "Filled in location, profit, turnover, 4 Deal Review fields." in line, line
+
+
+def test_a_failed_read_is_not_paid_for_again_until_someone_asks():
+    from bizbot.gemini import GeminiError
+
+    db = desk()
+    calls = []
+
+    def broken(*a, **kw):
+        calls.append(1)
+        raise GeminiError("stopped with MAX_TOKENS")
+
+    assert documents.run(db, Drive(FOLDER), broken, NOW) == 0
+    assert documents.run(db, Drive(FOLDER), broken, NOW) == 0
+    assert len(calls) == 1 and "MAX_TOKENS" in db.tables["activity"][-1]["text"]
+    db.tables["read_requests"].append({"business_id": "bsale:1", "requested_by": "Tom"})
+    assert documents.run(db, Drive(FOLDER), fake_gemini(), NOW) == 1
+    assert db.tables["read_failures"] == []
 
 
 def test_money_reads_plain_amounts_only():

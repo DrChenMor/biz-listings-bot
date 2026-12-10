@@ -51,10 +51,12 @@ def ask(db, helper: str, model: str, prompt: str, *, image: bytes | None = None,
     data = _post(model, {"contents": [{"role": "user", "parts": parts}], "generationConfig": config}, http)
     budget.record(helper, price, data.get("usageMetadata") or {}, business_id)
     try:
-        text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"] if not p.get("thought"))
+        candidate = data["candidates"][0]
+        text = "".join(p.get("text", "") for p in candidate["content"]["parts"] if not p.get("thought"))
         return json.loads(text) if as_json else text.strip()
     except (KeyError, IndexError, ValueError):
-        raise GeminiError("Gemini's answer wasn't in the expected shape.") from None
+        reason = ((data.get("candidates") or [{}])[0] or {}).get("finishReason") or "unknown"
+        raise GeminiError(f"Gemini's answer wasn't complete (it stopped with {reason}).") from None
 
 
 def _post(model: str, body: dict, http) -> dict:

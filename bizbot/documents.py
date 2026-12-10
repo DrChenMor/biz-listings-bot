@@ -106,8 +106,8 @@ def run(db, drive, ask=gemini.ask, now: datetime | None = None) -> int:
             log.info("The AI budget said no, so the reader stopped. It tries again next run.")
             break
         except AgentError as e:
-            if requested:
-                db.log(business_id, f"Couldn't read the documents: {e}")
+            log.info("One deal couldn't be read: %s", type(e).__name__)
+            db.log(business_id, f"Couldn't read the documents: {e}")
         if requested:
             db.remove("read_requests", business_id=f"eq.{business_id}")
     return read
@@ -128,6 +128,9 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
     stamp = sorted(f"{f['id']}@{f.get('modifiedTime', '')}" for f in chosen)
     before = (db.rows("evaluations", business_id=f"eq.{business_id}") or [{}])[0]
     if before.get("files") and sorted(before["files"]) == stamp and not force:
+        return False
+    failed = (db.rows("read_failures", business_id=f"eq.{business_id}") or [{}])[0]
+    if failed.get("files") and sorted(failed["files"]) == stamp and not force:
         return False
 
     files, texts, tokens, left_out, used = [], [], 0, list(skipped), 0
@@ -155,12 +158,20 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
     business = (db.rows("businesses", id=f"eq.{business_id}") or [{}])[0]
     prompt = (f"{PROMPT}\n\nThe listing: {business.get('name', '')} ({business.get('suburb') or business.get('region') or 'WA'}), "
               f"asking {business.get('price_text') or 'not given'}.\n\nThe files, in this order:\n" + "\n\n".join(texts))
-    summary = ask(db, "Document reader", MODEL, prompt, files=files, file_tokens=tokens, max_output=8000, thinking="medium",
-                  business_id=business_id)
+    try:
+        summary = ask(db, "Document reader", MODEL, prompt, files=files, file_tokens=tokens, max_output=24000, thinking="low",
+                      business_id=business_id)
+    except BudgetBlocked:
+        raise
+    except AgentError as e:
+        # Paid for and failed: remember these files, so the next runs don't pay again. The button tries again.
+        db.save("read_failures", {"business_id": business_id, "files": stamp, "error": str(e)[:300], "at": now.isoformat()}, "business_id")
+        raise
     summary = tidy(summary, left_out)
     filled = fill(db, tracking, summary["facts"])
 
     enquiry = (db.rows("enquiries", business_id=f"eq.{business_id}") or [None])[0]
+    db.remove("read_failures", business_id=f"eq.{business_id}")
     db.save("evaluations", {"business_id": business_id, "enquiry_id": enquiry["id"] if enquiry else None, "summary": summary,
                             "model": MODEL, "files": stamp, "filled": filled, "at": now.isoformat()}, "business_id")
     overview = [LABELS[k] for k in sorted(filled) if k in LABELS]

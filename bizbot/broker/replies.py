@@ -35,8 +35,11 @@ offer or withdrawn), "other";
 WRITE_PROMPT = """Write Tom's reply to the broker's latest email below, following Tom's style guide exactly.
 Rules: use only facts in the emails and the guide; where something is unknown, leave a blank in square brackets for Tom,
 like [day and time]; never mention a price, an offer or a valuation; never say AI wrote it; no long dashes.
-If Tom has to attach something (a signed NDA, say), start the draft with a line like [Attach: the signed NDA] so he
-sees it; the draft has no attachments of its own.
+Tom hasn't done anything the broker asked for yet: never write that he has signed, completed a form, attached a file,
+booked a time or paid anything. Write what he will do ("I'll complete the confidentiality agreement now"), and start the
+draft with one line in square brackets for each thing Tom must do before sending, like [Before sending: complete the
+confidentiality agreement at the broker's link] or [Attach: the signed NDA]. If the broker offers a booking link, don't
+claim a time: suggest one in brackets for Tom, like [day and time].
 Write the body only, from the greeting to the sign-off line ("Cheers," or what the guide says fits). No signature: it is
 added after. Plain text."""
 
