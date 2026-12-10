@@ -115,6 +115,8 @@ def _keep_picture(page) -> bytes | None:
     """A screenshot of what the site showed after send, also kept in logs/ on this computer to learn the site's reply."""
     try:
         picture = page.screenshot()
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            return picture
         folder = Path(__file__).resolve().parents[2] / "logs" / "agent-pages"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{datetime.now():%Y%m%d-%H%M%S}.png").write_bytes(picture)
