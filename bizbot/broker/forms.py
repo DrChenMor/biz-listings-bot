@@ -6,6 +6,8 @@ forms are filled and nothing is sent. Marketing and "similar businesses" boxes a
 """
 import logging
 import re
+from datetime import datetime
+from pathlib import Path
 import time
 from dataclasses import dataclass
 
@@ -68,7 +70,18 @@ def complete(page, fields: dict, live: bool, person_wait: int = PERSON_WAIT_SECO
         return _wait_for_person(page, form, person_wait)
     if _confirmed(page, form, start, 20):
         return Outcome("Sent", "Sent through the listing's form.")
+    _keep_picture(page)
     return Outcome("Needs you", "Pressed send, but the site didn't confirm it. Check the listing before trying again.")
+
+
+def _keep_picture(page) -> None:
+    """A screenshot of what the site showed after send, in logs/ on this computer (never uploaded), to learn its reply."""
+    try:
+        folder = Path(__file__).resolve().parents[2] / "logs" / "agent-pages"
+        folder.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(folder / f"{datetime.now():%Y%m%d-%H%M%S}.png"), full_page=True)
+    except Exception as e:  # a picture is a nice-to-have; never let it hide the outcome
+        log.info("Couldn't keep a picture of the page: %s", e)
 
 
 def _open_form(page):
