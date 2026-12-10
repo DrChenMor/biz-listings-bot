@@ -6,3 +6,4 @@ tzdata
 rapidfuzz>=3.9
 pypdf>=5.0
 requests>=2.31
+openpyxl>=3.1

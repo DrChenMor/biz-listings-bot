@@ -41,6 +41,9 @@ class Database:
     def download(self, path: str) -> bytes:
         return _check(self.http.get(f"/storage/v1/object/{BUCKET}/{quote(path)}")).content
 
+    def remove(self, table: str, **filters) -> None:
+        _check(self.http.delete(f"/rest/v1/{table}", params=filters))
+
     def log(self, business_id: str, text: str) -> None:
         self.add("activity", {"business_id": business_id, "who": "Agent", "text": text})
 

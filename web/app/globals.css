@@ -517,3 +517,7 @@ select.mark:hover { border-color: var(--accent); }
 .alist a:hover b { text-decoration: underline; }
 .astep:hover .alist, .astep:focus-within .alist { opacity: 1; pointer-events: auto; }
 @media (max-width: 700px) { .asteps { grid-template-columns: repeat(3, minmax(0, 1fr)); } .astep:nth-child(3n) .alist { left: auto; right: 0; } }
+
+/* The document reader's card: which blank fields it filled, folded away until opened. */
+.filled { margin-top: 12px; }
+.filled summary { cursor: pointer; font-weight: 600; }

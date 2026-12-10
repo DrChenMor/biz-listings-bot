@@ -30,14 +30,21 @@ def available() -> bool:
     return bool(os.environ.get("GEMINI_API_KEY"))
 
 
-def ask(db, helper: str, model: str, prompt: str, *, image: bytes | None = None, max_output: int = 800, thinking: str = "minimal",
-        business_id: str | None = None, as_json: bool = True, http=httpx):
-    """One call. Returns the parsed JSON (as_json) or the text. Raises BudgetBlocked when the cap says no."""
+def ask(db, helper: str, model: str, prompt: str, *, image: bytes | None = None, files: list[tuple[str, bytes]] = (),
+        file_tokens: int = 0, max_output: int = 800, thinking: str = "minimal", business_id: str | None = None,
+        as_json: bool = True, http=httpx):
+    """One call. Returns the parsed JSON (as_json) or the text. Raises BudgetBlocked when the cap says no.
+
+    files are (mime type, bytes) pairs, such as PDFs and pictures, sent with the prompt; file_tokens is the caller's
+    estimate of what they cost to read, so the budget check before the call is honest.
+    """
     budget = Budget(db)
-    price = budget.check(helper, model, len(prompt) // 3 + (1500 if image else 0), max_output, business_id)
+    attached = ([("image/png", image)] if image else []) + list(files)
+    estimate = len(prompt) // 3 + (file_tokens or 1500 * len(attached))
+    price = budget.check(helper, model, estimate, max_output, business_id)
     parts: list[dict] = [{"text": prompt}]
-    if image:
-        parts.append({"inline_data": {"mime_type": "image/png", "data": base64.b64encode(image).decode()}})
+    for mime, data in attached:
+        parts.append({"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}})
     config: dict = {"maxOutputTokens": max_output, "thinkingConfig": {"thinkingLevel": thinking}}
     if as_json:
         config["responseMimeType"] = "application/json"
@@ -57,7 +64,7 @@ def _post(model: str, body: dict, http) -> dict:
     first = os.environ.get("GEMINI_VIA", "gemini")
     doors = [first] + [d for d in URLS if d != first]
     for i, door in enumerate(doors):
-        response = http.post(URLS[door].format(model=model), headers={"x-goog-api-key": key}, json=body, timeout=120)
+        response = http.post(URLS[door].format(model=model), headers={"x-goog-api-key": key}, json=body, timeout=300)
         if response.status_code in (401, 403) and i + 1 < len(doors):
             continue
         if response.status_code >= 300:

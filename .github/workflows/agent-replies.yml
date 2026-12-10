@@ -1,7 +1,8 @@
-name: Broker replies
+name: Broker replies and documents
 
 # Reads brokers' replies to the agent's enquiries (filed on each deal by the email copier in Tom's Gmail), moves the
-# deal on, and drafts Tom's answer into his Gmail. Nothing is sent. The log shows counts only: this repository is public.
+# deal on, and drafts Tom's answer into his Gmail. Nothing is sent. Then reads the documents in Drive folders of deals at
+# Documents in (or where someone pressed "Read the documents"). The log shows counts only: this repository is public.
 on:
   schedule:
     - cron: '7,37 * * * *'  # every 30 minutes
@@ -14,13 +15,14 @@ concurrency:
 jobs:
   read:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       TZ: Australia/Perth
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_VIA: vertex
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
     steps:
       - uses: actions/checkout@v7
 
@@ -35,3 +37,7 @@ jobs:
       - name: Read the replies
         if: env.GEMINI_API_KEY != '' && env.SUPABASE_URL != ''
         run: python -m bizbot agent-replies
+
+      - name: Read the documents
+        if: env.GEMINI_API_KEY != '' && env.SUPABASE_URL != '' && env.GOOGLE_SERVICE_ACCOUNT_JSON != ''
+        run: python -m bizbot read-docs

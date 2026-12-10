@@ -11,7 +11,7 @@ import { binFile, connection, createFolder, createGoogleFile, disconnect, DriveD
 import { isKind, SHEETS, worksheetHtml } from "./worksheets";
 import { logEvent } from "./log";
 import { BookDetails, bookDetails, bookFromLink, configLink, flipbookStatus, pdfName } from "./flipbook";
-import { startFlipbookBot } from "./github";
+import { startFlipbookBot, startWorkflow } from "./github";
 import { queueDraft } from "./drafts";
 import { buttonFor } from "./steps";
 import { DEFAULT_TEMPLATES, unknownPlaceholders } from "./templates";
@@ -776,4 +776,20 @@ export async function closeWaiting(form: FormData): Promise<void> {
   if (error) throw new Error(error.message);
   await note(id, who, `${decision === "done" ? "Done" : "Skipped"}: ${title || key}`);
   redirect(saved(back(form, `${link(id)}#actions`)));
+}
+
+/**
+ * "Read the documents" on a deal page: the reader on GitHub reads the deal's Drive folder on its next run, which this
+ * starts straight away when it can (otherwise within 30 minutes).
+ */
+export async function requestRead(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id") || "");
+  if (!id) redirect("/");
+  const { error } = await db().from("read_requests").upsert({ business_id: id, requested_by: who, requested_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
+  await note(id, who, "Asked the reader to read the documents");
+  const started = await startWorkflow("agent-replies.yml");
+  if (started.problem) await logEvent("error", `Couldn't start the document reader: ${started.problem}`, id, who, link(id));
+  redirect(`${link(id)}#documents`);
 }

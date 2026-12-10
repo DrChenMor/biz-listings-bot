@@ -62,6 +62,7 @@ def main() -> int:
     commands.add_parser("agent-send", parents=[options], help="The broker agent sends the enquiries queued in the app")
     commands.add_parser("agent-inbox", help="The broker agent reads replies, returns plain NDAs and evaluates documents")
     commands.add_parser("agent-replies", help="Reads brokers' replies to the agent's enquiries and drafts Tom's answers (Gemini)")
+    commands.add_parser("read-docs", help="Gemini reads the documents in pipeline deals' Drive folders and writes Tom a summary")
     commands.add_parser("flipbooks", help="FlipHTML5 reports pasted on the website -> PDFs in the businesses' Drive folders")
     args = parser.parse_args()
     if args.command == "setup":
@@ -78,6 +79,8 @@ def main() -> int:
         return agent_inbox()
     if args.command == "agent-replies":
         return agent_replies()
+    if args.command == "read-docs":
+        return read_documents()
     if args.command == "flipbooks":
         return make_flipbooks()
     job = {"run": run, "health": health.run, "seek": seek.run, "seek-alerts": seek_alerts.run, "reread": reread}[args.command]
@@ -251,6 +254,27 @@ def agent_replies() -> int:
     try:
         print(f"Read {replies.run(Database.connect())} new replies.")
     except AgentError as e:
+        print(e)
+        return 1
+    return 0
+
+
+def read_documents() -> int:
+    """Read the documents of the deals that are due. Counts only in the log: the repository is public."""
+    from . import documents, gemini
+    from .broker import AgentError
+    from .broker.database import Database
+    from .names import Drive
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    for noisy in ("httpx", "pypdf", "google", "urllib3"):
+        logging.getLogger(noisy).setLevel(logging.ERROR)
+    if not gemini.available():
+        print("Set GEMINI_API_KEY first.")
+        return 1
+    try:
+        print(f"Read the documents of {documents.run(Database.connect(), Drive(_google_credentials()))} deals.")
+    except (SheetError, AgentError) as e:
         print(e)
         return 1
     return 0

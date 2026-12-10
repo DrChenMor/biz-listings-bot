@@ -117,7 +117,7 @@ class Drive:
         """Files in a folder and one level of folders inside it."""
         safe_id = re.sub(r"[^\w-]", "", folder_id)
         params = {"q": f"'{safe_id}' in parents and trashed = false",
-                  "fields": "files(id,name,mimeType,modifiedTime)", "pageSize": 200}
+                  "fields": "files(id,name,mimeType,modifiedTime,size)", "pageSize": 200}
         response = self.http.get(DRIVE, params=params, timeout=60)
         response.raise_for_status()
         found = []
@@ -128,6 +128,17 @@ class Drive:
             else:
                 found.append(f)
         return found
+
+    def download(self, f: dict) -> bytes:
+        response = self.http.get(f"{DRIVE}/{f['id']}", params={"alt": "media"}, timeout=180)
+        response.raise_for_status()
+        return response.content
+
+    def export(self, f: dict, mime: str) -> str:
+        """A Google Doc or Sheet as plain text or CSV."""
+        response = self.http.get(f"{DRIVE}/{f['id']}/export", params={"mimeType": mime}, timeout=120)
+        response.raise_for_status()
+        return response.text
 
     def text(self, f: dict) -> str:
         """The words in a PDF, a Google Doc or a text file. Other kinds are only judged by their name."""

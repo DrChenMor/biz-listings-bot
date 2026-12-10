@@ -76,6 +76,7 @@ export type Evaluation = {
   verdict: string; headline: string; asking_price: string; years: { year: string; turnover: string; profit: string }[];
   adjusted_profit: string; price_to_profit: string; lease: string; staff: string; owner_involvement: string;
   strengths: string[]; risks: string[]; missing: string[]; questions: string[];
+  business_documents?: boolean; facts?: Record<string, { value: string; source: string }>;
 };
 
 export function statusClass(status: string): string {
