@@ -24,7 +24,7 @@ def matches(value, test: str) -> bool:
 class FakeDb:
     def __init__(self):
         self.tables = {"settings": [], "enquiries": [], "agent_emails": [], "mail": [], "tracking": [], "actions": [], "drafts": [], "activity": [],
-                       "agent_lessons": [], "link_saves": [], "businesses": [], "todo_events": []}
+                       "agent_lessons": [], "link_saves": [], "businesses": [], "todo_events": [], "evaluations": [], "templates": []}
 
     def rows(self, table, **filters):
         tests = {k: v for k, v in filters.items() if k not in ("select", "order", "limit")}
@@ -268,3 +268,68 @@ def test_linked_documents_are_queued_for_the_deal_s_drive_folder():
     replies.run(db, gemini_says(kind="documents", needs_reply=False,
                                 links=[{"url": "https://www.dropbox.com/scl/fi/abc/Profile.pdf?dl=0", "purpose": "documents", "label": "Business Profile"}]))
     assert db.tables["link_saves"][0]["url"].startswith("https://www.dropbox.com") and db.tables["link_saves"][0]["business_id"] == "bsale:1"
+
+
+def test_documents_are_the_agents_job_no_task_and_no_reply_for_tom_yet():
+    db = desk()
+    mail(db, body="Here's the profile: https://www.dropbox.com/s/p.pdf and our feedback form https://forms.example/f")
+    ask = gemini_says(kind="documents", needs_reply=True, links=[
+        {"url": "https://www.dropbox.com/s/p.pdf", "purpose": "documents", "label": "Business Profile"},
+        {"url": "https://forms.example/f", "purpose": "other", "label": "Feedback form"}])
+    replies.run(db, ask)
+    assert db.tables["actions"] == [] and db.tables["drafts"] == []
+    assert db.tables["link_saves"][0]["url"] == "https://www.dropbox.com/s/p.pdf"
+
+
+def test_an_email_about_another_business_makes_nothing_for_tom():
+    db = desk()
+    mail(db, body="Would Jacked Supplements interest you?")
+    replies.run(db, gemini_says(kind="other_listing", needs_reply=True))
+    assert db.tables["actions"] == [] and db.tables["drafts"] == []
+    assert db.tables["enquiries"][0]["status"] == "Sent"
+
+
+def test_the_analyst_gives_tom_one_decision_and_his_choice_leads_to_the_email():
+    from bizbot.broker import analyst
+    db = desk()
+    mail(db, body="Profile attached.")
+    db.tables["evaluations"].append({"business_id": "bsale:1"})
+    db.tables["agent_lessons"].append({"kind": "continue", "question": "Meet Cafe X?", "answer": "no", "note": "too far from Perth"})
+    calls = []
+
+    def ask(db_, helper, model, prompt, **kw):
+        calls.append(prompt)
+        return {"recommend": "meet", "headline": "A steady homestay business — worth meeting.", "good": ["10 years"], "worries": [],
+                "missing": ["the lease"], "meeting_questions": ["Why sell?"], "question": "Do you want to meet the owner of Talkabout?"}
+    out = analyst.review(db, "bsale:1", {"verdict": "Worth a closer look", "headline": "h"}, ["f1@x"], ask)
+    assert out["recommend"] == "meet" and "—" not in out["headline"]
+    assert "Tom passed (too far from Perth)" in calls[0]
+    task = db.tables["actions"][0]
+    assert task["title"] == "Do you want to meet the owner of Talkabout?" and task["payload"]["kind"] == "decide"
+    assert task["payload"]["gmail_id"] == "m1" and db.tables["evaluations"][0]["analysis"]["missing"] == ["the lease"]
+    # Tom says "let's meet": the next run proposes the email.
+    task.update(status="done", payload={**task["payload"], "decision": "meet"})
+    ask2 = gemini_says()
+    assert replies.after_done(db, ask2) == 1
+    assert "wants to meet the owner" in [c for c in ask2.calls if c[0] == "Reply writer"][0][2]
+    assert db.tables["drafts"][0]["status"] == "proposed"
+
+
+def test_the_writer_starts_from_tom_s_templates_with_his_own_edits():
+    db = desk()
+    db.tables["templates"].append({"key": "meet", "subject": "{{listing_name}}: catch up?", "body": "G'day {{first_name}},\n\nKeen to meet the owner."})
+    db.tables["businesses"].append({"id": "bsale:1", "name": "Talkabout Tours"})
+    mail(db, body="What did you think of the profile?")
+    ask = gemini_says(kind="questions")
+    replies.run(db, ask)
+    prompt = [c for c in ask.calls if c[0] == "Reply writer"][0][2]
+    assert "G'day Jo,\n\nKeen to meet the owner." in prompt and "Talkabout Tours: catch up?" in prompt
+    assert "### interested: Interested" in prompt and "{{" not in prompt.split("Tom's style guide:\n")[0].split("### interested")[1]
+
+
+def test_the_analyst_asks_nothing_on_a_deal_tom_already_passed():
+    from bizbot.broker import analyst
+    db = desk(stage="Passed")
+    db.tables["evaluations"].append({"business_id": "bsale:1"})
+    analyst.review(db, "bsale:1", {"verdict": "Pass", "headline": "h"}, ["x"], lambda *a, **k: {"recommend": "pass", "headline": "No."})
+    assert db.tables["actions"] == [] and db.tables["evaluations"][0]["analysis"]["recommend"] == "pass"

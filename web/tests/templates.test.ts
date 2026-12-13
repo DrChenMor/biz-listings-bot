@@ -104,3 +104,9 @@ test("names are forgiven: any curly-bracket spelling becomes the desk's name", a
   assert.deepEqual(unknownPlaceholders("Hi {pet name}"), ["pet_name"]);
   assert.equal(tidyPlaceholders("Call me [day and time]"), "Call me [day and time]");
 });
+
+test("the agents' copy of the starting templates matches the website's", async () => {
+  const { readFileSync } = await import("node:fs");
+  const copy = JSON.parse(readFileSync(new URL("../../bizbot/broker/default_templates.json", import.meta.url), "utf8"));
+  assert.deepEqual(copy, DEFAULT_TEMPLATES, "Run: node -e 'import(\"./lib/templates.ts\").then(m=>require(\"fs\").writeFileSync(\"../bizbot/broker/default_templates.json\", JSON.stringify(m.DEFAULT_TEMPLATES, null, 2)+\"\\n\"))' in web/");
+});

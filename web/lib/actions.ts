@@ -13,6 +13,7 @@ import { logEvent } from "./log";
 import { BookDetails, bookDetails, bookFromLink, configLink, flipbookStatus, pdfName } from "./flipbook";
 import { startFlipbookBot, startWorkflow } from "./github";
 import { logTodo } from "./todo-log";
+import { sendApproved } from "./send-now";
 import { BUYER_FIELDS } from "./buyer-fields";
 import { queueDraft } from "./drafts";
 import { buttonFor } from "./steps";
@@ -857,7 +858,10 @@ export async function approveProposal(form: FormData): Promise<void> {
   await note(id, who, `Said yes${changed ? " (with changes)" : ""}: ${d.question ?? d.subject}`);
   await logTodo({ by: who, business_id: id, item_key: `proposal:${d.id}`, item_kind: "proposal", agent_kind: "reply", event: changed ? "changed" : "approved",
     title: d.question ?? d.subject, since: String(form.get("since") || "") || null });
-  redirect(saved(back(form, `${link(id)}#actions`)));
+  const now = await sendApproved(d.id, who);
+  // The page shows "Sent" (went now) or "Sending in a few minutes" (the email copier sends it).
+  const [path, hash] = back(form, `${link(id)}#actions`).split("#");
+  redirect(`${path}${path.includes("?") ? "&" : "?"}sent=${now ? "now" : "soon"}#${hash ?? "actions"}`);
 }
 
 /** Tom's no to the agent's proposed email, with why if he says: the agent reads it before its next proposal. */
@@ -874,4 +878,34 @@ export async function declineProposal(form: FormData): Promise<void> {
   await logTodo({ by: who, business_id: id, item_key: `proposal:${d.id}`, item_kind: "proposal", agent_kind: "reply", event: "declined",
     title: d.question ?? d.subject, detail: why ? { why } : null, since: String(form.get("since") || "") || null });
   redirect(saved(back(form, `${link(id)}#actions`)));
+}
+
+/**
+ * Tom's decision on the analyst's review: meet the owner, ask the broker for more first, or pass. Kept as a lesson the
+ * analyst reads next time. Meet and more start the agent's run, which proposes the email for Tom's yes; pass moves the
+ * deal to Passed.
+ */
+export async function decideDeal(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id") || "");
+  const choice = String(form.get("choice") || "");
+  const why = String(form.get("note") || "").trim().slice(0, 300);
+  const { data: a } = await db().from("actions").select("id, title, payload, created_at, status").eq("id", Number(form.get("action"))).eq("business_id", id).maybeSingle();
+  if (!a || a.status !== "open" || !["meet", "more", "pass"].includes(choice)) redirect(back(form, `${link(id)}#actions`));
+  const payload = { ...(a.payload ?? {}), decision: choice, decided_note: why || null };
+  const { error } = await db().from("actions").update({ status: "done", decided_by: who, decided_at: new Date().toISOString(), payload }).eq("id", a.id);
+  if (error) throw new Error(error.message);
+  await db().from("agent_lessons").insert({ business_id: id, kind: "continue", question: a.title, answer: choice === "meet" ? "yes" : choice === "pass" ? "no" : "more",
+    note: [`The analyst said ${String(payload.recommend ?? "").replace("_", " ")}`, why].filter(Boolean).join(". "), decided_by: who });
+  const words = { meet: "Let's meet the owner", more: "Ask the broker for more first", pass: "Not for us" }[choice];
+  await note(id, who, `${words}${why ? ` (${why})` : ""}`);
+  await logTodo({ by: who, business_id: id, item_key: `ask:${a.id}`, item_kind: "ask", agent_kind: "decide", event: "decided", title: a.title,
+    detail: { choice, recommend: payload.recommend ?? null, why: why || null }, since: a.created_at });
+  if (choice === "pass") await moveTo(id, PASSED, who);
+  else {
+    const started = await startWorkflow("agent-replies.yml");
+    if (started.problem) await logEvent("error", `Couldn't start the agent's next step: ${started.problem}`, id, who, link(id));
+  }
+  const [path, hash] = back(form, `${link(id)}#actions`).split("#");
+  redirect(`${path}${path.includes("?") ? "&" : "?"}cheer=${choice}#${hash ?? "actions"}`);
 }

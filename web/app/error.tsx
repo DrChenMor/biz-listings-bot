@@ -17,7 +17,7 @@ export default function Problem({ error, reset }: { error: Error & { digest?: st
       <div className="actions">
         <button type="button" className="btn primary" onClick={() => window.history.back()}>Go back</button>
         <button type="button" className="btn" onClick={() => reset()}>Try again</button>
-        <Link href="/" className="btn">Today</Link>
+        <Link href="/" className="btn">Dashboard</Link>
       </div>
       {error.digest ? <p className="lsub">Reference for Chen: {error.digest}</p> : null}
     </div>

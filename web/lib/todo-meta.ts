@@ -5,9 +5,9 @@
 import { headline, type Waiting } from "./waiting.ts";
 
 export type Tone = "violet" | "pink" | "mint" | "orange" | "grey";
-export type Group = "email" | "sign" | "read" | "reply" | "other";
+export type Group = "daily" | "decide" | "email" | "sign" | "read" | "reply" | "other";
 export const GROUPS: { group: Group; label: string }[] = [
-  { group: "email", label: "Emails to approve" }, { group: "sign", label: "To sign" }, { group: "read", label: "To read" },
+  { group: "daily", label: "Every day" }, { group: "decide", label: "Your decisions" }, { group: "email", label: "Emails to approve" }, { group: "sign", label: "To sign" }, { group: "read", label: "To read" },
   { group: "reply", label: "Replies and follow-ups" }, { group: "other", label: "Other" },
 ];
 
@@ -23,6 +23,10 @@ export type TodoMeta = {
 const VERDICTS: [RegExp, string, Tone][] = [
   [/^pass/i, "Pass", "pink"], [/worth a closer look/i, "Worth a closer look", "mint"], [/need more information/i, "Need more info", "orange"],
 ];
+
+const RECOMMEND: Record<string, [string, Tone]> = {
+  meet: ["Agent says: meet", "mint"], more_info: ["Agent says: ask for more", "orange"], pass: ["Agent says: pass", "pink"],
+};
 
 const LINK_WORDS: Record<string, string> = { nda: "Open the form", booking: "Book a call", documents: "Open the documents" };
 
@@ -45,6 +49,16 @@ export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null
     case "ask": {
       const agentKind = w.payload && "kind" in w.payload ? String((w.payload as { kind?: unknown }).kind ?? "") || null : null;
       const links = w.payload?.links ?? [];
+      if (agentKind === "decide") {
+        const r = w.payload?.recommend ?? "more_info";
+        return { ...base, group: "decide", tone: "violet", tag: "Your call", title: w.title, sub: w.detail, agentKind, check: "none",
+          verdict: { text: RECOMMEND[r][0], tone: RECOMMEND[r][1] }, quick: { label: "Read the review", href: `${dealHref}#documents`, outside: false } };
+      }
+      if (agentKind === "download") {
+        return { ...base, group: "read", tone: "orange", tag: "Download needed", title: w.title, sub: w.detail, agentKind,
+          quick: links[0] ? { label: "Open the link", href: links[0].url, outside: true } : null };
+      }
+      if (agentKind === "read_failed") return { ...base, group: "other", tone: "pink", tag: "The agent is stuck", title: w.title, sub: w.detail, agentKind };
       const read = /^Documents read:\s*(.+?)\.?\s*(Check the summary)?\.?$/i.exec(w.title);
       if (read) {
         const v = VERDICTS.find(([re]) => re.test(read[1]));

@@ -22,7 +22,7 @@ import zipfile
 from datetime import datetime, timezone
 
 from . import gemini
-from .broker import AgentError
+from .broker import AgentError, analyst
 from .budget import BudgetBlocked
 
 log = logging.getLogger(__name__)
@@ -108,6 +108,11 @@ def run(db, drive, ask=gemini.ask, now: datetime | None = None) -> int:
         except AgentError as e:
             log.info("One deal couldn't be read: %s", type(e).__name__)
             db.log(business_id, f"Couldn't read the documents: {e}")
+            # Something stopped the agent: Tom hears why, once per reason, with what would fix it.
+            db.save("actions", {"business_id": business_id, "key": f"readfail:{str(e)[:40]}", "kind": "ask", "proposed_by": "Agent",
+                                "title": f"I couldn't read the documents: {e}"[:200],
+                                "detail": "Put the broker's files (IM, P&Ls, lease) in the deal's Drive folder and I'll read them on my next run (every 30 minutes).",
+                                "payload": {"kind": "read_failed"}}, "business_id,key")
         if requested:
             db.remove("read_requests", business_id=f"eq.{business_id}")
     return read
@@ -179,10 +184,17 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
     names = ", ".join(overview + ([f"{review} Deal Review {'field' if review == 1 else 'fields'}"] if review else []))
     db.log(business_id, f"Read {used} {'document' if used == 1 else 'documents'}: {summary['verdict']}."
                         + (f" Filled in {names}." if names else ""))
-    key = hashlib.sha1("|".join(stamp).encode()).hexdigest()[:10]
-    db.save("actions", {"business_id": business_id, "key": f"read:{key}", "kind": "ask", "proposed_by": "Agent",
-                        "title": f"Documents read: {summary['verdict']}. Check the summary"[:200], "detail": summary["headline"][:500],
-                        "payload": {"verdict": summary["verdict"]}}, "business_id,key")
+    # The analyst turns the findings into Tom's one task: read the review, then meet, ask for more, or pass.
+    try:
+        analyst.review(db, business_id, summary, stamp, ask)
+    except BudgetBlocked:
+        raise
+    except Exception as e:  # the reading is saved either way; Tom still gets a task to look at it
+        log.info("The analyst couldn't review a deal: %s", type(e).__name__)
+        key = hashlib.sha1("|".join(stamp).encode()).hexdigest()[:10]
+        db.save("actions", {"business_id": business_id, "key": f"read:{key}", "kind": "ask", "proposed_by": "Agent",
+                            "title": f"Documents read: {summary['verdict']}. Check the summary"[:200], "detail": summary["headline"][:500],
+                            "payload": {"verdict": summary["verdict"]}}, "business_id,key")
     if enquiry and enquiry.get("status") in ENQUIRY_RANK and ENQUIRY_RANK.index(enquiry["status"]) < ENQUIRY_RANK.index("Evaluated"):
         db.set_status(enquiry, "Evaluated", f"{summary['verdict']}: {summary['headline']}"[:500])
     if summary.get("business_documents") and tracking.get("stage") in EARLY_STAGES:

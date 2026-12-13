@@ -5,6 +5,7 @@ import { draftProblem } from "@/lib/templates";
 import { ago, todoMeta } from "@/lib/todo-meta";
 import type { Waiting } from "@/lib/waiting";
 import { WaitingRow } from "./actions-box";
+import { type NewListing, NewReview } from "./new-review";
 import type { TodoItem } from "./todo-board";
 
 /**
@@ -43,4 +44,31 @@ export async function doneToday(): Promise<number> {
   const { count } = await db().from("todo_events").select("id", { count: "exact", head: true })
     .in("event", ["done", "skipped", "approved", "changed", "declined"]).gte("at", `${perth}T00:00:00+08:00`);
   return count ?? 0;
+}
+
+const money = (v: unknown) => (typeof v === "number" ? `$${Math.round(v).toLocaleString("en-AU")}` : v ? String(v) : null);
+
+/**
+ * The recurring task, every day: the new businesses nobody has marked yet (last 14 days, the first copy of each), to
+ * mark Interested or Not for us. Pinned first on the Dashboard; when they're all marked it says so until tomorrow.
+ */
+export async function dailyReview(): Promise<TodoItem> {
+  const since = new Date(Date.now() - 14 * 864e5).toISOString();
+  const { data } = await db().from("find_list").select("id, name, display_name, suburb, price_text, turnover, profit, types, site, url, first_seen")
+    .eq("kind", "sale").eq("mark", "Not reviewed").eq("on_sheet", true).is("same_as", null).neq("status", "Removed")
+    .gte("first_seen", since).order("first_seen", { ascending: false }).limit(40);
+  const now = Date.now();
+  const items: NewListing[] = (data ?? []).map((b) => ({
+    id: b.id, name: b.display_name || b.name, suburb: b.suburb, price: b.price_text, turnover: money(b.turnover), profit: money(b.profit),
+    kinds: Array.isArray(b.types) ? b.types.slice(0, 4).join(", ") : null, site: b.site, url: b.url, seen: ago(b.first_seen, now),
+  }));
+  const n = items.length;
+  return {
+    uid: "daily|new", startOpen: n > 0,
+    ref: { id: "", key: "daily:new", kind: "daily", title: "Review today's new businesses", at: new Date().toISOString() },
+    meta: { group: "daily", tone: n ? "mint" : "grey", tag: "Every day",
+      title: n ? `Review ${n} new ${n === 1 ? "business" : "businesses"}: interested or not for us?` : "New businesses: all reviewed for today",
+      sub: n ? "A quick look at each one. Interested goes on your Shortlist." : "Back tomorrow with the new ones.", verdict: null, quick: null, check: "none", agentKind: null },
+    ago: "", deal: null, detail: <NewReview items={items} />,
+  };
 }

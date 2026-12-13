@@ -133,7 +133,7 @@ def test_the_same_files_are_never_paid_for_twice():
     assert documents.run(db, Drive(FOLDER), ask, NOW) == 0
     changed = [dict(f, modifiedTime="2026-12-12T00:00:00Z") if f["id"] == "f2" else f for f in FOLDER]
     assert documents.run(db, Drive(changed), ask, NOW) == 1
-    assert len(ask.calls) == 2
+    assert len([c for c in ask.calls if c["helper"] == "Document reader"]) == 2
 
 
 def test_early_deals_wait_for_the_button_and_then_move_on():
@@ -145,7 +145,10 @@ def test_early_deals_wait_for_the_button_and_then_move_on():
     assert db.tables["tracking"][0]["stage"] == "Documents in"
     assert db.tables["enquiries"][0]["status"] == "Evaluated"
     assert db.tables["read_requests"] == []
-    assert db.tables["actions"][0]["title"].startswith("Documents read: Worth a closer look")
+    # The analyst turns the reading into Tom's one decision: meet the owner, ask for more, or pass.
+    task = db.tables["actions"][0]
+    assert task["title"].startswith("Do you want to meet the owner") and task["payload"]["kind"] == "decide"
+    assert [c["helper"] for c in ask.calls] == ["Document reader", "Deal analyst"]
 
 
 def test_an_nda_alone_doesn_t_move_the_deal():

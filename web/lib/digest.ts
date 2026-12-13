@@ -74,7 +74,7 @@ export async function buildDigest(site: string): Promise<Digest> {
           : `Follow-up ${d.next.number} due, ${d.days} days since the approach`,
         action: { label: d.next.kind === "archive" ? "Open" : "Draft it", href: `${site}${d.page}` },
       })),
-      more: due.length > MAX ? { label: `${due.length - MAX} more on Today`, href: site } : undefined,
+      more: due.length > MAX ? { label: `${due.length - MAX} more on the Dashboard`, href: site } : undefined,
     });
   }
 
@@ -88,7 +88,7 @@ export async function buildDigest(site: string): Promise<Digest> {
     sections.push({
       title: "Waiting for you", note: "Each opens the deal's Actions box on the desk.",
       items: waiting.slice(0, MAX).map(({ id, w }) => ({ title: named.get(id) ?? id, detail: headline(w), href: `${page(id)}#actions` })),
-      more: waiting.length > MAX ? { label: `${waiting.length - MAX} more on Today`, href: site } : undefined,
+      more: waiting.length > MAX ? { label: `${waiting.length - MAX} more on the Dashboard`, href: site } : undefined,
     });
   }
 

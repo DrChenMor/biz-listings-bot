@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { ensureFolder } from "@/lib/deal-folder";
 import { logEvent } from "@/lib/log";
 import { keyIsRight } from "@/lib/mail";
 
@@ -13,8 +14,8 @@ export async function GET(request: Request) {
     await logEvent("error", "The broker links list couldn't be read", error.message, null, "/api/links");
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+  // A deal with no folder yet gets one now, made by the agent, so the file always has somewhere to go.
   const ids = [...new Set((data ?? []).map((l) => l.business_id))];
-  const { data: folders } = ids.length ? await db().from("tracking").select("business_id, drive_folder_id").in("business_id", ids) : { data: [] };
-  const folder = new Map((folders ?? []).map((t) => [t.business_id, t.drive_folder_id as string | null]));
+  const folder = new Map(await Promise.all(ids.map(async (id) => [id, await ensureFolder(id)] as const)));
   return NextResponse.json({ links: (data ?? []).map((l) => ({ id: l.id, url: l.url, label: l.label, folder_id: folder.get(l.business_id) ?? null })) });
 }

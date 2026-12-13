@@ -60,5 +60,23 @@ export async function todoReopen(ref: TodoRef): Promise<void> {
 /** Opening a task or one of its links: only logged, for learning what Tom looks at first. */
 export async function todoSeen(ref: TodoRef, event: "opened" | "link", url?: string): Promise<void> {
   const who = await requireUser();
-  await logTodo({ by: who, business_id: ref.id, item_key: ref.key, item_kind: ref.kind, agent_kind: ref.agentKind, event, title: ref.title, since: ref.at, detail: url ? { url: url.slice(0, 500) } : null });
+  await logTodo({ by: who, business_id: ref.id || null, item_key: ref.key, item_kind: ref.kind, agent_kind: ref.agentKind, event, title: ref.title, since: ref.at, detail: url ? { url: url.slice(0, 500) } : null });
+}
+
+/**
+ * The daily review of new businesses: Interested puts it on the Shortlist (and marks it), Not for us marks it so it
+ * doesn't come back. Every choice goes to the learning log, for the agent that will one day pick businesses for Tom.
+ */
+export async function reviewNewBusiness(id: string, choice: "interested" | "not", name: string): Promise<void> {
+  const who = await requireUser();
+  const mark = choice === "interested" ? "Interested" : "Not for us";
+  const { error } = await db().from("reviews").upsert({ business_id: id, mark, marked_by: who, marked_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
+  if (choice === "interested") {
+    const { data: t } = await db().from("tracking").select("business_id").eq("business_id", id).maybeSingle();
+    if (!t) await db().from("tracking").insert({ business_id: id, stage: "Shortlist", owner: who, updated_at: new Date().toISOString() });
+  }
+  await note(id, who, choice === "interested" ? "Interested: added to the Shortlist" : "Not for us");
+  await logTodo({ by: who, business_id: id, item_key: `new:${id}`, item_kind: "new_listing", event: "reviewed", title: name, detail: { choice } });
+  revalidatePath("/");
 }

@@ -1,0 +1,44 @@
+{
+  "interested": {
+    "name": "Interested",
+    "when": "Shortlist: the first email about a listing",
+    "subject": "Enquiry: {{listing_name}}",
+    "body": "Hi {{first_name}},\n\nI'm interested in {{listing_name}} ({{listing_link}}) and would like to know more.\n\nI'm a private buyer in Perth, looking to buy and run a business in WA. I'm happy to sign an NDA. Could you send it through, with the information memorandum or business overview if there is one?\n\nThanks,\n{{my_name}}"
+  },
+  "follow_up_1": {
+    "name": "Follow-up 1",
+    "when": "5 days after the approach, if they haven't replied",
+    "subject": "Following up: {{listing_name}}",
+    "body": "Hi {{first_name}},\n\nJust following up on my enquiry about {{listing_name}}. Is it still available? I'd be glad to sign an NDA and look at the numbers.\n\nThanks,\n{{my_name}}"
+  },
+  "follow_up_2": {
+    "name": "Follow-up 2",
+    "when": "12 days after the approach",
+    "subject": "Following up: {{listing_name}}",
+    "body": "Hi {{first_name}},\n\nChecking in again about {{listing_name}}. If it's still for sale, I'm keen to have a look. If it's under offer or sold, a quick note would help me too.\n\nThanks,\n{{my_name}}"
+  },
+  "follow_up_3": {
+    "name": "Follow-up 3",
+    "when": "20 days after the approach. After this one, the card suggests Archive",
+    "subject": "Following up: {{listing_name}}",
+    "body": "Hi {{first_name}},\n\nI haven't heard back about {{listing_name}}, so this is my last nudge. If anything changes, I'm still interested and you can reach me here.\n\nThanks,\n{{my_name}}"
+  },
+  "meet": {
+    "name": "Meet",
+    "when": "Documents in: enough for now, time to meet the owner",
+    "subject": "{{listing_name}}: time to meet?",
+    "body": "Hi {{first_name}},\n\nThanks for the information on {{listing_name}}. I have enough for now, and the next step for me is to meet the owner.\n\nPlease pick a time that suits here: {{booking_link}}\n\nIf none of those work, send me a couple of times and I'll make it work.\n\nThanks,\n{{my_name}}"
+  },
+  "continue": {
+    "name": "Continue",
+    "when": "After the first meeting, when Tom wants to keep going. Replace these with your own questions",
+    "subject": "{{listing_name}}: next questions",
+    "body": "Hi {{first_name}},\n\nThanks for making the time to meet. I'd like to keep going with {{listing_name}}. To get to an offer, could you help with the following:\n\n1. Profit and loss statements for the last three financial years, and this year to date\n2. The owner's add-backs, with amounts\n3. Staff: roles, hours, pay and how long each has been there\n4. The top 10 customers and their share of sales\n5. The lease: rent, term, options and any make-good\n6. The equipment and stock included in the price\n7. How long the owner can stay on to hand over\n\nThanks,\n{{my_name}}"
+  },
+  "pitch": {
+    "name": "Pitch",
+    "when": "Deal bundle agreed: put the offer to the seller",
+    "subject": "{{listing_name}}: our offer",
+    "body": "Hi {{first_name}},\n\nThanks for all the information on {{listing_name}}. We've done our numbers and would like to put an offer to the owner.\n\n[Write the offer here: price, what's included, conditions and timing]\n\nHappy to talk it through on a call.\n\nThanks,\n{{my_name}}"
+  }
+}

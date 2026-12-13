@@ -7,7 +7,8 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { db } from "./db";
 import { logEvent } from "./log";
 
-const SCOPES = "openid email https://www.googleapis.com/auth/drive";
+// Drive for the deal folders; Gmail to send the replies Tom says yes to at once, in their thread.
+const SCOPES = "openid email https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly";
 const GOOGLE_DOC = "application/vnd.google-apps.document";
 
 export type Connection = { email: string; connected_by: string; connected_at: string };
@@ -66,6 +67,7 @@ export async function finishSignIn(code: string, redirectUri: string, who: strin
   const email = JSON.parse(Buffer.from(String(data.id_token).split(".")[1], "base64url").toString()).email as string;
   const { error } = await db().from("google_connections").upsert({
     id: "drive", email, refresh_token: seal(data.refresh_token), connected_by: who, connected_at: new Date().toISOString(), broken_at: null,
+    scopes: String(data.scope ?? ""),
   });
   if (error) throw new Error(error.message);
   return email;
@@ -216,4 +218,51 @@ export async function saveDoc(folderId: string, name: string, html: string, file
   if (!response.ok) throw new Error(`Google Drive didn't save it (HTTP ${response.status}).`);
   const file = await response.json();
   return { id: file.id, link: file.webViewLink };
+}
+
+
+/** Whether the connection may send email: true once Tom reconnected Google after Gmail was added to the sign-in. */
+export async function canSendMail(): Promise<boolean> {
+  const { data } = await db().from("google_connections").select("scopes, broken_at").eq("id", "drive").maybeSingle();
+  return Boolean(data && !data.broken_at && String(data.scopes ?? "").includes("gmail.send"));
+}
+
+/** The email as Gmail wants it: plain text, the subject and body encoded so any character survives. */
+export function rawEmail(d: { to: string[]; subject: string; body: string; inReplyTo?: string; references?: string }): string {
+  const b64 = (t: string) => Buffer.from(t, "utf8").toString("base64");
+  const head = [`To: ${d.to.join(", ")}`, `Subject: ${/^[\x20-\x7e]*$/.test(d.subject) ? d.subject : `=?UTF-8?B?${b64(d.subject)}?=`}`];
+  if (d.inReplyTo) head.push(`In-Reply-To: ${d.inReplyTo}`, `References: ${d.references ? `${d.references} ` : ""}${d.inReplyTo}`);
+  head.push("MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64");
+  const body = b64(d.body.replace(/\r?\n/g, "\r\n")).replace(/(.{76})/g, "$1\r\n");
+  return `${head.join("\r\n")}\r\n\r\n${body}`;
+}
+
+/**
+ * Sends an email from the connected Gmail, as a reply in its thread when there is one (same subject with one "Re:",
+ * and the headers that keep it in the thread). Returns Gmail's ids.
+ */
+export async function sendMail(d: { to: string[]; subject: string; body: string; threadId?: string | null }): Promise<{ id: string; threadId: string }> {
+  const auth = { Authorization: `Bearer ${await accessToken()}` };
+  let subject = d.subject;
+  let inReplyTo: string | undefined;
+  let references: string | undefined;
+  if (d.threadId) {
+    const thread = await (await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/threads/${d.threadId}?format=metadata&metadataHeaders=Subject&metadataHeaders=Message-ID&metadataHeaders=References`, { headers: auth, cache: "no-store" })).json();
+    const real = ((thread.messages ?? []) as { labelIds?: string[]; payload?: { headers?: { name: string; value: string }[] } }[]).filter((m) => !(m.labelIds ?? []).includes("DRAFT"));
+    const last = real.at(-1);
+    if (last) {
+      const h = Object.fromEntries((last.payload?.headers ?? []).map((x) => [x.name.toLowerCase(), x.value]));
+      subject = `Re: ${String(h.subject ?? d.subject).replace(/^(\s*re\s*:\s*)+/i, "").trim()}`;
+      inReplyTo = h["message-id"];
+      references = h.references;
+    }
+  }
+  const raw = Buffer.from(rawEmail({ to: d.to, subject, body: d.body, inReplyTo, references })).toString("base64url");
+  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method: "POST", cache: "no-store", headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw, ...(inReplyTo && d.threadId ? { threadId: d.threadId } : {}) }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(`Gmail said no: ${data.error?.message ?? response.status}`);
+  return { id: data.id, threadId: data.threadId };
 }

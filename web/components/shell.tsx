@@ -1,13 +1,14 @@
-import { Bot, Database, KanbanSquare, LogOut, Mail, ScrollText, Search, Sun, Wallet } from "lucide-react";
+import { Bot, Database, KanbanSquare, LayoutDashboard, LogOut, Mail, ScrollText, Search, Wallet } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { BusyBar } from "./busy-bar";
 import { SavedToast } from "./saved-toast";
+import { Celebrate } from "./celebrate";
 import { signOut } from "@/lib/actions";
 import { brokenSince } from "@/lib/google";
 
 const SCREENS = [
-  { href: "/", label: "Today", icon: Sun },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/find", label: "Find", icon: Search },
   { href: "/pipeline", label: "Pipeline", icon: KanbanSquare },
   { href: "/templates", label: "Templates", icon: Mail },
@@ -48,7 +49,7 @@ export function Shell({ user, active, children }: { user: string; active: string
       <main className="main">
         <Suspense fallback={null}><DriveWarning /></Suspense>
         {children}
-        <Suspense fallback={null}><SavedToast /><BusyBar stamp={Date.now()} /></Suspense>
+        <Suspense fallback={null}><SavedToast /><Celebrate /><BusyBar stamp={Date.now()} /></Suspense>
       </main>
     </div>
   );

@@ -2,7 +2,7 @@ import { Shell } from "@/components/shell";
 import { disconnectDrive } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
 import { db, when } from "@/lib/db";
-import { brokenSince, checkConnection, connection, connectReady } from "@/lib/google";
+import { brokenSince, canSendMail, checkConnection, connection, connectReady } from "@/lib/google";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +28,7 @@ export default async function Sources({ searchParams }: { searchParams: Promise<
   // Ask Google whether the saved connection still works, so this page never says "connected" when it isn't.
   await checkConnection();
   const drive = await connection();
+  const sends = drive ? await canSendMail() : false;
   const brokenAt = drive ? null : await brokenSince();
   const { count: stuck } = await db().from("drafts").select("id", { count: "exact", head: true })
     .eq("status", "queued").lt("made_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
@@ -43,6 +44,10 @@ export default async function Sources({ searchParams }: { searchParams: Promise<
         {drive ? (
           <>
             <p>Connected as <b>{drive.email}</b>, by {drive.connected_by} on {when(drive.connected_at)}. The website saves worksheets into each business&apos;s folder as this account.</p>
+            {sends ? <p className="lsub">It also sends the replies Tom says yes to, from his Gmail, the moment he says yes.</p> : (
+              <p className="note warn">Reconnect once, signed in as <b>contacttomharari@gmail.com</b>, so the replies Tom says yes to go from his Gmail at once (now they wait up to 5 minutes for the email copier). Google will ask to allow sending email: allow it.{" "}
+                <a className="btn primary" href="/drive/connect">Reconnect Google</a></p>
+            )}
             <form action={disconnectDrive}><button type="submit" className="btn">Disconnect</button></form>
           </>
         ) : (

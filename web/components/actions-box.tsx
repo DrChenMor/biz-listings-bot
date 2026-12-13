@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  approveProposal, archiveBusiness, askOnDeal, cancelDraft, closeWaiting, declineProposal, draftFollowUp, pressButton, requestSigning, retryDraft, setStage,
+  approveProposal, archiveBusiness, askOnDeal, cancelDraft, closeWaiting, decideDeal, declineProposal, draftFollowUp, pressButton, requestSigning, retryDraft, setStage,
 } from "@/lib/actions";
 import { RefreshWhile } from "./refresh-while";
 import { type Business, link, when } from "@/lib/db";
@@ -64,7 +64,20 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
       {w.kind === "draft" && !w.failed ? <span className="lsub">{templateName(w.template)}. Send it from Gmail, or delete it there if it&apos;s not needed.</span> : null}
       {w.kind === "follow" && followPreview ? <Preview c={followPreview} /> : null}
       {w.kind === "follow" && followProblem && business ? <Problem text={followProblem} business={business} /> : null}
-      {w.kind === "proposal" ? (
+      {w.kind === "ask" && agentKind === "decide" ? (
+        <form action={decideDeal} className="decide">
+          <input type="hidden" name="id" value={id} /><input type="hidden" name="action" value={w.action} /><input type="hidden" name="back" value={back} />
+          <input className="input" name="note" maxLength={300} placeholder="Anything to add? The agent learns from it (optional)" aria-label="Why" />
+          <span className="decide-buttons">
+            {([["meet", "Yes, let's meet"], ["more", "Ask for more first"], ["pass", "Not for us"]] as const).map(([value, label]) => (
+              <button key={value} type="submit" name="choice" value={value}
+                className={`btn decide-${value}${(w.payload?.recommend === "meet" && value === "meet") || (w.payload?.recommend === "more_info" && value === "more") || (w.payload?.recommend === "pass" && value === "pass") ? " suggested" : ""}`}>
+                {label}
+              </button>
+            ))}
+          </span>
+        </form>
+      ) : w.kind === "proposal" ? (
         <ProposalForm draft={w.draft} business={id} body={w.body} back={back} since={w.at} approve={approveProposal} decline={declineProposal} />
       ) : (
         <div className="actions">

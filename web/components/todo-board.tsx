@@ -10,9 +10,18 @@ export type TodoItem = {
   deal: { name: string; href: string } | null;
   /** The task's own buttons and links (the agent's email, the form signer, Gmail), rendered on the server. */
   detail: ReactNode;
+  /** Open when the page loads: the daily review when there's something in it, or the first decision. */
+  startOpen?: boolean;
 };
 
 type Toast = { item: TodoItem; decision: "done" | "skipped" } | null;
+
+// The badge for tasks answered inside the card: repeat arrows for every day, a spark for decisions, an envelope for emails.
+const BADGE: Record<string, string> = {
+  daily: "M17 2l3 3-3 3 M4 11V9a4 4 0 014-4h12 M7 22l-3-3 3-3 M20 13v2a4 4 0 01-4 4H4",
+  decide: "M12 3v4 M12 17v4 M3 12h4 M17 12h4 M6 6l2.5 2.5 M15.5 15.5L18 18 M6 18l2.5-2.5 M15.5 8.5L18 6",
+  email: "M4 6h16v12H4z M4 7l8 6 8-6",
+};
 
 const CHECK_MS = 420;
 const LEAVE_MS = 380;
@@ -25,7 +34,7 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
   items: TodoItem[]; doneToday?: number; empty: string; showFilters?: boolean;
 }) {
   const [filter, setFilter] = useState<Group | "all">("all");
-  const [open, setOpen] = useState<Set<string>>(() => new Set(items.filter((i) => i.meta.check === "none").slice(0, 1).map((i) => i.uid)));
+  const [open, setOpen] = useState<Set<string>>(() => new Set((items.some((i) => i.startOpen) ? items.filter((i) => i.startOpen) : items.filter((i) => i.meta.check === "none" && i.meta.group !== "daily").slice(0, 1)).map((i) => i.uid)));
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const [gone, setGone] = useState<Set<string>>(new Set());
@@ -124,8 +133,8 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
                 <div className="tb-card">
                   <div className="tb-row" onClick={() => toggle(item)}>
                     {m.check === "none" ? (
-                      <span className="tb-badge" aria-hidden="true">
-                        <svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z M4 7l8 6 8-6" /></svg>
+                      <span className={`tb-badge${m.group === "daily" ? " daily" : ""}`} aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d={BADGE[m.group] ?? BADGE.email} /></svg>
                       </span>
                     ) : (
                       <button type="button" className="tb-check" aria-label={m.check === "next" ? "I've done it" : "Done"}
