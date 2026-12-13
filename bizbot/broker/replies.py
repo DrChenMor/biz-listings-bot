@@ -63,6 +63,10 @@ def run(db, ask=gemini.ask) -> int:
             except BudgetBlocked:
                 log.info("The AI budget said no, so the reader stopped. It tries again next run.")
                 return handled
+            except Exception as e:  # one odd email mustn't stop every other reply from being read
+                log.info("A reply couldn't be read: %s", type(e).__name__)
+                db.log(enquiry["business_id"], f"The agent couldn't read a broker reply ({mail.get('subject') or 'no subject'}). It tries again next run.")
+                continue
             handled += 1
     return handled
 

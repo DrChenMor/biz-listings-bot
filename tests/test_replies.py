@@ -185,3 +185,33 @@ def test_gemini_tries_the_other_google_door_when_the_key_is_refused(monkeypatch)
     http = Http()
     assert gemini._post("m", {}, http) == {"ok": True}
     assert "aiplatform" in http.urls[-1] and len(http.urls) == 2
+
+
+def test_one_odd_email_doesn_t_stop_the_others_from_being_read():
+    db = desk()
+    mail(db, gmail_id="odd", at="2026-12-11T01:00:00Z")
+    mail(db, gmail_id="m2", at="2026-12-11T02:00:00Z")
+    good = gemini_says(kind="info", summary="Here is the info.")
+
+    def ask(db_, helper, model, prompt, **kw):
+        if "m2" not in ask.seen:
+            ask.seen.add("m2")
+            raise ValueError("odd answer")
+        return good(db_, helper, model, prompt, **kw)
+    ask.seen = set()
+
+    assert replies.run(db, ask) == 1
+    assert [e["message_id"] for e in db.tables["agent_emails"]] == ["m2"]
+
+
+def test_gemini_s_answer_in_a_list_is_unwrapped(monkeypatch):
+    from bizbot import gemini
+
+    class Budget:
+        def __init__(self, db): pass
+        def check(self, *a): return 0
+        def record(self, *a): pass
+
+    monkeypatch.setattr(gemini, "Budget", Budget)
+    monkeypatch.setattr(gemini, "_post", lambda *a, **k: {"candidates": [{"content": {"parts": [{"text": '[{"kind": "nda"}]'}]}}]})
+    assert gemini.ask(None, "Reply reader", gemini.READ, "hi") == {"kind": "nda"}

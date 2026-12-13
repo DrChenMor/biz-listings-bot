@@ -53,7 +53,15 @@ def ask(db, helper: str, model: str, prompt: str, *, image: bytes | None = None,
     try:
         candidate = data["candidates"][0]
         text = "".join(p.get("text", "") for p in candidate["content"]["parts"] if not p.get("thought"))
-        return json.loads(text) if as_json else text.strip()
+        if not as_json:
+            return text.strip()
+        found = json.loads(text)
+        # Every helper asks for one JSON object; now and then Gemini wraps it in a list.
+        if isinstance(found, list) and found and isinstance(found[0], dict):
+            found = found[0]
+        if not isinstance(found, dict):
+            raise ValueError("not an object")
+        return found
     except (KeyError, IndexError, ValueError):
         reason = ((data.get("candidates") or [{}])[0] or {}).get("finishReason") or "unknown"
         raise GeminiError(f"Gemini's answer wasn't complete (it stopped with {reason}).") from None
