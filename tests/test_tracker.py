@@ -1,0 +1,79 @@
+"""The deal tracker and the analyst read the deal's story, so they work from where the deal really is."""
+from bizbot.broker import analyst, story, tracker
+from test_replies import FakeDb
+
+
+def f45(stage="Documents in"):
+    db = FakeDb()
+    db.tables["businesses"].append({"id": "seek:1", "name": "F45 Training Booragoon"})
+    db.tables["tracking"].append({"business_id": "seek:1", "stage": stage, "display_name": "F45 Training Studio"})
+    db.tables["evaluations"].append({"business_id": "seek:1"})
+    for i, (incoming, body) in enumerate([
+        (False, "Sunday at 12pm would work great for me.\n\nCheers,\n*Tom Harari*\n*Entrepreneur*"),
+        (True, "It was so great meeting you yesterday!\n\nOn Sun, 7 Dec 2026, Tom wrote:\n> Thanks for meeting"),
+        (False, "Thanks so much, I'll go over everything and be in touch."),
+    ]):
+        db.tables["mail"].append({"gmail_id": f"m{i}", "business_id": "seek:1", "incoming": incoming, "sent_at": f"2026-12-0{5 + i}T10:00:00Z",
+                                  "sender": "Kez <kez@f45.example>" if incoming else "Tom", "subject": "Re: F45 NDA", "body": body, "thread_id": "t1"})
+    db.tables["mail"].reverse()  # newest first, as the database gives them
+    db.tables["actions"].append({"id": 9, "business_id": "seek:1", "key": "decide:old", "status": "open", "proposed_by": "Agent",
+                                 "title": "Do you want to meet the owner of F45?", "payload": {"kind": "decide"}})
+    return db
+
+
+def test_the_story_cuts_quotes_and_signatures():
+    text, facts = story.tell(f45(), "seek:1")
+    assert "I'll go over everything" in text and "Thanks for meeting" not in text and "Entrepreneur" not in text
+    assert "id 9: Do you want to meet the owner of F45?" in text and len(facts["mail"]) == 3
+
+
+def test_the_tracker_sees_tom_met_the_owner_and_closes_what_no_longer_fits():
+    db = f45()
+    prompts = []
+
+    def ask(db_, helper, model, prompt, **kw):
+        prompts.append(prompt)
+        return {"where": "Tom met Kez on 7 Dec and is going over the numbers — then he decides.", "waiting_on": "tom",
+                "tom_next": "decide: deal bundle or pass", "stage": "First meet", "met_owner": True,
+                "stale": [{"id": 9, "why": "Tom already met the owner"}, {"id": 99, "why": "not a real task"}]}
+
+    assert tracker.run(db, ask) == 1
+    t = db.tables["tracking"][0]
+    assert t["stage"] == "First meet" and t["waiting_on"] == "tom" and "—" not in t["where_now"] and "Tom next: decide" in t["where_now"]
+    task = db.tables["actions"][0]
+    assert task["status"] == "skipped" and task["payload"]["closed_why"] == "Tom already met the owner"
+    assert db.tables["todo_events"][0]["detail"] == {"why": "Tom already met the owner", "by_agent": "Deal tracker"}
+    # Nothing changed since: it doesn't pay to look again.
+    assert tracker.run(db, ask) == 0 and len(prompts) == 1
+
+
+def test_the_tracker_never_moves_a_deal_back_and_clears_answered_emails():
+    db = f45(stage="Deal analysis")
+    db.tables["actions"].clear()
+    tracker.run(db, lambda *a, **k: {"where": "Tom is deciding.", "waiting_on": "tom", "stage": "Documents in", "met_owner": True,
+                                     "latest_needs_answer": False, "stale": []})
+    assert db.tables["tracking"][0]["stage"] == "Deal analysis"
+    closed = db.tables["actions"][0]
+    assert closed["key"] == "reply:m1" and closed["status"] == "skipped"
+
+
+def test_after_meeting_the_analyst_asks_bundle_or_pass():
+    db = f45(stage="Deal analysis")
+    seen = []
+
+    def ask(db_, helper, model, prompt, **kw):
+        seen.append(prompt)
+        return {"recommend": "meet", "headline": "Cheap studio, growing.", "question": "You met Kez: build the deal bundle, or pass?"}
+    out = analyst.review(db, "seek:1", {"verdict": "Worth a closer look", "headline": "h"}, ["x"], ask)
+    assert "HAS already met the owner" in seen[0] and "I'll go over everything" in seen[0]
+    assert out["recommend"] == "more_info" and out["after_meeting"]  # "meet" isn't a choice any more
+    task = [a for a in db.tables["actions"] if a["key"].startswith("decide:") and a["key"] != "decide:old"][0]
+    assert task["payload"]["after_meeting"] and task["title"].startswith("You met Kez")
+
+
+def test_no_task_while_tom_waits_on_their_answer():
+    db = f45(stage="Documents in")
+    db.tables["actions"].clear()
+    out = analyst.review(db, "seek:1", {"verdict": "Worth a closer look", "headline": "h"}, ["y"],
+                         lambda *a, **k: {"recommend": "waiting", "headline": "Tom asked to meet; waiting on Kez."})
+    assert out["recommend"] == "waiting" and db.tables["actions"] == []

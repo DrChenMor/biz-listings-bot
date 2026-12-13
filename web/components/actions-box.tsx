@@ -3,7 +3,7 @@ import {
   approveProposal, archiveBusiness, askOnDeal, cancelDraft, closeWaiting, decideDeal, declineProposal, draftFollowUp, pressButton, requestSigning, retryDraft, setStage,
 } from "@/lib/actions";
 import { RefreshWhile } from "./refresh-while";
-import { type Business, link, when } from "@/lib/db";
+import { type Business, db, link, when } from "@/lib/db";
 import type { Composed } from "@/lib/drafts";
 import { draftLink, followUpLink } from "@/lib/mail";
 import { headline, type Waiting } from "@/lib/waiting";
@@ -69,9 +69,11 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
           <input type="hidden" name="id" value={id} /><input type="hidden" name="action" value={w.action} /><input type="hidden" name="back" value={back} />
           <input className="input" name="note" maxLength={300} placeholder="Anything to add? The agent learns from it (optional)" aria-label="Why" />
           <span className="decide-buttons">
-            {([["meet", "Yes, let's meet"], ["more", "Ask for more first"], ["pass", "Not for us"]] as const).map(([value, label]) => (
+            {(w.payload?.after_meeting
+              ? [["bundle", "Build the deal bundle"], ["more", "Ask for more first"], ["pass", "Not for us"]] as const
+              : [["meet", "Yes, let's meet"], ["more", "Ask for more first"], ["pass", "Not for us"]] as const).map(([value, label]) => (
               <button key={value} type="submit" name="choice" value={value}
-                className={`btn decide-${value}${(w.payload?.recommend === "meet" && value === "meet") || (w.payload?.recommend === "more_info" && value === "more") || (w.payload?.recommend === "pass" && value === "pass") ? " suggested" : ""}`}>
+                className={`btn decide-${value === "bundle" ? "meet" : value}${(w.payload?.recommend === "more_info" ? "more" : w.payload?.recommend) === value ? " suggested" : ""}`}>
                 {label}
               </button>
             ))}
@@ -143,14 +145,22 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
  * emails, drafts, stage and dates, plus anything Tom, Chen or the agent added. Nothing the agent proposes happens until
  * someone says yes.
  */
+const WAITING_WORDS: Record<string, string> = { tom: "Waiting on you", broker: "Waiting on the broker", seller: "Waiting on the seller", nobody: "Where it stands" };
+
 export async function ActionsBox({ business, name, items }: { business: Business; name: string; items: Waiting[] }) {
   const id = business.id;
   const back = `${link(id)}#actions`;
-  const cards = await todoItems(items.map((w) => ({ id, name, w })), { back, withDeal: false, business });
+  const [cards, { data: tracked }] = await Promise.all([
+    todoItems(items.map((w) => ({ id, name, w })), { back, withDeal: false, business }),
+    db().from("tracking").select("where_now, waiting_on, where_at").eq("business_id", id).maybeSingle(),
+  ]);
 
   return (
     <section className="card" id="actions">
       <h2>To do on this deal</h2>
+      {tracked?.where_now ? (
+        <p className="where-now"><span className="where-tag">{WAITING_WORDS[tracked.waiting_on ?? ""] ?? "Where it stands"}</span> {tracked.where_now}</p>
+      ) : null}
       <TodoBoard items={cards} showFilters={false} empty="Nothing waiting on this deal. Replies, documents, follow-ups and the agent's questions show up here." />
       <form action={askOnDeal} className="actions tb-add">
         <input type="hidden" name="id" value={id} /><input type="hidden" name="back" value={back} />

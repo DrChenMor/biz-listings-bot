@@ -1,3 +1,4 @@
+import { type Review, ReviewBlock } from "./review-block";
 import { RefreshWhile } from "@/components/refresh-while";
 import { SaveButton } from "@/components/save-button";
 import { requestRead } from "@/lib/actions";
@@ -22,8 +23,6 @@ const FILLED_LABELS: Record<string, string> = {
   "review.monthly_turnover": "Deal Review: monthly turnover", "review.monthly_expenses": "Deal Review: monthly expenses",
 };
 
-const REC: Record<string, string> = { meet: "meet the owner", more_info: "ask the broker for more first", pass: "pass" };
-
 const shown = (value: unknown) => typeof value === "number" ? `$${value.toLocaleString("en-AU")}` : String(value);
 
 /**
@@ -31,12 +30,13 @@ const shown = (value: unknown) => typeof value === "number" ? `$${value.toLocale
  * came from, and which blank fields it filled. "Read the documents" asks the next run to read the folder now.
  */
 export async function DocSummary({ id, folder }: { id: string; folder: string | null }) {
-  const [{ data: row }, { data: asked }] = await Promise.all([
+  const [{ data: row }, { data: asked }, { data: tracked }] = await Promise.all([
     db().from("evaluations").select("summary, analysis, at, filled, files").eq("business_id", id).maybeSingle(),
     db().from("read_requests").select("requested_by, requested_at").eq("business_id", id).maybeSingle(),
+    db().from("tracking").select("where_now").eq("business_id", id).maybeSingle(),
   ]);
   const evaluation = row?.summary as Evaluation | undefined;
-  const review = row?.analysis as { recommend: string; headline: string; good: string[]; worries: string[]; missing: string[]; meeting_questions: string[] } | null | undefined;
+  const review = row?.analysis as Review | null | undefined;
   const filled = Object.entries((row?.filled ?? {}) as Record<string, { value: unknown; source: string }>);
   if (!evaluation && !folder) return null;
 
@@ -49,18 +49,7 @@ export async function DocSummary({ id, folder }: { id: string; folder: string | 
           <p className="note" role="status">Reading the documents, asked by {asked.requested_by} {when(asked.requested_at)}. This takes a few minutes; the page updates by itself.</p>
         </>
       ) : null}
-      {review ? (
-        <div className={`review rec-${review.recommend}`}>
-          <span className="review-tag">The agent&apos;s review · {REC[review.recommend] ?? review.recommend}</span>
-          <p className="review-head">{review.headline}</p>
-          <div className="review-cols">
-            <Points title="Good" items={review.good} />
-            <Points title="Worries" items={review.worries} />
-            <Points title="Still missing" items={review.missing} />
-            <Points title="Ask the owner" items={review.meeting_questions} />
-          </div>
-        </div>
-      ) : null}
+      {review ? <ReviewBlock review={review} where={tracked?.where_now} /> : null}
       {evaluation ? (
         <>
           <p><b>{evaluation.verdict}.</b> {evaluation.headline}</p>

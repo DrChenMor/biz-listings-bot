@@ -891,17 +891,18 @@ export async function decideDeal(form: FormData): Promise<void> {
   const choice = String(form.get("choice") || "");
   const why = String(form.get("note") || "").trim().slice(0, 300);
   const { data: a } = await db().from("actions").select("id, title, payload, created_at, status").eq("id", Number(form.get("action"))).eq("business_id", id).maybeSingle();
-  if (!a || a.status !== "open" || !["meet", "more", "pass"].includes(choice)) redirect(back(form, `${link(id)}#actions`));
+  if (!a || a.status !== "open" || !["meet", "bundle", "more", "pass"].includes(choice)) redirect(back(form, `${link(id)}#actions`));
   const payload = { ...(a.payload ?? {}), decision: choice, decided_note: why || null };
   const { error } = await db().from("actions").update({ status: "done", decided_by: who, decided_at: new Date().toISOString(), payload }).eq("id", a.id);
   if (error) throw new Error(error.message);
-  await db().from("agent_lessons").insert({ business_id: id, kind: "continue", question: a.title, answer: choice === "meet" ? "yes" : choice === "pass" ? "no" : "more",
+  await db().from("agent_lessons").insert({ business_id: id, kind: "continue", question: a.title, answer: choice === "meet" || choice === "bundle" ? "yes" : choice === "pass" ? "no" : "more",
     note: [`The analyst said ${String(payload.recommend ?? "").replace("_", " ")}`, why].filter(Boolean).join(". "), decided_by: who });
-  const words = { meet: "Let's meet the owner", more: "Ask the broker for more first", pass: "Not for us" }[choice];
+  const words = { meet: "Let's meet the owner", bundle: "Build the deal bundle", more: "Ask for more first", pass: "Not for us" }[choice];
   await note(id, who, `${words}${why ? ` (${why})` : ""}`);
   await logTodo({ by: who, business_id: id, item_key: `ask:${a.id}`, item_kind: "ask", agent_kind: "decide", event: "decided", title: a.title,
     detail: { choice, recommend: payload.recommend ?? null, why: why || null }, since: a.created_at });
   if (choice === "pass") await moveTo(id, PASSED, who);
+  else if (choice === "bundle") await moveTo(id, "Deal bundle", who);
   else {
     const started = await startWorkflow("agent-replies.yml");
     if (started.problem) await logEvent("error", `Couldn't start the agent's next step: ${started.problem}`, id, who, link(id));

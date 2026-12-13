@@ -17,6 +17,7 @@ import re
 from pathlib import Path
 
 from .. import gemini
+from . import story
 from ..budget import BudgetBlocked
 
 log = logging.getLogger(__name__)
@@ -67,7 +68,7 @@ DONE_STEP = {
 DECIDE_STEP = {
     "meet": "Tom has read the documents and wants to meet the owner. Write a short reply thanking the broker for the "
             "information and asking to meet the owner, with a blank for Tom's [day and time] options, or his booking link if he has one.",
-    "more": "Tom has read the documents and needs a few things before meeting. Write a short reply thanking the broker and "
+    "more": "Tom has read the documents and needs a few things before he decides. Write a short reply thanking them and "
             "asking for: {missing}.",
 }
 
@@ -164,7 +165,8 @@ def after_done(db, ask=gemini.ask) -> int:
         if not step or payload.get("followed") or not payload.get("gmail_id"):
             continue
         mail = (db.rows("mail", gmail_id=f"eq.{payload['gmail_id']}") or [None])[0]
-        enquiry = (db.rows("enquiries", business_id=f"eq.{action['business_id']}") or [None])[0]
+        # Deals Tom started by hand have no enquiry from the agent; the email still goes on the broker's thread.
+        enquiry = (db.rows("enquiries", business_id=f"eq.{action['business_id']}") or [None])[0] or {"business_id": action["business_id"], "message": ""}
         db.patch("actions", {"id": f"eq.{action['id']}"}, {"payload": {**payload, "followed": True}})
         if not mail or not enquiry:
             continue
@@ -187,8 +189,9 @@ def lessons(db, limit: int = 25) -> str:
             lines.append(f'- {r["answer"].upper()} to "{r.get("question") or r["kind"]}"' + (f' (he said: {r["note"][:200]})' if r.get("note") else ""))
     # Tasks the agent gave Tom that he marked Not needed: the agent shouldn't keep asking for those.
     for r in db.rows("todo_events", event="eq.skipped", order="at.desc", limit="10"):
-        if r.get("item_kind") == "ask" and r.get("title"):
-            lines.append(f'- He marked a task you gave him as not needed: "{r["title"][:200]}"')
+        why = (r.get("detail") or {}).get("why")
+        if r.get("title") and r.get("by") != "Agent":
+            lines.append(f'- He marked a task as not needed: "{r["title"][:200]}"' + (f" (why: {why[:200]})" if why else ""))
     return "\n".join(lines) or "None yet."
 
 
@@ -237,7 +240,8 @@ def draft(db, enquiry: dict, mail: dict, summary: str, settings: dict, ask, step
     answer = ask(db, "Reply writer", gemini.WRITE,
                  f"{WRITE_PROMPT}\n\n{TEMPLATE_RULE}\n\n{templates(db, business, mail, settings)}\n\n"
                  f"Tom's style guide:\n{settings['agent_style']}\n\nTom's past answers to your proposals:\n"
-                 f"{lessons(db)}\n\nTom's enquiry:\n{enquiry.get('message') or ''}\n\n"
+                 f"{lessons(db)}\n\nThe deal's story so far:\n{story.tell(db, enquiry['business_id'])[0]}\n\n"
+                 f"Tom's enquiry:\n{enquiry.get('message') or ''}\n\n"
                  f"The broker's reply (from {mail.get('sender')}, subject {mail.get('subject')}):\n{mail.get('body') or ''}\n\n"
                  f"What it says: {summary}" + (f"\n\nWhat changed since: {step}" if step else ""),
                  max_output=1200, thinking="low", business_id=enquiry["business_id"])

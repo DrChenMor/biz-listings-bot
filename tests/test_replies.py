@@ -8,6 +8,8 @@ def matches(value, test: str) -> bool:
     text = "" if value is None else str(value).lower()
     if op == "eq":
         return text == want.lower()
+    if op == "neq":
+        return text != want.lower()
     if op == "gte":
         return text >= want.lower()
     if op == "in":

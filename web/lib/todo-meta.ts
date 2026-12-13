@@ -14,7 +14,8 @@ export const GROUPS: { group: Group; label: string }[] = [
 export type TodoMeta = {
   group: Group; tone: Tone; tag: string; title: string; sub: string | null;
   verdict: { text: string; tone: Tone } | null;
-  quick: { label: string; href: string; outside: boolean } | null;
+  /** A button on the card: a link, or (expand) one that opens the card to read it there. */
+  quick: { label: string; href: string; outside: boolean; expand?: boolean } | null;
   /** none: the task has its own answer (an email to approve); done: a tick; next: "I've done it" makes the agent move. */
   check: "none" | "done" | "next";
   agentKind: string | null;
@@ -25,7 +26,7 @@ const VERDICTS: [RegExp, string, Tone][] = [
 ];
 
 const RECOMMEND: Record<string, [string, Tone]> = {
-  meet: ["Agent says: meet", "mint"], more_info: ["Agent says: ask for more", "orange"], pass: ["Agent says: pass", "pink"],
+  meet: ["Agent says: meet", "mint"], bundle: ["Agent says: deal bundle", "mint"], more_info: ["Agent says: ask for more", "orange"], pass: ["Agent says: pass", "pink"],
 };
 
 const LINK_WORDS: Record<string, string> = { nda: "Open the form", booking: "Book a call", documents: "Open the documents" };
@@ -52,7 +53,7 @@ export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null
       if (agentKind === "decide") {
         const r = w.payload?.recommend ?? "more_info";
         return { ...base, group: "decide", tone: "violet", tag: "Your call", title: w.title, sub: w.detail, agentKind, check: "none",
-          verdict: { text: RECOMMEND[r][0], tone: RECOMMEND[r][1] }, quick: { label: "Read the review", href: `${dealHref}#documents`, outside: false } };
+          verdict: { text: RECOMMEND[r][0], tone: RECOMMEND[r][1] }, quick: { label: "Read the review", href: `${dealHref}#documents`, outside: false, expand: true } };
       }
       if (agentKind === "download") {
         return { ...base, group: "read", tone: "orange", tag: "Download needed", title: w.title, sub: w.detail, agentKind,

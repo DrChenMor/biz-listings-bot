@@ -24,7 +24,8 @@ function refresh(id: string): void {
  * Done or Not needed, from the To do list's tick. Kept by key so the task doesn't come back. "I've done it" on a
  * confidentiality form (next) starts the agent's run, which proposes the next email.
  */
-export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next = false): Promise<void> {
+export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next = false, why: string | null = null): Promise<void> {
+  const reason = why?.trim().slice(0, 300) || null;
   const who = await requireUser();
   const decided = { status: decision, decided_by: who, decided_at: new Date().toISOString() };
   const ask = /^ask:(\d+)$/.exec(ref.key);
@@ -35,8 +36,10 @@ export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next
       { onConflict: "business_id,key" },
     );
   if (error) throw new Error(error.message);
-  await note(ref.id, who, `${decision === "done" ? "Done" : "Not needed"}: ${ref.title}`);
-  await logTodo({ by: who, business_id: ref.id, item_key: ref.key, item_kind: ref.kind, agent_kind: ref.agentKind, event: decision, title: ref.title, since: ref.at, detail: next ? { agent_next: true } : null });
+  await note(ref.id, who, `${decision === "done" ? "Done" : "Not needed"}: ${ref.title}${reason ? `. Why: ${reason}` : ""}`);
+  // The reason goes in the learning log with the task's name, so the agents (and we) see what went wrong.
+  const detail = { ...(next ? { agent_next: true } : {}), ...(reason ? { why: reason } : {}) };
+  await logTodo({ by: who, business_id: ref.id, item_key: ref.key, item_kind: ref.kind, agent_kind: ref.agentKind, event: decision, title: ref.title, since: ref.at, detail: Object.keys(detail).length ? detail : null });
   if (ask && decision === "done" && next) {
     const started = await startWorkflow("agent-replies.yml");
     if (started.problem) await logEvent("error", `Couldn't start the agent's next step: ${started.problem}`, ref.id, who, link(ref.id));

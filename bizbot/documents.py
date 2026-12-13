@@ -190,7 +190,7 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
     except BudgetBlocked:
         raise
     except Exception as e:  # the reading is saved either way; Tom still gets a task to look at it
-        log.info("The analyst couldn't review a deal: %s", type(e).__name__)
+        log.info("The analyst couldn't review a deal: %s %s", type(e).__name__, e)
         key = hashlib.sha1("|".join(stamp).encode()).hexdigest()[:10]
         db.save("actions", {"business_id": business_id, "key": f"read:{key}", "kind": "ask", "proposed_by": "Agent",
                             "title": f"Documents read: {summary['verdict']}. Check the summary"[:200], "detail": summary["headline"][:500],

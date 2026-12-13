@@ -1,0 +1,53 @@
+"""A deal's story so far, short enough to send to a model: the stage, Tom's notes, the latest emails both ways (quoted
+copies and signatures cut off), and the tasks open now. The deal tracker and the analyst both read it, so neither
+works from documents alone and misses that Tom already met the owner."""
+import re
+
+STAGES = ["Shortlist", "Approached", "NDA signed", "Documents in", "First meet", "Deal analysis", "Deal bundle",
+          "Pitch / offer", "Term sheet", "Due diligence", "Deal re-work", "Deal closed", "Completion"]
+
+QUOTE = re.compile(r"\n\s*(On .{5,200}wrote:|From: |-----Original Message|_{8,}|>)", re.S)
+SIGNATURE = re.compile(r"\n\s*\*?Tom Harari\*?.*", re.S)
+
+
+def clean(body: str, limit: int = 700) -> str:
+    """The new words of an email: what came before the quoted copy and Tom's signature, on one line."""
+    text = (body or "").replace("\r", "")
+    text = QUOTE.split("\n" + text, maxsplit=1)[0]
+    text = SIGNATURE.sub("", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:limit] + ("..." if len(text) > limit else "")
+
+
+def stage_index(stage: str | None) -> int:
+    return STAGES.index(stage) if stage in STAGES else -1
+
+
+def tell(db, business_id: str, emails: int = 14) -> tuple[str, dict]:
+    """The story as text, and the facts it was built from (for the stamp and for acting on the answer)."""
+    tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
+    business = (db.rows("businesses", id=f"eq.{business_id}") or [{}])[0]
+    mail = db.rows("mail", business_id=f"eq.{business_id}", order="sent_at.desc", limit=str(emails))
+    tasks = [a for a in db.rows("actions", business_id=f"eq.{business_id}", status="eq.open")]
+    people = [a for a in db.rows("activity", business_id=f"eq.{business_id}", order="at.desc", limit="30")
+              if a.get("who") not in ("Email copier", "Agent")][:8]
+    name = tracking.get("display_name") or business.get("name") or business_id
+    lines = [f"Business: {name} ({business.get('suburb') or 'WA'}, asking {business.get('price_text') or 'not given'})",
+             f"Stage on the desk: {tracking.get('stage') or 'none'}"]
+    if tracking.get("status_note"):
+        lines.append(f"Tom's status note: {tracking['status_note']}")
+    if tracking.get("meeting_on"):
+        lines.append(f"Meeting date on the desk: {tracking['meeting_on']}")
+    if people:
+        lines.append("What Tom and Chen did on the desk (newest first):")
+        lines += [f"- {str(a.get('at') or '')[:10]} {a.get('who')}: {str(a.get('text') or '')[:160]}" for a in people]
+    lines.append("Emails (oldest first; OUT = Tom wrote, IN = to Tom):")
+    for m in reversed(mail):
+        who = re.sub(r"<[^>]*>|\"", "", m.get("sender") or "").strip()
+        lines.append(f"- {str(m.get('sent_at') or '')[:16].replace('T', ' ')} {'IN from ' + who if m.get('incoming') else 'OUT'}: "
+                     f"{m.get('subject') or ''} | {clean(m.get('body') or '')}")
+    if not mail:
+        lines.append("- none yet")
+    lines.append("Tasks open on Tom's list now:")
+    lines += [f"- id {a.get('id')}: {a.get('title')}" for a in tasks] or ["- none"]
+    return "\n".join(lines), {"tracking": tracking, "mail": mail, "tasks": tasks, "name": name}

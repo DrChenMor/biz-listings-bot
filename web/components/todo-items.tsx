@@ -5,6 +5,7 @@ import { draftProblem } from "@/lib/templates";
 import { ago, todoMeta } from "@/lib/todo-meta";
 import type { Waiting } from "@/lib/waiting";
 import { WaitingRow } from "./actions-box";
+import { type Review, ReviewBlock } from "./review-block";
 import { type NewListing, NewReview } from "./new-review";
 import type { TodoItem } from "./todo-board";
 
@@ -21,6 +22,16 @@ export async function todoItems(entries: { id: string; name: string; w: Waiting 
     followPreview = await compose(follow.id, follow.w.next.template);
     followProblem = followPreview ? draftProblem(followPreview) : null;
   }
+  // The analyst's reviews, so a decision can be read and answered right in its card, without leaving the list.
+  const deciding = [...new Set(entries.filter((e) => e.w.kind === "ask" && e.w.payload?.kind === "decide").map((e) => e.id))];
+  const [{ data: reviews }, { data: wheres }] = deciding.length
+    ? await Promise.all([
+      db().from("evaluations").select("business_id, analysis").in("business_id", deciding),
+      db().from("tracking").select("business_id, where_now").in("business_id", deciding),
+    ])
+    : [{ data: [] }, { data: [] }];
+  const reviewOf = new Map((reviews ?? []).filter((r) => r.analysis).map((r) => [r.business_id as string, r.analysis as Review]));
+  const whereOf = new Map((wheres ?? []).map((t) => [t.business_id as string, t.where_now as string | null]));
   return entries.map(({ id, name, w }) => {
     const href = link(id);
     const thread = (w.kind === "docs" || w.kind === "reply") && w.thread ? followUpLink(name, [], w.thread) : null;
@@ -31,8 +42,11 @@ export async function todoItems(entries: { id: string; name: string; w: Waiting 
       meta, ago: ago(w.at, now),
       deal: opts.withDeal ? { name, href: `${href}#actions` } : null,
       detail: (
+        <>
+        {w.kind === "ask" && w.payload?.kind === "decide" && reviewOf.has(id) ? <ReviewBlock review={reviewOf.get(id)!} where={whereOf.get(id)} /> : null}
         <WaitingRow id={id} name={name} w={w} back={opts.back} inCard business={opts.business}
           followPreview={w.kind === "follow" ? followPreview : null} followProblem={w.kind === "follow" ? followProblem : null} />
+        </>
       ),
     };
   });

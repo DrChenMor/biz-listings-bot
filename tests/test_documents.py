@@ -18,7 +18,7 @@ class Desk(FakeDb):
             {"id": "bsale:1", "name": "Pilates studio | Applecross", "suburb": "Applecross", "price_text": "$350,000"}]})
 
     def rows(self, table, **filters):
-        tests = {k: v for k, v in filters.items() if k not in ("select", "order")}
+        tests = {k: v for k, v in filters.items() if k not in ("select", "order", "limit")}
         return [r for r in self.tables[table] if all(r.get(k) is None if v == "is.null" else matches(r.get(k), v) for k, v in tests.items())]
 
     def remove(self, table, **filters):

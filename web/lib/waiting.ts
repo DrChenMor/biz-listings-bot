@@ -24,7 +24,7 @@ export type ActionRow = {
 /** What an agent's item carries: the links in the broker's email, and the online form the agent can sign. */
 export type AgentPayload = {
   /** What the task is about: nda, documents, decide (the analyst's review), download, read_failed... */
-  kind?: string; recommend?: "meet" | "more_info" | "pass"; verdict?: string; missing?: string[]; decision?: string;
+  kind?: string; recommend?: "meet" | "bundle" | "more_info" | "pass"; after_meeting?: boolean; verdict?: string; missing?: string[]; decision?: string;
   links?: { url: string; purpose: string; label: string }[]; nda_url?: string;
   sign?: { state: "queued" | "working" | "done" | "stopped"; note?: string; requested_by?: string; requested_at?: string };
 };

@@ -16,6 +16,9 @@ export type TodoItem = {
 
 type Toast = { item: TodoItem; decision: "done" | "skipped" } | null;
 
+// One tap says why a task wasn't needed; the agents read these and stop making the same kind of task.
+const WHY = ["Already done", "Not relevant any more", "About a different business", "The agent got it wrong"];
+
 // The badge for tasks answered inside the card: repeat arrows for every day, a spark for decisions, an envelope for emails.
 const BADGE: Record<string, string> = {
   daily: "M17 2l3 3-3 3 M4 11V9a4 4 0 014-4h12 M7 22l-3-3 3-3 M20 13v2a4 4 0 01-4 4H4",
@@ -64,12 +67,17 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
     }
   }
 
-  function close(item: TodoItem, decision: "done" | "skipped") {
+  const [asking, setAsking] = useState<string | null>(null);
+  const [why, setWhy] = useState("");
+
+  function close(item: TodoItem, decision: "done" | "skipped", reason: string | null = null) {
+    setAsking(null);
+    setWhy("");
     if (decision === "done") setChecked((c) => add(c, item.uid));
     setTimeout(() => setLeaving((l) => add(l, item.uid)), decision === "done" ? CHECK_MS : 0);
     setTimeout(() => setGone((g) => add(g, item.uid)), (decision === "done" ? CHECK_MS : 0) + LEAVE_MS);
     if (decision === "done") setDoneHere((n) => n + 1);
-    startTransition(() => { void todoClose(item.ref, decision, item.meta.check === "next" && decision === "done"); });
+    startTransition(() => { void todoClose(item.ref, decision, item.meta.check === "next" && decision === "done", reason); });
     if (toastTimer.current) clearTimeout(toastTimer.current);
     setToast({ item, decision });
     toastTimer.current = setTimeout(() => setToast(null), 6000);
@@ -154,7 +162,9 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
                       {m.sub ? <span className="tb-sub">{m.sub}</span> : null}
                     </div>
                     {m.quick ? (
-                      m.quick.outside ? (
+                      m.quick.expand ? (
+                        <button type="button" className="tb-quick" onClick={(e) => { e.stopPropagation(); if (!open.has(item.uid)) toggle(item); }}>{m.quick.label}</button>
+                      ) : m.quick.outside ? (
                         <a className="tb-quick" href={m.quick.href} target="_blank" rel="noreferrer"
                           onClick={(e) => { e.stopPropagation(); void todoSeen(item.ref, "link", m.quick!.href).catch(() => null); }}>{m.quick.label}</a>
                       ) : (
@@ -168,12 +178,27 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
                       <div className="tb-body" onClickCapture={(e) => logLink(item, e)}>
                         {item.detail}
                         {m.check === "none" ? null : (
-                          <div className="tb-foot">
-                            <button type="button" className="tb-done" onClick={() => close(item, "done")}>
-                              {m.check === "next" ? "I've done it" : "Done"}
-                            </button>
-                            <button type="button" className="tb-skip" onClick={() => close(item, "skipped")}>Not needed</button>
-                          </div>
+                          asking === item.uid ? (
+                            <div className="tb-why">
+                              <span className="tb-why-q">Why isn&apos;t it needed? It helps the agent learn.</span>
+                              <div className="tb-why-chips">
+                                {WHY.map((w) => <button key={w} type="button" className="tb-chip" onClick={() => close(item, "skipped", w)}>{w}</button>)}
+                              </div>
+                              <form className="tb-why-own" onSubmit={(e) => { e.preventDefault(); close(item, "skipped", why || null); }}>
+                                <input className="input" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} autoFocus
+                                  placeholder="Or in your words, e.g. I already met them" aria-label="Why it isn't needed" />
+                                <button type="submit" className="tb-skip">{why ? "Remove it" : "Remove without a reason"}</button>
+                                <button type="button" className="tb-why-cancel" onClick={() => { setAsking(null); setWhy(""); }}>Keep it</button>
+                              </form>
+                            </div>
+                          ) : (
+                            <div className="tb-foot">
+                              <button type="button" className="tb-done" onClick={() => close(item, "done")}>
+                                {m.check === "next" ? "I've done it" : "Done"}
+                              </button>
+                              <button type="button" className="tb-skip" onClick={() => { setAsking(item.uid); setWhy(""); }}>Not needed</button>
+                            </div>
+                          )
                         )}
                       </div>
                     </div>

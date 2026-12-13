@@ -16,6 +16,7 @@ const GROUPS: { title: string; empty: string; has: (status: string) => boolean }
 const EVENT_WORDS: Record<string, string> = {
   opened: "Opened", link: "Opened a link", done: "Done", skipped: "Not needed", undone: "Undid", approved: "Said yes",
   changed: "Changed and sent", declined: "Said no", sign_requested: "Asked the agent to sign", moved: "Moved",
+  decided: "Decided", reviewed: "Reviewed a new business",
 };
 
 const waited = (s: number) => (s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
@@ -26,7 +27,7 @@ export default async function Agent() {
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as Row[];
   const [{ data: events }, { data: answers }] = await Promise.all([
-    db().from("todo_events").select("at, by, event, item_kind, agent_kind, title, waited_seconds, business_id").order("at", { ascending: false }).limit(40),
+    db().from("todo_events").select("at, by, event, item_kind, agent_kind, title, waited_seconds, business_id, detail").order("at", { ascending: false }).limit(40),
     db().from("agent_lessons").select("answer"),
   ]);
   const said = (a: string) => (answers ?? []).filter((r) => r.answer === a).length;
@@ -58,13 +59,13 @@ export default async function Agent() {
         })}
         <section>
           <h2>Learning log</h2>
-          <p className="lsub">Every answer and tap on the To do list is kept, for teaching the agent. So far Tom said yes {said("yes")} times, changed the email {said("changed")} times and said no {said("no")} times. The agent reads these, and the tasks marked Not needed, before it writes.</p>
+          <p className="lsub">Every answer and tap on the To do list is kept, for teaching the agent. So far Tom said yes {said("yes")} times, changed the email {said("changed")} times and said no {said("no")} times. The agents read these before they write, including why a task was marked Not needed. When the deal tracker closes a task itself, it says why here too.</p>
           {events?.length ? (
             <div className="list">
               {events.map((e, i) => (
                 <Link className="row" key={i} href={e.business_id ? link(e.business_id) : "/"}>
                   <span className="c1"><span className="ltitle">{EVENT_WORDS[e.event] ?? e.event}</span><span className="lsub">{e.by} · {e.item_kind}{e.agent_kind ? ` (${e.agent_kind})` : ""}</span></span>
-                  <span className="c3 lsub">{e.title}</span>
+                  <span className="c3 lsub">{e.title}{(e.detail as { why?: string } | null)?.why ? <><br /><b>Why:</b> {(e.detail as { why: string }).why}</> : null}</span>
                   <span className="c5 lsub">{when(e.at)}{e.waited_seconds != null ? ` · waited ${waited(e.waited_seconds)}` : ""}</span>
                 </Link>
               ))}
