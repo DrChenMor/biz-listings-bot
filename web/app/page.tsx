@@ -61,11 +61,6 @@ export default async function Today() {
         <Link className="stat" href="/find?area=all&fresh=1"><span className="statnum">{newThisWeek.toLocaleString()}</span><span className="statlab">New this week</span></Link>
         <Link className="stat" href="/find?show=practice&area=all"><span className="statnum">{practices.toLocaleString()}</span><span className="statlab">Health practices</span></Link>
       </div>
-      <section className="card todo" id="todo">
-        <TodoBoard items={cards} doneToday={done} empty="Nothing needs you right now. The agent is on it." />
-        {todo.length > TODO_SHOWN ? <Link className="lsub" href="/pipeline">{todo.length - TODO_SHOWN} more: see “waiting” on the Pipeline.</Link> : null}
-      </section>
-      <Suspense fallback={null}><AgentStrip /></Suspense>
       {working.length ? (
         <section className="card overview">
           <div className="phead">
@@ -75,6 +70,11 @@ export default async function Today() {
           <StageTiles rows={working} />
         </section>
       ) : null}
+      <section className="card todo" id="todo">
+        <TodoBoard items={cards} doneToday={done} empty="Nothing needs you right now. The agent is on it." />
+        {todo.length > TODO_SHOWN ? <Link className="lsub" href="/pipeline">{todo.length - TODO_SHOWN} more: see “waiting” on the Pipeline.</Link> : null}
+      </section>
+      <Suspense fallback={null}><AgentStrip /></Suspense>
     </Shell>
   );
 }
