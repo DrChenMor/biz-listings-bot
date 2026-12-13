@@ -1,0 +1,64 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireUser } from "./auth";
+import { db, link } from "./db";
+import { startWorkflow } from "./github";
+import { logEvent } from "./log";
+import { logTodo } from "./todo-log";
+
+/** What the To do list knows about a task when Tom taps it. */
+export type TodoRef = { id: string; key: string; kind: string; agentKind?: string | null; title: string; at: string };
+
+async function note(id: string, who: string, text: string): Promise<void> {
+  const { error } = await db().from("activity").insert({ business_id: id, who, text });
+  if (error) throw new Error(error.message);
+}
+
+function refresh(id: string): void {
+  revalidatePath("/");
+  revalidatePath(link(id));
+}
+
+/**
+ * Done or Not needed, from the To do list's tick. Kept by key so the task doesn't come back. "I've done it" on a
+ * confidentiality form (next) starts the agent's run, which proposes the next email.
+ */
+export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next = false): Promise<void> {
+  const who = await requireUser();
+  const decided = { status: decision, decided_by: who, decided_at: new Date().toISOString() };
+  const ask = /^ask:(\d+)$/.exec(ref.key);
+  const { error } = ask
+    ? await db().from("actions").update(decided).eq("id", Number(ask[1])).eq("business_id", ref.id)
+    : await db().from("actions").upsert(
+      { business_id: ref.id, key: ref.key, kind: ref.key.split(":")[0] || "item", title: ref.title.slice(0, 300) || ref.key, proposed_by: "Deal desk", ...decided },
+      { onConflict: "business_id,key" },
+    );
+  if (error) throw new Error(error.message);
+  await note(ref.id, who, `${decision === "done" ? "Done" : "Not needed"}: ${ref.title}`);
+  await logTodo({ by: who, business_id: ref.id, item_key: ref.key, item_kind: ref.kind, agent_kind: ref.agentKind, event: decision, title: ref.title, since: ref.at, detail: next ? { agent_next: true } : null });
+  if (ask && decision === "done" && next) {
+    const started = await startWorkflow("agent-replies.yml");
+    if (started.problem) await logEvent("error", `Couldn't start the agent's next step: ${started.problem}`, ref.id, who, link(ref.id));
+  }
+  refresh(ref.id);
+}
+
+/** Undo on the To do list: the task comes back as it was. */
+export async function todoReopen(ref: TodoRef): Promise<void> {
+  const who = await requireUser();
+  const ask = /^ask:(\d+)$/.exec(ref.key);
+  const { error } = ask
+    ? await db().from("actions").update({ status: "open", decided_by: null, decided_at: null }).eq("id", Number(ask[1])).eq("business_id", ref.id)
+    : await db().from("actions").delete().eq("business_id", ref.id).eq("key", ref.key);
+  if (error) throw new Error(error.message);
+  await note(ref.id, who, `Undid: ${ref.title}`);
+  await logTodo({ by: who, business_id: ref.id, item_key: ref.key, item_kind: ref.kind, agent_kind: ref.agentKind, event: "undone", title: ref.title, since: ref.at });
+  refresh(ref.id);
+}
+
+/** Opening a task or one of its links: only logged, for learning what Tom looks at first. */
+export async function todoSeen(ref: TodoRef, event: "opened" | "link", url?: string): Promise<void> {
+  const who = await requireUser();
+  await logTodo({ by: who, business_id: ref.id, item_key: ref.key, item_kind: ref.kind, agent_kind: ref.agentKind, event, title: ref.title, since: ref.at, detail: url ? { url: url.slice(0, 500) } : null });
+}

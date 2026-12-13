@@ -1,0 +1,77 @@
+/**
+ * How a task looks on the To do list: its group (for the filter), colour, tag, a short title, the broker's verdict for
+ * documents read, a one-tap action, and what the tick means. Pure, so the tests run it straight in Node.
+ */
+import { headline, type Waiting } from "./waiting.ts";
+
+export type Tone = "violet" | "pink" | "mint" | "orange" | "grey";
+export type Group = "email" | "sign" | "read" | "reply" | "other";
+export const GROUPS: { group: Group; label: string }[] = [
+  { group: "email", label: "Emails to approve" }, { group: "sign", label: "To sign" }, { group: "read", label: "To read" },
+  { group: "reply", label: "Replies and follow-ups" }, { group: "other", label: "Other" },
+];
+
+export type TodoMeta = {
+  group: Group; tone: Tone; tag: string; title: string; sub: string | null;
+  verdict: { text: string; tone: Tone } | null;
+  quick: { label: string; href: string; outside: boolean } | null;
+  /** none: the task has its own answer (an email to approve); done: a tick; next: "I've done it" makes the agent move. */
+  check: "none" | "done" | "next";
+  agentKind: string | null;
+};
+
+const VERDICTS: [RegExp, string, Tone][] = [
+  [/^pass/i, "Pass", "pink"], [/worth a closer look/i, "Worth a closer look", "mint"], [/need more information/i, "Need more info", "orange"],
+];
+
+const LINK_WORDS: Record<string, string> = { nda: "Open the form", booking: "Book a call", documents: "Open the documents" };
+
+export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null = null): TodoMeta {
+  const base = { sub: null, verdict: null, quick: null, check: "done" as const, agentKind: null, title: headline(w) };
+  switch (w.kind) {
+    case "proposal":
+      return { ...base, group: "email", tone: "violet", tag: "Email to approve", title: w.question, sub: w.to ? `To ${w.to}` : null, check: "none" };
+    case "docs":
+      return { ...base, group: "read", tone: "mint", tag: "Documents arrived", sub: w.files.join(", "),
+        quick: threadHref ? { label: "Open in Gmail", href: threadHref, outside: true } : null };
+    case "reply":
+      return { ...base, group: "reply", tone: "orange", tag: "Reply", quick: threadHref ? { label: "Open in Gmail", href: threadHref, outside: true } : null };
+    case "follow":
+      return { ...base, group: "reply", tone: "orange", tag: "Follow-up", check: "done" };
+    case "meeting":
+      return { ...base, group: "other", tone: "violet", tag: "Meeting" };
+    case "draft":
+      return { ...base, group: "email", tone: "grey", tag: w.failed ? "Draft failed" : "Draft in Gmail" };
+    case "ask": {
+      const agentKind = w.payload && "kind" in w.payload ? String((w.payload as { kind?: unknown }).kind ?? "") || null : null;
+      const links = w.payload?.links ?? [];
+      const read = /^Documents read:\s*(.+?)\.?\s*(Check the summary)?\.?$/i.exec(w.title);
+      if (read) {
+        const v = VERDICTS.find(([re]) => re.test(read[1]));
+        return { ...base, group: "read", tone: "mint", tag: "Documents read", title: "Read the agent's summary", sub: w.detail, agentKind,
+          verdict: v ? { text: v[1], tone: v[2] } : { text: read[1], tone: "grey" }, quick: { label: "Summary", href: `${dealHref}#documents`, outside: false } };
+      }
+      const nda = links.find((l) => l.purpose === "nda");
+      const first = nda ?? links[0];
+      const quick = first ? { label: LINK_WORDS[first.purpose] ?? first.label, href: first.url, outside: true } : null;
+      if (agentKind === "nda" || nda || w.payload?.nda_url) {
+        return { ...base, group: "sign", tone: "pink", tag: "Sign", title: w.title, sub: w.detail, agentKind, quick, check: agentKind === "nda" ? "next" : "done" };
+      }
+      if (w.by === "Agent") return { ...base, group: "reply", tone: "orange", tag: "Your move", title: w.title, sub: w.detail, agentKind, quick };
+      return { ...base, group: "other", tone: "grey", tag: `Added by ${w.by}`, title: w.title, sub: w.detail, agentKind, quick };
+    }
+  }
+}
+
+/** "5 min ago", "3 h ago", "2 days ago", or the date. Worked out on the server, so the page shows the same text everywhere. */
+export function ago(iso: string, now: number): string {
+  const t = Date.parse(iso.length === 10 ? `${iso}T00:00:00+08:00` : iso);
+  if (!Number.isFinite(t)) return "";
+  const minutes = Math.max(0, Math.round((now - t) / 60000));
+  if (minutes < 2) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  const days = Math.round(minutes / 1440);
+  if (days < 14) return days === 1 ? "yesterday" : `${days} days ago`;
+  return new Date(t).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "Australia/Perth" });
+}

@@ -12,10 +12,11 @@ import { isKind, SHEETS, worksheetHtml } from "./worksheets";
 import { logEvent } from "./log";
 import { BookDetails, bookDetails, bookFromLink, configLink, flipbookStatus, pdfName } from "./flipbook";
 import { startFlipbookBot, startWorkflow } from "./github";
+import { logTodo } from "./todo-log";
 import { BUYER_FIELDS } from "./buyer-fields";
 import { queueDraft } from "./drafts";
 import { buttonFor } from "./steps";
-import { DEFAULT_TEMPLATES, unknownPlaceholders } from "./templates";
+import { DEFAULT_TEMPLATES, tidyPlaceholders, unknownPlaceholders } from "./templates";
 
 export async function signIn(form: FormData): Promise<void> {
   const name = String(form.get("name") || "");
@@ -627,11 +628,12 @@ export async function setMeeting(form: FormData): Promise<void> {
 export async function saveTemplate(form: FormData): Promise<void> {
   const who = await requireUser();
   const key = String(form.get("key"));
-  const subject = String(form.get("subject") || "").trim();
-  const body = String(form.get("body") || "").replace(/\r\n/g, "\n").trim();
+  // However Tom wrote the names ({first name}, {{ Name }}), they're saved the desk's way.
+  const subject = tidyPlaceholders(String(form.get("subject") || "").trim());
+  const body = tidyPlaceholders(String(form.get("body") || "").replace(/\r\n/g, "\n").trim());
   if (!DEFAULT_TEMPLATES[key] || !subject || !body) redirect("/templates?saved=empty");
   const unknown = unknownPlaceholders(subject + body);
-  if (unknown.length) redirect(`/templates?unknown=${encodeURIComponent(unknown.join(","))}#${key}`);
+  if (unknown.length) redirect(`/templates?unknown=${encodeURIComponent(unknown.join(","))}&key=${key}#${key}`);
   const { error } = await db().from("templates").upsert({ key, subject, body, updated_by: who, updated_at: new Date().toISOString() });
   if (error) throw new Error(error.message);
   await logEvent("action", `Changed the ${DEFAULT_TEMPLATES[key].name} email`, null, who, "/templates");
@@ -819,6 +821,7 @@ export async function requestSigning(form: FormData): Promise<void> {
   const { error: saveError } = await db().from("actions").update({ payload }).eq("id", actionId);
   if (saveError) throw new Error(saveError.message);
   await note(id, who, "Asked the agent to complete the broker's confidentiality form");
+  await logTodo({ by: who, business_id: id, item_key: `ask:${String(form.get("action") || "")}`, item_kind: "ask", agent_kind: "nda", event: "sign_requested", title: "Let the agent sign it" });
   const started = await startWorkflow("agent-sign.yml");
   if (started.problem) await logEvent("error", `Couldn't start the form signer: ${started.problem}`, id, who, link(id));
   redirect(back(form, `${link(id)}#actions`));
@@ -852,6 +855,8 @@ export async function approveProposal(form: FormData): Promise<void> {
   await db().from("agent_lessons").insert({ business_id: id, kind: "reply", question: d.question, answer: changed ? "changed" : "yes",
     before: changed ? d.body : null, after: changed ? body : null, decided_by: who });
   await note(id, who, `Said yes${changed ? " (with changes)" : ""}: ${d.question ?? d.subject}`);
+  await logTodo({ by: who, business_id: id, item_key: `proposal:${d.id}`, item_kind: "proposal", agent_kind: "reply", event: changed ? "changed" : "approved",
+    title: d.question ?? d.subject, since: String(form.get("since") || "") || null });
   redirect(saved(back(form, `${link(id)}#actions`)));
 }
 
@@ -866,5 +871,7 @@ export async function declineProposal(form: FormData): Promise<void> {
   await db().from("drafts").update({ status: "cancelled" }).eq("id", d.id);
   await db().from("agent_lessons").insert({ business_id: id, kind: "reply", question: d.question, answer: "no", note: why || null, decided_by: who });
   await note(id, who, `Said no: ${d.question ?? d.subject}${why ? ` (${why})` : ""}`);
+  await logTodo({ by: who, business_id: id, item_key: `proposal:${d.id}`, item_kind: "proposal", agent_kind: "reply", event: "declined",
+    title: d.question ?? d.subject, detail: why ? { why } : null, since: String(form.get("since") || "") || null });
   redirect(saved(back(form, `${link(id)}#actions`)));
 }

@@ -13,11 +13,23 @@ const GROUPS: { title: string; empty: string; has: (status: string) => boolean }
   { title: "Finished", empty: "Nothing has finished yet.", has: (s) => s === "Evaluated" || s === "Closed" },
 ];
 
+const EVENT_WORDS: Record<string, string> = {
+  opened: "Opened", link: "Opened a link", done: "Done", skipped: "Not needed", undone: "Undid", approved: "Said yes",
+  changed: "Changed and sent", declined: "Said no", sign_requested: "Asked the agent to sign", moved: "Moved",
+};
+
+const waited = (s: number) => (s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
+
 export default async function Agent() {
   const user = await requireUser();
   const { data, error } = await db().from("enquiries").select("*, businesses(name, suburb)").order("updated_at", { ascending: false }).limit(300);
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as Row[];
+  const [{ data: events }, { data: answers }] = await Promise.all([
+    db().from("todo_events").select("at, by, event, item_kind, agent_kind, title, waited_seconds, business_id").order("at", { ascending: false }).limit(40),
+    db().from("agent_lessons").select("answer"),
+  ]);
+  const said = (a: string) => (answers ?? []).filter((r) => r.answer === a).length;
 
   return (
     <Shell user={user} active="/agent">
@@ -44,6 +56,21 @@ export default async function Agent() {
             </section>
           );
         })}
+        <section>
+          <h2>Learning log</h2>
+          <p className="lsub">Every answer and tap on the To do list is kept, for teaching the agent. So far Tom said yes {said("yes")} times, changed the email {said("changed")} times and said no {said("no")} times. The agent reads these, and the tasks marked Not needed, before it writes.</p>
+          {events?.length ? (
+            <div className="list">
+              {events.map((e, i) => (
+                <Link className="row" key={i} href={e.business_id ? link(e.business_id) : "/"}>
+                  <span className="c1"><span className="ltitle">{EVENT_WORDS[e.event] ?? e.event}</span><span className="lsub">{e.by} · {e.item_kind}{e.agent_kind ? ` (${e.agent_kind})` : ""}</span></span>
+                  <span className="c3 lsub">{e.title}</span>
+                  <span className="c5 lsub">{when(e.at)}{e.waited_seconds != null ? ` · waited ${waited(e.waited_seconds)}` : ""}</span>
+                </Link>
+              ))}
+            </div>
+          ) : <p className="lsub">Nothing yet. It fills up as Tom uses the To do list.</p>}
+        </section>
       </div>
     </Shell>
   );

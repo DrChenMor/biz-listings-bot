@@ -7,13 +7,14 @@ import { followUpsDue } from "@/lib/followups";
 import { ORDER } from "@/lib/waiting";
 import { waitingFor } from "@/lib/waiting-load";
 import { type QuickRow, StageTiles } from "@/components/quick-list";
-import { WaitingRow } from "@/components/actions-box";
+import { TodoBoard } from "@/components/todo-board";
+import { doneToday, todoItems } from "@/components/todo-items";
 import { AgentStrip } from "@/components/agent-strip";
 import { Suspense } from "react";
 
 export const dynamic = "force-dynamic";
 
-const TODO_SHOWN = 25;
+const TODO_SHOWN = 40;
 
 async function count(filter: (q: any) => any): Promise<number> {
   const { count: total, error } = await filter(db().from("businesses").select("id", { count: "exact", head: true }).eq("on_sheet", true).is("same_as", null));
@@ -44,7 +45,10 @@ export default async function Today() {
   const waitingMap = await waitingFor(working.map((r) => r.business_id), follows);
   const todo = [...waitingMap].flatMap(([id, items]) => items.map((w) => ({ id, w })))
     .sort((a, b) => ORDER.indexOf(a.w.kind) - ORDER.indexOf(b.w.kind) || b.w.at.localeCompare(a.w.at));
-  const shown = todo.slice(0, TODO_SHOWN);
+  const [cards, done] = await Promise.all([
+    todoItems(todo.slice(0, TODO_SHOWN).map(({ id, w }) => ({ id, name: nameById.get(id) ?? id, w })), { back: "/#todo", withDeal: true }),
+    doneToday(),
+  ]);
 
   return (
     <Shell user={user} active="/">
@@ -58,11 +62,7 @@ export default async function Today() {
         <Link className="stat" href="/find?show=practice&area=all"><span className="statnum">{practices.toLocaleString()}</span><span className="statlab">Health practices</span></Link>
       </div>
       <section className="card todo" id="todo">
-        <h2>To do {todo.length ? <span className="lsub inline">{todo.length}</span> : null}</h2>
-        <p className="lsub">What needs you, newest first. The agent asks before every email it sends, and learns from your answers.</p>
-        {shown.length ? shown.map(({ id, w }) => (
-          <WaitingRow key={`${id}-${w.key}`} id={id} name={nameById.get(id) ?? id} w={w} back="/#todo" deal />
-        )) : <p className="lsub">Nothing needs you right now. The agent is on it.</p>}
+        <TodoBoard items={cards} doneToday={done} empty="Nothing needs you right now. The agent is on it." />
         {todo.length > TODO_SHOWN ? <Link className="lsub" href="/pipeline">{todo.length - TODO_SHOWN} more: see “waiting” on the Pipeline.</Link> : null}
       </section>
       <Suspense fallback={null}><AgentStrip /></Suspense>

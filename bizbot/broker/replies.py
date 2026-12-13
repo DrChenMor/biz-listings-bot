@@ -157,13 +157,17 @@ def after_done(db, ask=gemini.ask) -> int:
 
 
 def lessons(db, limit: int = 25) -> str:
-    """Tom's latest answers to the agent's proposals, newest first, as the writer reads them."""
+    """Tom's latest answers to the agent's proposals, and the tasks he marked not needed, as the writer reads them."""
     lines = []
     for r in db.rows("agent_lessons", order="at.desc", limit=str(limit)):
         if r["answer"] == "changed" and r.get("before") and r.get("after"):
             lines.append(f'- He changed your draft. Yours: "{r["before"][:400]}" His: "{r["after"][:400]}"')
         else:
             lines.append(f'- {r["answer"].upper()} to "{r.get("question") or r["kind"]}"' + (f' (he said: {r["note"][:200]})' if r.get("note") else ""))
+    # Tasks the agent gave Tom that he marked Not needed: the agent shouldn't keep asking for those.
+    for r in db.rows("todo_events", event="eq.skipped", order="at.desc", limit="10"):
+        if r.get("item_kind") == "ask" and r.get("title"):
+            lines.append(f'- He marked a task you gave him as not needed: "{r["title"][:200]}"')
     return "\n".join(lines) or "None yet."
 
 

@@ -95,3 +95,12 @@ test("draftProblem says what stops a draft, in the order Tom would fix it", () =
   assert.match(draftProblem({ ...ok, missing: ["booking_link"] }) ?? "", /booking link on the Templates page/);
   assert.match(draftProblem({ ...ok, missing: ["listing_link"] }) ?? "", /no listing link/);
 });
+
+test("names are forgiven: any curly-bracket spelling becomes the desk's name", async () => {
+  const { tidyPlaceholders, fill, unknownPlaceholders } = await import("../lib/templates.ts");
+  assert.equal(tidyPlaceholders("Hi {first name}, about {{ Listing }} ({link}). {{{My Name}}}"), "Hi {{first_name}}, about {{listing_name}} ({{listing_link}}). {{my_name}}");
+  assert.equal(tidyPlaceholders("Hi {{First_Name}} and {Broker}"), "Hi {{first_name}} and {{first_name}}");
+  assert.equal(fill("Hi {name},", { first_name: "Jo" }).text, "Hi Jo,");
+  assert.deepEqual(unknownPlaceholders("Hi {pet name}"), ["pet_name"]);
+  assert.equal(tidyPlaceholders("Call me [day and time]"), "Call me [day and time]");
+});

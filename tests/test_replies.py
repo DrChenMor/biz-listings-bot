@@ -24,7 +24,7 @@ def matches(value, test: str) -> bool:
 class FakeDb:
     def __init__(self):
         self.tables = {"settings": [], "enquiries": [], "agent_emails": [], "mail": [], "tracking": [], "actions": [], "drafts": [], "activity": [],
-                       "agent_lessons": [], "link_saves": [], "businesses": []}
+                       "agent_lessons": [], "link_saves": [], "businesses": [], "todo_events": []}
 
     def rows(self, table, **filters):
         tests = {k: v for k, v in filters.items() if k not in ("select", "order", "limit")}
@@ -252,6 +252,14 @@ def test_the_writer_reads_tom_s_past_answers():
     replies.run(db, ask)
     prompt = [c for c in ask.calls if c[0] == "Reply writer"][0][2]
     assert 'NO to "Can I ask Jo for a meeting?" (he said: too early)' in prompt and "Hey Jo, thanks" in prompt
+
+
+def test_tasks_tom_marked_not_needed_are_lessons_too():
+    db = desk()
+    db.tables["todo_events"] += [{"event": "skipped", "item_kind": "ask", "title": "Reply to the broker's feedback form"},
+                                 {"event": "done", "item_kind": "ask", "title": "Sign the NDA"}]
+    text = replies.lessons(db)
+    assert 'not needed: "Reply to the broker\'s feedback form"' in text and "Sign the NDA" not in text
 
 
 def test_linked_documents_are_queued_for_the_deal_s_drive_folder():

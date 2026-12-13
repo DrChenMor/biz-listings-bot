@@ -4,12 +4,13 @@ import {
 } from "@/lib/actions";
 import { RefreshWhile } from "./refresh-while";
 import { type Business, link, when } from "@/lib/db";
-import { compose, type Composed } from "@/lib/drafts";
+import type { Composed } from "@/lib/drafts";
 import { draftLink, followUpLink } from "@/lib/mail";
-import { draftProblem } from "@/lib/templates";
 import { headline, type Waiting } from "@/lib/waiting";
 import { Preview, Problem, templateName } from "./deal-buttons";
 import { ProposalForm } from "./proposal-form";
+import { TodoBoard } from "./todo-board";
+import { todoItems } from "./todo-items";
 
 /** Done or Skip: remembered, so the item doesn't come back. */
 function Close({ id, w, back, label = "Done", decision = "done", next = false }: {
@@ -39,19 +40,21 @@ const NEXT_AFTER_DONE = new Set(["nda"]);
  * One thing waiting for Tom, with what to do about it: on the deal's Waiting box, and on Today's To do list (deal named).
  * When the agent proposes an email, it asks first and sends only on Tom's yes.
  */
-export function WaitingRow({ id, name, w, back, deal = false, business, followPreview, followProblem }: {
+export function WaitingRow({ id, name, w, back, deal = false, business, followPreview, followProblem, inCard = false }: {
   id: string; name: string; w: Waiting; back: string; deal?: boolean;
   business?: Business; followPreview?: Composed | null; followProblem?: string | null;
+  /** Inside a To do card, which already shows the title, the tick and Not needed. */
+  inCard?: boolean;
 }) {
   const agentKind = w.kind === "ask" ? w.payload && "kind" in w.payload ? String((w.payload as { kind?: string }).kind ?? "") : "" : "";
   return (
-    <div className={`item waititem${w.kind === "proposal" || w.kind === "ask" ? " tomove" : ""}`}>
-      {deal ? <Link href={`${link(id)}#actions`} className="lsub dealname">{name}</Link> : null}
-      <span className="ltitle">{headline(w)}</span>
+    <div className={inCard ? "waititem incard" : `item waititem${w.kind === "proposal" || w.kind === "ask" ? " tomove" : ""}`}>
+      {deal && !inCard ? <Link href={`${link(id)}#actions`} className="lsub dealname">{name}</Link> : null}
+      {inCard ? null : <span className="ltitle">{headline(w)}</span>}
       {w.kind === "proposal" ? <span className="lsub">The agent wrote this reply to {w.to}. It goes from your Gmail when you say yes.</span> : null}
       {w.kind === "docs" ? <span className="lsub">{w.files.join(", ")} · {when(w.at)}. Saved in the Drive folder.</span> : null}
       {w.kind === "reply" ? <span className="lsub">{when(w.at)}. Goes by itself once Tom answers.</span> : null}
-      {w.kind === "ask" ? <span className="lsub">{w.by === "Agent" ? "From the agent" : `Added by ${w.by}`} {when(w.at)}{w.detail ? ` · ${w.detail}` : ""}</span> : null}
+      {w.kind === "ask" && !inCard ? <span className="lsub">{w.by === "Agent" ? "From the agent" : `Added by ${w.by}`} {when(w.at)}{w.detail ? ` · ${w.detail}` : ""}</span> : null}
       {w.kind === "ask" && w.payload?.sign ? (
         <span className={`signstate ${w.payload.sign.state}`} role="status">
           {w.payload.sign.state === "queued" || w.payload.sign.state === "working" ? <RefreshWhile seconds={15} /> : null}
@@ -62,7 +65,7 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
       {w.kind === "follow" && followPreview ? <Preview c={followPreview} /> : null}
       {w.kind === "follow" && followProblem && business ? <Problem text={followProblem} business={business} /> : null}
       {w.kind === "proposal" ? (
-        <ProposalForm draft={w.draft} business={id} body={w.body} back={back} approve={approveProposal} decline={declineProposal} />
+        <ProposalForm draft={w.draft} business={id} body={w.body} back={back} since={w.at} approve={approveProposal} decline={declineProposal} />
       ) : (
         <div className="actions">
           {w.kind === "docs" ? (
@@ -109,9 +112,13 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
               </button>
             </form>
           ) : null}
-          {w.kind === "ask" && NEXT_AFTER_DONE.has(agentKind) ? <Close id={id} w={w} back={back} label="I've done it" next /> : null}
-          {w.kind === "reply" || (w.kind === "ask" && !NEXT_AFTER_DONE.has(agentKind)) ? <Close id={id} w={w} back={back} /> : null}
-          <Close id={id} w={w} back={back} label={w.kind === "ask" ? "Remove" : "Skip"} decision="skipped" />
+          {inCard ? null : (
+            <>
+              {w.kind === "ask" && NEXT_AFTER_DONE.has(agentKind) ? <Close id={id} w={w} back={back} label="I've done it" next /> : null}
+              {w.kind === "reply" || (w.kind === "ask" && !NEXT_AFTER_DONE.has(agentKind)) ? <Close id={id} w={w} back={back} /> : null}
+              <Close id={id} w={w} back={back} label={w.kind === "ask" ? "Remove" : "Skip"} decision="skipped" />
+            </>
+          )}
         </div>
       )}
     </div>
@@ -126,18 +133,13 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
 export async function ActionsBox({ business, name, items }: { business: Business; name: string; items: Waiting[] }) {
   const id = business.id;
   const back = `${link(id)}#actions`;
-  const follow = items.find((w) => w.kind === "follow");
-  const followPreview = follow?.kind === "follow" && follow.next.kind === "follow_up" ? await compose(id, follow.next.template) : null;
-  const followProblem = followPreview ? draftProblem(followPreview) : null;
+  const cards = await todoItems(items.map((w) => ({ id, name, w })), { back, withDeal: false, business });
 
   return (
     <section className="card" id="actions">
-      <h2>Waiting for Tom {items.length ? <span className="lsub inline">{items.length}</span> : null}</h2>
-      {items.length ? null : <p className="lsub">Nothing waiting on this deal. Replies, documents, follow-ups and the agent&apos;s questions show up here.</p>}
-      {items.map((w) => (
-        <WaitingRow key={w.key} id={id} name={name} w={w} back={back} business={business} followPreview={followPreview} followProblem={followProblem} />
-      ))}
-      <form action={askOnDeal} className="actions" style={{ marginTop: 10 }}>
+      <h2>To do on this deal</h2>
+      <TodoBoard items={cards} showFilters={false} empty="Nothing waiting on this deal. Replies, documents, follow-ups and the agent's questions show up here." />
+      <form action={askOnDeal} className="actions tb-add">
         <input type="hidden" name="id" value={id} /><input type="hidden" name="back" value={back} />
         <input className="input" name="text" maxLength={300} placeholder="Add something to do, e.g. ask the broker for the lease" aria-label="Add something to do on this deal" style={{ flex: "1 1 240px" }} />
         <button type="submit" className="btn">Add</button>

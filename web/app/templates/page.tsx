@@ -1,4 +1,5 @@
 import { Shell } from "@/components/shell";
+import { TemplateCard } from "@/components/template-card";
 import { resetTemplate, saveBuyerDetails, saveSettings, saveTemplate } from "@/lib/actions";
 import { BUYER_FIELDS, buyerDetails } from "@/lib/buyer-fields";
 import { requireUser } from "@/lib/auth";
@@ -22,7 +23,7 @@ export default async function Templates({ searchParams }: { searchParams: Promis
   ]);
   const buyer = buyerDetails(set.agent_buyer);
   const stats = Object.fromEntries(draftStats(rows ?? [], new Date().toISOString()).map((s) => [s.template, s]));
-  const message = query.unknown ? `Not saved: {{${query.unknown.split(",").join("}}, {{")}}} isn't one of the names below. Check the spelling.`
+  const message = query.unknown ? `Not saved: "${query.unknown.split(",").join('", "').replace(/_/g, " ")}" isn't a name the desk knows. Use the name buttons under the email instead.`
     : query.saved ? SAVED[query.saved] ?? "Saved." : null;
 
   return (
@@ -32,23 +33,14 @@ export default async function Templates({ searchParams }: { searchParams: Promis
       {message ? <p className={query.unknown || query.saved === "badlink" || query.saved === "empty" ? "note warn" : "note"} role="status">{message}</p> : null}
       <div className="twocol">
         <div className="stack">
+          <p className="lsub">Tap a template to open it. Names like First name fill themselves in for each deal.</p>
           {Object.entries(all).map(([key, t]) => {
             const s = stats[key];
             return (
-              <section className="card" id={key} key={key}>
-                <h2>{t.name}</h2>
-                <p className="lsub">{t.when}.{t.edited ? " Tom's wording." : " The starting version."}</p>
-                {s ? <p className="lsub">Drafted {s.made} times: {s.as_is} sent as it was, {s.edited} edited{s.kept != null ? ` (${Math.round(s.kept * 100)}% kept on average)` : ""}, {s.not_sent} not sent, {s.replied} replied to.</p> : null}
-                <form action={saveTemplate} className="stack">
-                  <input type="hidden" name="key" value={key} />
-                  <label className="field">Subject (used for a new email; a reply keeps the thread&apos;s subject)<input className="input" name="subject" defaultValue={t.subject} required /></label>
-                  <label className="field">Email<textarea className="input" name="body" defaultValue={t.body} rows={Math.min(18, t.body.split("\n").length + 2)} required /></label>
-                  <span className="actions"><button type="submit" className="btn primary">Save</button></span>
-                </form>
-                {t.edited ? (
-                  <form action={resetTemplate}><input type="hidden" name="key" value={key} /><button type="submit" className="plain">Back to the starting version</button></form>
-                ) : null}
-              </section>
+              <TemplateCard key={key} id={key} name={t.name} when={t.when} subject={t.subject} body={t.body} edited={Boolean(t.edited)}
+                startOpen={query.saved === key || Boolean(query.unknown && query.key === key)}
+                stats={s ? `drafted ${s.made}×, ${s.as_is} sent as is, ${s.replied} replied` : null}
+                save={saveTemplate} reset={resetTemplate} />
             );
           })}
         </div>
@@ -71,9 +63,9 @@ export default async function Templates({ searchParams }: { searchParams: Promis
             </form>
           </section>
           <section className="card"><h2>Names you can use</h2>
-            <p className="lsub">Write them with two curly brackets, like {"{{first_name}}"}. Write [ ] around anything Tom must fill in himself; the draft reminds him.</p>
+            <p className="lsub">Tap a name under the email to add it. Typing works too, any way you like: {"{first name}"}, {"{{First Name}}"} or {"{name}"} all mean First name. Put [ ] around anything you&apos;ll write yourself, like [day and time]; the draft reminds you.</p>
             {VARIABLES.map((v) => (
-              <div className="fact" key={v.key}><span className="flab">{`{{${v.key}}}`}</span><span className="fval">{v.means}</span></div>
+              <div className="fact" key={v.key}><span className="flab"><span className="ph">{v.label}</span></span><span className="fval">{v.means}</span></div>
             ))}
           </section>
         </div>

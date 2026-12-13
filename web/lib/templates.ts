@@ -6,14 +6,47 @@
 
 export type Template = { name: string; when: string; subject: string; body: string };
 
-export const VARIABLES: { key: string; means: string }[] = [
-  { key: "first_name", means: "The first name of the person it goes to, or \"there\" if we don't know it" },
-  { key: "business", means: "The business's name on the website" },
-  { key: "listing_name", means: "The business as the listing names it" },
-  { key: "listing_link", means: "The listing's web address" },
-  { key: "booking_link", means: "Tom's booking page, from Settings below" },
-  { key: "my_name", means: "The name the emails are signed with, from Settings below" },
+export const VARIABLES: { key: string; label: string; means: string }[] = [
+  { key: "first_name", label: "First name", means: "The first name of the person it goes to, or \"there\" if we don't know it" },
+  { key: "business", label: "Business", means: "The business's name on the website" },
+  { key: "listing_name", label: "Listing name", means: "The business as the listing names it" },
+  { key: "listing_link", label: "Listing link", means: "The listing's web address" },
+  { key: "booking_link", label: "Booking link", means: "Tom's booking page, from Settings" },
+  { key: "my_name", label: "My name", means: "The name the emails are signed with, from Settings" },
 ];
+
+/** Other ways Tom might write a name, all understood. */
+const SAYS: Record<string, string> = {
+  first_name: "first_name", firstname: "first_name", first: "first_name", name: "first_name", their_name: "first_name", broker: "first_name",
+  broker_name: "first_name", contact: "first_name", contact_name: "first_name", person: "first_name", seller: "first_name", seller_name: "first_name",
+  business: "business", business_name: "business", company: "business", company_name: "business",
+  listing_name: "listing_name", listing: "listing_name", listing_title: "listing_name", title: "listing_name", ad: "listing_name", ad_name: "listing_name",
+  listing_link: "listing_link", link: "listing_link", url: "listing_link", listing_url: "listing_link", ad_link: "listing_link", listing_address: "listing_link",
+  booking_link: "booking_link", booking: "booking_link", calendar: "booking_link", calendar_link: "booking_link", meeting_link: "booking_link", book: "booking_link",
+  my_name: "my_name", me: "my_name", myname: "my_name", signature: "my_name", sign: "my_name", sender: "my_name", your_name: "my_name", tom: "my_name",
+};
+
+/** Any curly-bracket name Tom wrote: {name}, {{ Name }}, {first name}, {{{listing}}}. */
+const LOOSE = /\{{1,3}\s*([^{}\n]{1,40}?)\s*\}{1,3}/g;
+
+/** The name as the desk spells it: lower case, underscores for spaces. */
+const spell = (words: string) => words.toLowerCase().trim().replace(/[\s.-]+/g, "_").replace(/[^a-z_]/g, "");
+
+/**
+ * Tom isn't a developer: however he writes a name in curly brackets, it becomes the desk's {{name}}. Names the desk
+ * doesn't know keep their brackets, so the save can say which one.
+ */
+export function tidyPlaceholders(text: string): string {
+  return text.replace(LOOSE, (whole, words: string) => {
+    const key = SAYS[spell(words)];
+    return key ? `{{${key}}}` : `{{${spell(words) || words.trim()}}}`;
+  });
+}
+
+/** The friendly label for a name, e.g. "First name", or null when the desk doesn't know it. */
+export function placeholderLabel(key: string): string | null {
+  return VARIABLES.find((v) => v.key === key)?.label ?? null;
+}
 
 const KNOWN = new Set(VARIABLES.map((v) => v.key));
 
@@ -74,12 +107,12 @@ export const DEFAULT_TEMPLATES: Record<string, Template> = {
   },
 };
 
-const PLACEHOLDER = /\{\{\s*([a-z_]+)\s*\}\}/g;
+export const PLACEHOLDER = /\{\{\s*([a-z_]+)\s*\}\}/g;
 
 /** A template with its values put in. Empty or unknown placeholders stay as they are and are listed in missing. */
 export function fill(text: string, vars: Record<string, string | null | undefined>): { text: string; missing: string[] } {
   const missing: string[] = [];
-  const out = text.replace(PLACEHOLDER, (whole, key: string) => {
+  const out = tidyPlaceholders(text).replace(PLACEHOLDER, (whole, key: string) => {
     const value = KNOWN.has(key) ? (vars[key] ?? "").trim() : "";
     if (value) return value;
     if (!missing.includes(key)) missing.push(key);
@@ -90,7 +123,7 @@ export function fill(text: string, vars: Record<string, string | null | undefine
 
 /** Placeholders that aren't variables, usually typos, so a template isn't saved with one. */
 export function unknownPlaceholders(text: string): string[] {
-  return [...new Set([...text.matchAll(PLACEHOLDER)].map((m) => m[1]).filter((key) => !KNOWN.has(key)))];
+  return [...new Set([...tidyPlaceholders(text).matchAll(PLACEHOLDER)].map((m) => m[1]).filter((key) => !KNOWN.has(key)))];
 }
 
 /** The [ ] parts of a draft that Tom has to write himself before sending. */
