@@ -72,12 +72,12 @@ export default async function Sources({ searchParams }: { searchParams: Promise<
           </ol>
         </details>
         <details className="more" open={Boolean(stuck)} style={{ marginTop: 8 }}>
-          <summary>Update it for the deal buttons (once, if it was set up before December 2026)</summary>
+          <summary>Update it (after a Deal desk update: last on 13 Dec 2026, for sending the replies Tom says yes to)</summary>
           <ol className="steps">
             <li>Signed in as <b>contacttomharari@gmail.com</b>, open the &quot;Deal desk email copier&quot; project in <a href="https://script.google.com/home" target="_blank" rel="noreferrer">Apps Script</a>.</li>
             <li>Replace everything in <b>appsscript.json</b> with <a href="/api/mail/script?file=manifest" target="_blank">this</a>, and everything in <b>Code.gs</b> with <a href="/api/mail/script" target="_blank">this</a>. Save.</li>
-            <li>Pick <b>setup</b> and press <b>Run</b>. Google asks again, because the script now also needs to <b>manage drafts</b>: Google&apos;s wording is &quot;manage drafts and send emails&quot;, but the script only makes drafts. Allow it.</li>
-            <li>Done: it now copies email every hour, makes drafts every 5 minutes, and sends the morning update at 7.</li>
+            <li>Pick <b>setup</b> and press <b>Run</b>. If Google asks for permission (&quot;manage drafts and send emails&quot;), allow it. The script sends only the replies Tom said yes to on the desk, and the morning update.</li>
+            <li>Done: every hour it copies email; every 5 minutes it makes drafts, sends the replies Tom approved, and saves files brokers sent as links into the deal&apos;s Drive folder; at 7 it sends the morning update.</li>
           </ol>
         </details>
         <details className="more" style={{ marginTop: 8 }}>
