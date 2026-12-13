@@ -43,14 +43,14 @@ test("a meeting that has happened and a follow-up due are waiting", () => {
   assert.equal(items[0].key, "follow:follow_up_2");
 });
 
-test("Done and Skip are remembered by key; asks stay until closed; the order puts documents first", () => {
+test("Done and Skip are remembered by key; asks stay until closed; the order puts the agent's questions and asks first", () => {
   const actions: ActionRow[] = [
     { id: 7, business_id: "b", key: "reply:m1", kind: "reply", title: "", detail: null, proposed_by: "Deal desk", status: "done", created_at: "2026-12-09T02:00:00Z" },
     { id: 8, business_id: "b", key: null, kind: "ask", title: "Ask for the lease", detail: null, proposed_by: "Tom", status: "open", created_at: "2026-12-09T03:00:00Z" },
     { id: 9, business_id: "b", key: null, kind: "ask", title: "Old one", detail: null, proposed_by: "Tom", status: "done", created_at: "2026-12-01T03:00:00Z" },
   ];
   const items = waitingItems({ ...base, mail: [mail({}), mail({ gmail_id: "m3", sent_at: "2026-12-05T01:00:00Z", attachments: ["P&L.xlsx"] })], actions });
-  assert.deepEqual(items.map((i) => i.key), ["docs:m3", "ask:8"]);
+  assert.deepEqual(items.map((i) => i.key), ["ask:8", "docs:m3"]);
 });
 
 test("sender names and document files read cleanly", () => {
@@ -80,4 +80,14 @@ test("the agent's items show in the Waiting box with their links; done ones go",
   assert.deepEqual(waitingItems({ ...base, actions: [row({ status: "done" })] }), []);
   // A key Tom's own Done wrote (not the agent's) still only hides, never shows.
   assert.deepEqual(waitingItems({ ...base, actions: [row({ proposed_by: "Deal desk", key: "reply:m1" })] }), []);
+});
+
+
+test("the agent's proposed email waits first, with its question, and the reply it answers doesn't wait twice", () => {
+  const reply = mail({ gmail_id: "r1", sent_at: "2026-12-09T05:00:00Z" });
+  const proposal: DraftRow = { id: 4, business_id: "b", template: "Agent reply", status: "proposed", in_gmail_at: null, gmail_message_id: null, error: null,
+    question: "Can I tell Jo you're interested and ask for a meeting?", body: "Hi Jo,\n\nCheers,", recipients: ["jo@x.com"], made_at: "2026-12-09T06:00:00Z" };
+  const items = waitingItems({ ...base, mail: [reply], drafts: [proposal] });
+  assert.deepEqual(kinds(items), ["proposal"]);
+  assert.equal(headline(items[0]), "Can I tell Jo you're interested and ask for a meeting?");
 });

@@ -171,3 +171,35 @@ test("the hourly copy no longer sends the morning email", () => {
   assert.ok(body.length > 100);
   assert.doesNotMatch(body, /sendMorningEmail\(\)/);
 });
+
+test("a reply Tom said yes to is recorded as a draft first, then sent, so it can never go twice", () => {
+  const calls: string[] = [];
+  const s = load({
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    Utilities: { base64EncodeWebSafe: (x: string) => x, base64Encode: (x: string) => x, newBlob: () => ({}) },
+    Gmail: { Users: { Drafts: {
+      create: () => { calls.push("create"); return { id: "d1", message: { id: "m1", threadId: "t1" } }; },
+      send: (p: { id: string }) => { calls.push(`send ${p.id}`); return { id: "m2", threadId: "t1" }; },
+    } } },
+  });
+  s.rawEmail_ = () => "raw";
+  s.saveLinks_ = () => calls.push("links");
+  s.api_ = (method: string, path: string, payload: any) => {
+    if (method === "get") return { drafts: [{ id: 7, to: ["jo@x.com"], subject: "Re: Hi", body: "b", thread_id: null, send: true }] };
+    calls.push(`${path} ${payload.sent ? "sent" : payload.draft_id ? "draft" : "error"}`);
+    return { ok: true };
+  };
+  s.makeDrafts();
+  assert.deepEqual(calls, ["create", "/api/drafts/done draft", "send d1", "/api/drafts/done sent", "links"]);
+});
+
+test("broker links: Dropbox downloads the file, Drive links are copied, names come from the download", () => {
+  const s = load();
+  assert.equal(s.downloadUrl_("https://www.dropbox.com/scl/fi/abc/P.pdf?rlkey=x&dl=0"), "https://www.dropbox.com/scl/fi/abc/P.pdf?rlkey=x&dl=1");
+  assert.equal(s.downloadUrl_("https://www.dropbox.com/s/abc/P.pdf"), "https://www.dropbox.com/s/abc/P.pdf?dl=1");
+  assert.equal(s.driveFileId_("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWx/view?usp=sharing"), "1AbCdEfGhIjKlMnOpQrStUvWx");
+  assert.equal(s.driveFileId_("https://www.dropbox.com/x"), null);
+  assert.equal(s.fileName_({ "Content-Disposition": "attachment; filename=\"Talkabout Tours.pdf\"" }, "u", "l"), "Talkabout Tours.pdf");
+  assert.equal(s.fileName_({}, "https://www.dropbox.com/scl/fi/abc/35513-Talkabout-Tours.pdf?dl=1", "l"), "35513-Talkabout-Tours.pdf");
+  assert.equal(s.fileName_({}, "https://x.com/download?id=3", "Business Profile"), "Business Profile.pdf");
+});

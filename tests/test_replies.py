@@ -16,15 +16,18 @@ def matches(value, test: str) -> bool:
         return text not in test[7:].strip("()").lower().split(",")
     if test == "not.is.null":
         return value is not None
+    if test == "is.null":
+        return value is None
     raise AssertionError(test)
 
 
 class FakeDb:
     def __init__(self):
-        self.tables = {"settings": [], "enquiries": [], "agent_emails": [], "mail": [], "tracking": [], "actions": [], "drafts": [], "activity": []}
+        self.tables = {"settings": [], "enquiries": [], "agent_emails": [], "mail": [], "tracking": [], "actions": [], "drafts": [], "activity": [],
+                       "agent_lessons": [], "link_saves": [], "businesses": []}
 
     def rows(self, table, **filters):
-        tests = {k: v for k, v in filters.items() if k not in ("select", "order")}
+        tests = {k: v for k, v in filters.items() if k not in ("select", "order", "limit")}
         return [r for r in self.tables[table] if all(matches(r.get(k), v) for k, v in tests.items())]
 
     def add(self, table, row):
@@ -38,6 +41,13 @@ class FakeDb:
                 r.update(row)
                 return
         self.add(table, row)
+
+    def patch(self, table, filters, fields):
+        for r in self.rows(table, **filters):
+            r.update(fields)
+
+    def change(self, table, row_id, **fields):
+        self.patch(table, {"id": f"eq.{row_id}"}, fields)
 
     def log(self, business_id, text):
         self.add("activity", {"business_id": business_id, "text": text})
@@ -69,7 +79,8 @@ def gemini_says(**answer):
     def ask(db, helper, model, prompt, **kw):
         calls.append((helper, model, prompt))
         if helper == "Reply writer":
-            return "Hi Jo,\n\nThanks for that — I'll sign and send it back today.\n\nCheers,"
+            return {"question": "Can I tell Jo you'd love the IM — and ask for a call?",
+                    "email": "Hi Jo,\n\nThanks for that — I'll take a look today.\n\nCheers,"}
         return {"kind": "nda", "summary": "Jo sent the NDA to sign.", "next_step": "Sign the NDA", "needs_reply": True, **answer}
 
     ask.calls = calls
@@ -118,11 +129,12 @@ def test_a_smaller_reply_after_documents_does_not_take_the_status_back():
     assert db.tables["enquiries"][0]["status"] == "Documents in"
 
 
-def test_tom_gets_a_draft_in_his_style_with_his_signature_and_no_long_dashes():
+def test_tom_gets_a_proposal_in_his_style_with_a_question_his_signature_and_no_long_dashes():
     db = desk()
     mail(db)
-    replies.run(db, gemini_says())
+    replies.run(db, gemini_says(kind="questions"))
     draft = db.tables["drafts"][0]
+    assert draft["status"] == "proposed" and draft["question"].startswith("Can I tell Jo") and "—" not in draft["question"]
     assert draft["recipients"] == ["jo@brokers.example"] and draft["thread_id"] == "t1"
     assert draft["subject"] == "Re: Your enquiry"
     assert "—" not in draft["body"] and draft["body"].endswith("Cheers,\n\nTom Harari\n0400 000 000")
@@ -215,3 +227,36 @@ def test_gemini_s_answer_in_a_list_is_unwrapped(monkeypatch):
     monkeypatch.setattr(gemini, "Budget", Budget)
     monkeypatch.setattr(gemini, "_post", lambda *a, **k: {"candidates": [{"content": {"parts": [{"text": '[{"kind": "nda"}]'}]}}]})
     assert gemini.ask(None, "Reply reader", gemini.READ, "hi") == {"kind": "nda"}
+
+
+def test_an_nda_waits_for_tom_then_the_agent_proposes_the_next_email():
+    db = desk()
+    mail(db)
+    ask = gemini_says()
+    replies.run(db, ask)
+    assert db.tables["drafts"] == []  # never claims the NDA is signed before it is
+    assert replies.after_done(db, ask) == 0
+    db.tables["actions"][0]["status"] = "done"  # Tom pressed "I've done it"
+    assert replies.after_done(db, ask) == 1
+    assert "has now completed" in ask.calls[-1][2]
+    assert db.tables["drafts"][0]["status"] == "proposed"
+    assert replies.after_done(db, ask) == 0  # once
+
+
+def test_the_writer_reads_tom_s_past_answers():
+    db = desk()
+    db.tables["agent_lessons"] += [{"answer": "no", "question": "Can I ask Jo for a meeting?", "note": "too early", "kind": "reply"},
+                                   {"answer": "changed", "before": "Hi Jo, cheers", "after": "Hey Jo, thanks", "kind": "reply"}]
+    mail(db)
+    ask = gemini_says(kind="questions")
+    replies.run(db, ask)
+    prompt = [c for c in ask.calls if c[0] == "Reply writer"][0][2]
+    assert 'NO to "Can I ask Jo for a meeting?" (he said: too early)' in prompt and "Hey Jo, thanks" in prompt
+
+
+def test_linked_documents_are_queued_for_the_deal_s_drive_folder():
+    db = desk()
+    mail(db, body="Download it here: https://www.dropbox.com/scl/fi/abc/Profile.pdf?dl=0")
+    replies.run(db, gemini_says(kind="documents", needs_reply=False,
+                                links=[{"url": "https://www.dropbox.com/scl/fi/abc/Profile.pdf?dl=0", "purpose": "documents", "label": "Business Profile"}]))
+    assert db.tables["link_saves"][0]["url"].startswith("https://www.dropbox.com") and db.tables["link_saves"][0]["business_id"] == "bsale:1"

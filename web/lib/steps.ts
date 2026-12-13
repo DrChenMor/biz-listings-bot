@@ -35,9 +35,11 @@ export type FollowUp =
  */
 export function followUpDue(p: {
   approachedOn: string | null; lastFollowUpOn: string | null; followUpsSent: number; lastReplyOn: string | null;
-  draftWaiting: boolean; today: string;
+  draftWaiting: boolean; today: string; noteOn?: string | null;
 }): FollowUp | null {
   if (!p.approachedOn || p.draftWaiting) return null;
+  // Tom's own note means he's on it: the next follow-up counts from there.
+  if (p.noteOn && p.noteOn >= p.approachedOn && daysBetween(p.noteOn, p.today) < FOLLOW_UP_DAYS[0]) return null;
   const lastOut = [p.approachedOn, p.lastFollowUpOn].filter(Boolean).sort().pop() as string;
   if (p.lastReplyOn && p.lastReplyOn.slice(0, 10) >= lastOut) return null;
   const days = daysBetween(p.approachedOn, p.today);

@@ -40,10 +40,11 @@ def send_queued(db: Database, live: bool, limit: int | None = None) -> int:
 
 def _send(db: Database, page, enquiry: dict, buyer: Buyer, live: bool) -> None:
     business = db.rows("businesses", id=f"eq.{enquiry['business_id']}")[0]
-    if reason := _cannot_approach(business) or _already_in_touch(db, business["id"]):
+    follow_up = bool(enquiry.get("follow_ups"))
+    if reason := _cannot_approach(business) or (_passed(db, business["id"]) if follow_up else _already_in_touch(db, business["id"])):
         db.set_status(enquiry, "Needs you", reason)
         return
-    message = enquiry_message(business, buyer)
+    message = enquiry_message(business, buyer, follow_up=follow_up)
     # Never retried from here, so a crash after pressing send can't contact a broker twice.
     db.set_status(enquiry, "Sending", message=message)
     outcome = forms.approach(page, business["url"], {**buyer.form_fields(enquiry["id"]), "message": message}, live,
@@ -85,6 +86,15 @@ def page_judge(db: Database, business_id: str):
 FIRST_STAGES = ("Shortlist", "Approached")
 
 
+def _passed(db: Database, business_id: str) -> str:
+    tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
+    if tracking.get("archived_at") or tracking.get("stage") == "Passed":
+        return "Passed on or archived, so the agent didn't follow up."
+    if tracking.get("stage") and tracking["stage"] not in FIRST_STAGES:
+        return f"Already at {tracking['stage']}, so no follow-up was needed."
+    return ""
+
+
 def _already_in_touch(db: Database, business_id: str) -> str:
     """The agent and Tom share the desk: if Tom has written to the broker himself, moved the deal on, passed on it or
     archived it since the enquiry was queued, the agent stays out of it."""
@@ -98,12 +108,13 @@ def _already_in_touch(db: Database, business_id: str) -> str:
     return ""
 
 
-def enquiry_message(business: dict, buyer: Buyer) -> str:
-    """The first enquiry, in the buyer's own way of writing: short lines, "Cheers," and no dashes as punctuation."""
+def enquiry_message(business: dict, buyer: Buyer, follow_up: bool = False) -> str:
+    """The first enquiry, in the buyer's own way of writing: short lines, "Cheers," and no dashes as punctuation. A
+    follow-up says it's one, since the broker may have the first."""
     ref = _listing_ref(business)
     lines = [
         f"Hi {_first_name(business.get('seller') or '')},",
-        "I hope that everything is well.",
+        "Just following up on my enquiry from last week, in case it didn't come through." if follow_up else "I hope that everything is well.",
         f'I\'m interested in your listing "{_headline(business["name"])}"{f" (Ref: {ref})" if ref else ""} and would love to learn more.',
         "Could you please send through the Information Memorandum, along with any confidentiality agreement I need to sign first?",
         "I would also love to arrange a call to introduce myself and discuss the business further.",

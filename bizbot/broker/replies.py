@@ -2,8 +2,12 @@
 
 Brokers reply to Tom's own Gmail. The email copier files each reply on its deal (the mail table); this reads the new
 ones with Gemini Flash-Lite, records what each is (an NDA to sign, documents, a question, sold), moves the agent's
-progress and the pipeline stage on, puts what Tom must do in his Waiting box, and drafts his answer into his Gmail in
-his own style (Gemini Flash, with the style guide kept in the desk's settings). Nothing is ever sent: Tom sends.
+progress and the pipeline stage on, puts what Tom must do on his To do list, saves linked documents into the deal's
+Drive folder (through the email copier), and writes his answer in his own style (Gemini Flash, with the style guide
+kept in the desk's settings). The agent never sends on its own: each reply waits with a question for Tom ("Can I tell
+Bonza you're interested and ask for a meeting?"), and goes only when he says yes. His yes, no and changes are kept
+(agent_lessons) and read before the next proposal, so the agent learns what he likes. When Tom marks one of his own
+tasks done (an NDA signed), after_done() proposes the next step at once.
 
 Run by GitHub every 30 minutes. Its log says only how many replies it read: the repository is public.
 """
@@ -35,7 +39,8 @@ offer or withdrawn), "other";
    "purpose": "nda" (a confidentiality agreement to sign or fill in online), "booking" (book a call or meeting),
    "documents" (a data room or files), or "other", "label": what it is in under 6 words}}"""
 
-WRITE_PROMPT = """Write Tom's reply to the broker's latest email below, following Tom's style guide exactly.
+WRITE_PROMPT = """You are Tom's deal agent. Your job is to keep each deal moving forward, one step at a time, asking Tom
+before each move. Write Tom's reply to the broker's latest email below, following Tom's style guide exactly.
 Rules: use only facts in the emails and the guide; where something is unknown, leave a blank in square brackets for Tom,
 like [day and time]; never mention a price, an offer or a valuation; never say AI wrote it; no long dashes.
 Tom hasn't done anything the broker asked for yet: never write that he has signed, completed a form, attached a file,
@@ -44,7 +49,17 @@ draft with one line in square brackets for each thing Tom must do before sending
 confidentiality agreement at the broker's link] or [Attach: the signed NDA]. If the broker offers a booking link, don't
 claim a time: suggest one in brackets for Tom, like [day and time].
 Write the body only, from the greeting to the sign-off line ("Cheers," or what the guide says fits). No signature: it is
-added after. Plain text."""
+added after. Plain text.
+Then ask Tom's permission for this move in one short question that names the broker and says what the email does and
+aims for, like "Can I tell Bonza you're interested and ask for a meeting?" or "Can I send Cameron the time you
+picked?". Learn from Tom's past answers below: propose what he said yes to, avoid what he said no to, and write the way
+he rewrote your drafts.
+Answer with JSON only: {"question": the question to Tom, "email": the reply body}"""
+
+DONE_STEP = {
+    "nda": "Tom has now completed the broker's confidentiality agreement. Write a short reply saying it's done and asking "
+           "for the Information Memorandum and the last few years of financials.",
+}
 
 
 def run(db, ask=gemini.ask) -> int:
@@ -107,8 +122,49 @@ def handle(db, enquiry: dict, mail: dict, settings: dict, ask) -> None:
         db.save("actions", {"business_id": business_id, "key": f"agent:{mail['gmail_id']}", "kind": "ask", "title": title[:200],
                             "detail": summary, "proposed_by": "Agent", "payload": payload}, "business_id,key")
 
-    if reading.get("needs_reply") and kind != "not_available" and settings.get("agent_style"):
+    for link in found:
+        if link["purpose"] == "documents":
+            db.save("link_saves", {"business_id": business_id, "url": link["url"], "label": link["label"]}, "business_id,url")
+    # An NDA is Tom's move first: the reply comes once he marks it done (after_done), so it never claims too early.
+    if reading.get("needs_reply") and kind not in ("not_available", "nda") and settings.get("agent_style"):
         draft(db, enquiry, mail, summary, settings, ask)
+
+
+def after_done(db, ask=gemini.ask) -> int:
+    """Tom marked one of his tasks done (signed the NDA, or the agent completed the form): propose the next email at
+    once, so the deal keeps moving. Returns how many it proposed."""
+    settings = {r["key"]: r["value"] for r in db.rows("settings", key="in.(agent_style,agent_signature)")}
+    if not settings.get("agent_style"):
+        return 0
+    proposed = 0
+    for action in db.rows("actions", status="eq.done", proposed_by="eq.Agent"):
+        payload = action.get("payload") or {}
+        step = DONE_STEP.get(payload.get("kind"))
+        if not step or payload.get("followed") or not payload.get("gmail_id"):
+            continue
+        mail = (db.rows("mail", gmail_id=f"eq.{payload['gmail_id']}") or [None])[0]
+        enquiry = (db.rows("enquiries", business_id=f"eq.{action['business_id']}") or [None])[0]
+        db.patch("actions", {"id": f"eq.{action['id']}"}, {"payload": {**payload, "followed": True}})
+        if not mail or not enquiry:
+            continue
+        try:
+            draft(db, enquiry, mail, step, settings, ask, step=step)
+            proposed += 1
+        except BudgetBlocked:
+            db.patch("actions", {"id": f"eq.{action['id']}"}, {"payload": {**payload, "followed": False}})
+            break
+    return proposed
+
+
+def lessons(db, limit: int = 25) -> str:
+    """Tom's latest answers to the agent's proposals, newest first, as the writer reads them."""
+    lines = []
+    for r in db.rows("agent_lessons", order="at.desc", limit=str(limit)):
+        if r["answer"] == "changed" and r.get("before") and r.get("after"):
+            lines.append(f'- He changed your draft. Yours: "{r["before"][:400]}" His: "{r["after"][:400]}"')
+        else:
+            lines.append(f'- {r["answer"].upper()} to "{r.get("question") or r["kind"]}"' + (f' (he said: {r["note"][:200]})' if r.get("note") else ""))
+    return "\n".join(lines) or "None yet."
 
 
 def links(reading: dict, body: str) -> list[dict]:
@@ -124,22 +180,27 @@ def links(reading: dict, body: str) -> list[dict]:
     return out[:6]
 
 
-def draft(db, enquiry: dict, mail: dict, summary: str, settings: dict, ask) -> None:
-    """Tom's answer, as a Gmail draft in the broker's thread. The email copier's script makes it within 5 minutes."""
+def draft(db, enquiry: dict, mail: dict, summary: str, settings: dict, ask, step: str = "") -> None:
+    """Tom's answer, proposed with a question. It waits on Tom's To do list; his yes sends it from his Gmail."""
     to = (re.findall(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+", mail.get("sender") or "") or [""])[0].lower()
     if not to:
         return
-    body = ask(db, "Reply writer", gemini.WRITE,
-               f"{WRITE_PROMPT}\n\nTom's style guide:\n{settings['agent_style']}\n\nTom's enquiry:\n{enquiry.get('message') or ''}\n\n"
-               f"The broker's reply (from {mail.get('sender')}, subject {mail.get('subject')}):\n{mail.get('body') or ''}\n\n"
-               f"What it says: {summary}",
-               max_output=900, thinking="low", business_id=enquiry["business_id"], as_json=False)
-    body = gemini.no_dashes(body).strip()
+    answer = ask(db, "Reply writer", gemini.WRITE,
+                 f"{WRITE_PROMPT}\n\nTom's style guide:\n{settings['agent_style']}\n\nTom's past answers to your proposals:\n"
+                 f"{lessons(db)}\n\nTom's enquiry:\n{enquiry.get('message') or ''}\n\n"
+                 f"The broker's reply (from {mail.get('sender')}, subject {mail.get('subject')}):\n{mail.get('body') or ''}\n\n"
+                 f"What it says: {summary}" + (f"\n\nWhat changed since: {step}" if step else ""),
+                 max_output=1200, thinking="low", business_id=enquiry["business_id"])
+    body = gemini.no_dashes(str(answer.get("email") or "")).strip()
+    question = gemini.no_dashes(str(answer.get("question") or "Can I send this reply?")).strip()[:200]
+    if not body:
+        return
     if settings.get("agent_signature"):
         body = f"{body}\n\n{settings['agent_signature']}"
     subject = mail.get("subject") or ""
     db.add("drafts", {"business_id": enquiry["business_id"], "template": "Agent reply", "recipients": [to],
                       "subject": subject if subject.lower().startswith("re:") else f"Re: {subject}".strip(),
-                      "body": body, "thread_id": mail.get("thread_id"), "made_by": "Agent"})
-    db.log(enquiry["business_id"], "The agent drafted a reply in Tom's Gmail")
+                      "body": body, "thread_id": mail.get("thread_id"), "made_by": "Agent", "status": "proposed",
+                      "question": question})
+    db.log(enquiry["business_id"], f"The agent wrote a reply and asks Tom: {question}")
 

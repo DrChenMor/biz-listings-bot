@@ -40,7 +40,7 @@ export async function compose(businessId: string, key: string): Promise<Composed
   const [{ data: b }, { data: t }, { data: contacts }, { data: last }, all, set] = await Promise.all([
     db().from("businesses").select("name, url").eq("id", businessId).maybeSingle(),
     db().from("tracking").select("display_name").eq("business_id", businessId).maybeSingle(),
-    db().from("contacts").select("email, name, role").eq("business_id", businessId).order("added_at"),
+    db().from("contacts").select("email, name, role").eq("business_id", businessId).not("email", "is", null).order("added_at"),
     db().from("mail").select("thread_id, subject, incoming, sender, recipients").eq("business_id", businessId)
       .not("thread_id", "is", null).order("sent_at", { ascending: false }).limit(1).maybeSingle(),
     templates(), settings(),

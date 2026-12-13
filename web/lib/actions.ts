@@ -475,12 +475,15 @@ export async function addContact(form: FormData): Promise<void> {
   const who = await requireUser();
   const id = String(form.get("id"));
   const email = emailOf(form.get("email"));
-  if (email) {
+  const phone = String(form.get("phone") ?? "").replace(/[^\d+() ]/g, "").trim().slice(0, 30) || null;
+  if (email || phone) {
     const role = ["Seller", "Broker", "Other"].includes(String(form.get("role"))) ? String(form.get("role")) : "Other";
-    const { error } = await db().from("contacts").upsert(
-      { business_id: id, email, name: words(form.get("name")), role, added_by: who }, { onConflict: "business_id,email" });
+    const row = { business_id: id, email, phone, name: words(form.get("name")), role, added_by: who };
+    const { error } = email
+      ? await db().from("contacts").upsert(row, { onConflict: "business_id,email" })
+      : await db().from("contacts").insert(row);
     if (error) throw new Error(error.message);
-    await note(id, who, `Added ${email} to the contacts (${role.toLowerCase()})`);
+    await note(id, who, `Added ${[row.name, email, phone].filter(Boolean).join(", ")} to the contacts (${role.toLowerCase()})`);
   }
   redirect(saved(back(form, link(id))));
 }
@@ -488,10 +491,11 @@ export async function addContact(form: FormData): Promise<void> {
 export async function removeContact(form: FormData): Promise<void> {
   const who = await requireUser();
   const id = String(form.get("id"));
-  const email = emailOf(form.get("email"));
-  if (email) {
-    await db().from("contacts").delete().eq("business_id", id).eq("email", email);
-    await note(id, who, `Removed ${email} from the contacts`);
+  const contact = Number(form.get("contact"));
+  const { data: c } = await db().from("contacts").select("id, email, name, phone").eq("id", contact).eq("business_id", id).maybeSingle();
+  if (c) {
+    await db().from("contacts").delete().eq("id", c.id);
+    await note(id, who, `Removed ${c.name || c.email || c.phone} from the contacts`);
   }
   redirect(back(form, link(id)));
 }
@@ -776,6 +780,10 @@ export async function closeWaiting(form: FormData): Promise<void> {
     );
   if (error) throw new Error(error.message);
   await note(id, who, `${decision === "done" ? "Done" : "Skipped"}: ${title || key}`);
+  if (ask && decision === "done" && form.get("agent_next") === "yes") {
+    const started = await startWorkflow("agent-replies.yml");
+    if (started.problem) await logEvent("error", `Couldn't start the agent's next step: ${started.problem}`, id, who, link(id));
+  }
   redirect(saved(back(form, `${link(id)}#actions`)));
 }
 
@@ -823,4 +831,40 @@ export async function saveBuyerDetails(form: FormData): Promise<void> {
   if (error) throw new Error(error.message);
   await logEvent("action", "Changed Tom's details for broker forms", null, who, "/templates");
   redirect("/templates?saved=buyer#buyer");
+}
+
+/**
+ * Tom's yes to the agent's proposed email: sent from his Gmail within 5 minutes by the email copier. If he edited it,
+ * his version goes, and the agent keeps both to learn how he writes.
+ */
+export async function approveProposal(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id") || "");
+  const draftId = Number(form.get("draft"));
+  const { data: d, error } = await db().from("drafts").select("id, business_id, body, question, subject, status").eq("id", draftId).eq("business_id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!d || d.status !== "proposed") redirect(back(form, `${link(id)}#actions`));
+  const body = String(form.get("body") ?? d.body).replace(/\r\n/g, "\n").trim();
+  if (!body || /\[[^\]]*\]/.test(body)) redirect(back(form, `${link(id)}#actions`));
+  const changed = body !== d.body.trim();
+  const { error: saveError } = await db().from("drafts").update({ body, status: "queued", send: true }).eq("id", d.id).eq("status", "proposed");
+  if (saveError) throw new Error(saveError.message);
+  await db().from("agent_lessons").insert({ business_id: id, kind: "reply", question: d.question, answer: changed ? "changed" : "yes",
+    before: changed ? d.body : null, after: changed ? body : null, decided_by: who });
+  await note(id, who, `Said yes${changed ? " (with changes)" : ""}: ${d.question ?? d.subject}`);
+  redirect(saved(back(form, `${link(id)}#actions`)));
+}
+
+/** Tom's no to the agent's proposed email, with why if he says: the agent reads it before its next proposal. */
+export async function declineProposal(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id") || "");
+  const draftId = Number(form.get("draft"));
+  const why = String(form.get("note") || "").trim().slice(0, 300);
+  const { data: d } = await db().from("drafts").select("id, question, subject, status").eq("id", draftId).eq("business_id", id).maybeSingle();
+  if (!d || d.status !== "proposed") redirect(back(form, `${link(id)}#actions`));
+  await db().from("drafts").update({ status: "cancelled" }).eq("id", d.id);
+  await db().from("agent_lessons").insert({ business_id: id, kind: "reply", question: d.question, answer: "no", note: why || null, decided_by: who });
+  await note(id, who, `Said no: ${d.question ?? d.subject}${why ? ` (${why})` : ""}`);
+  redirect(saved(back(form, `${link(id)}#actions`)));
 }

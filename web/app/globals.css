@@ -526,3 +526,11 @@ select.mark:hover { border-color: var(--accent); }
 .signstate { display: block; margin-top: 4px; font-size: 13px; color: var(--quiet); }
 .signstate.stopped { color: #a3461f; }
 .signstate.done { color: #1f7a4d; }
+
+/* Today's To do list: each item names its deal; the agent's questions stand out. */
+.todo { margin-bottom: 14px; }
+.waititem .dealname { display: block; font-weight: 600; color: var(--quiet); text-decoration: none; margin-bottom: 2px; }
+.waititem .dealname:hover { text-decoration: underline; }
+.waititem.tomove { border-left: 3px solid #7c5cff; padding-left: 10px; }
+.proposal textarea { width: 100%; font: inherit; line-height: 1.45; margin-top: 6px; }
+.proposal .warn { color: #a3461f; }

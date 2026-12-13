@@ -140,7 +140,7 @@ const IGNORED_SENDER = /(no-?reply|do-?not-?reply|notifications?|mailer-daemon|p
 export async function saveMail(batch: IncomingMail[]): Promise<{ id: string; targets: Target[]; unmatched: boolean }[]> {
   const since = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
   const [{ data: contacts }, { data: tracked }, { data: asked }] = await Promise.all([
-    db().from("contacts").select("business_id, email"),
+    db().from("contacts").select("business_id, email").not("email", "is", null),
     db().from("tracking").select("business_id, display_name, drive_folder_id, archived_at, businesses(name)"),
     db().from("enquiries").select("business_id, businesses(seller)").gte("sent_at", since),
   ]);

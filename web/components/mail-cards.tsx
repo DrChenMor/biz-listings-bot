@@ -9,7 +9,7 @@ const shortName = (header: string | null) => (header ?? "").replace(/<[^>]*>/g, 
 
 /** The people we email about this business. The email copier copies their emails here. */
 export async function ContactsCard({ id, name, listed }: { id: string; name: string; listed: string }) {
-  const { data } = await db().from("contacts").select("email, name, role").eq("business_id", id).order("added_at");
+  const { data } = await db().from("contacts").select("id, email, name, role, phone").eq("business_id", id).order("added_at");
   const { data: last } = await db().from("mail").select("thread_id").eq("business_id", id).not("thread_id", "is", null)
     .order("sent_at", { ascending: false }).limit(1).maybeSingle();
   const follow = followUpLink(name, data ?? [], last?.thread_id ?? null);
@@ -19,7 +19,7 @@ export async function ContactsCard({ id, name, listed }: { id: string; name: str
   const likely = (unfiled ?? []).filter((m) => suggestBusinesses(m, [{ id, name: listed, display_name: name }]).length).slice(0, 5);
   return (
     <section className="card" id="contacts"><h2>Contacts</h2>
-      {!(data ?? []).length ? <p className="note warn">No contact yet, so emails about this business aren&apos;t copied here. Add the seller&apos;s or broker&apos;s email below.</p> : null}
+      {!(data ?? []).length ? <p className="note warn">No contact yet, so emails about this business aren&apos;t copied here. Add the seller&apos;s or broker&apos;s email or phone below.</p> : null}
       {likely.length ? (
         <div className="note">
           <b>Emails that look like they&apos;re about this business:</b>
@@ -36,16 +36,18 @@ export async function ContactsCard({ id, name, listed }: { id: string; name: str
       {follow ? <p><a className="btn" href={follow} target="_blank" rel="noreferrer">{last?.thread_id ? "Follow up in the last email thread" : "Write a follow-up email"}</a>
         <span className="lsub"> Opens Tom&apos;s deals Gmail. Nothing is sent until you press Send.</span></p> : null}
       {(data ?? []).map((c) => (
-        <form action={removeContact} className="item contactrow" key={c.email}>
-          <input type="hidden" name="id" value={id} /><input type="hidden" name="email" value={c.email} />
-          <span><span className="ltitle">{c.name || c.email}</span><span className="lsub">{c.role} · {c.email}</span></span>
-          <button type="submit" className="plain danger" aria-label={`Remove ${c.email}`}>Remove</button>
+        <form action={removeContact} className="item contactrow" key={c.id}>
+          <input type="hidden" name="id" value={id} /><input type="hidden" name="contact" value={c.id} />
+          <span><span className="ltitle">{c.name || c.email || c.phone}</span>
+            <span className="lsub">{[c.role, c.email].filter(Boolean).join(" · ")}{c.phone ? <> · <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}>{c.phone}</a></> : null}</span></span>
+          <button type="submit" className="plain danger" aria-label={`Remove ${c.name || c.email || c.phone}`}>Remove</button>
         </form>
       ))}
       <form action={addContact} className="actions folderrow" style={{ marginTop: 8 }}>
         <input type="hidden" name="id" value={id} />
-        <input className="input" name="email" type="email" required placeholder="Email address" aria-label="Email address" style={{ flex: "2 1 200px" }} />
-        <input className="input" name="name" placeholder="Name (optional)" aria-label="Name" style={{ flex: "1 1 140px" }} />
+        <input className="input" name="name" placeholder="Name" aria-label="Name" style={{ flex: "1 1 140px" }} />
+        <input className="input" name="email" type="email" placeholder="Email (optional)" aria-label="Email address" style={{ flex: "2 1 180px" }} />
+        <input className="input" name="phone" type="tel" placeholder="Phone (optional)" aria-label="Phone" style={{ flex: "1 1 130px" }} />
         <select name="role" aria-label="Role" defaultValue="Seller"><option>Seller</option><option>Broker</option><option>Other</option></select>
         <button type="submit" className="btn">Add</button>
       </form>

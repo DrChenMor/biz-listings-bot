@@ -2,7 +2,9 @@
  * The email copier that runs inside Tom's deals Google account, as Google Apps Script. The website serves it on the
  * Sources page so Tom can paste it in. It reads Gmail through the Gmail API, and its one change to Gmail is to add
  * drafts the deal buttons asked for: it never sends them, and never deletes, labels or marks any email. It writes into
- * the Communication doc and the business's Drive folder. Its helpers are tested in tests/apps-script.test.ts.
+ * the Communication doc and the business's Drive folder. The one email it sends for Tom is a reply he said yes to on
+ * the desk ("Can I tell Bonza you're interested?"). It also saves files brokers send as links (Dropbox, Google Drive)
+ * into the deal's folder. Its helpers are tested in tests/apps-script.test.ts.
  */
 
 export const MANIFEST = JSON.stringify({
@@ -26,8 +28,9 @@ export const SCRIPT = String.raw`/**
  * Copies emails to and from each business's contacts into the business's Communication doc in Drive, saves their
  * attachments into the business's folder, and sends a copy to the Deal desk website for its Communication timeline.
  * It also puts the emails the Deal desk buttons write into Gmail's Drafts, in the right thread, for Tom to check and
- * send himself. It never sends them, and never deletes, labels or marks any email. The one email it sends is the
- * Deal desk morning update, to Tom himself.
+ * send himself. It sends only two kinds of email: a reply Tom said yes to on the desk (the agent asked him first), and
+ * the Deal desk morning update, to Tom himself. It never deletes, labels or marks any email. Every 5 minutes it also
+ * saves files brokers sent as links (Dropbox, Google Drive) into the deal's Drive folder.
  *
  * Setup, once: Project Settings > Script properties > add DEAL_DESK_URL and DEAL_DESK_KEY, then run setup().
  * Run setup() again after pasting a new version, so the timers match it.
@@ -200,15 +203,78 @@ function makeDrafts() {
         result.draft_id = draft.id;
         result.message_id = draft.message.id;
         result.thread_id = draft.message.threadId;
+        if (d.send) {
+          // Recorded as a draft first: if anything stops it after this, it stays a draft and is never sent twice.
+          api_('post', '/api/drafts/done', result);
+          var sent = Gmail.Users.Drafts.send({ id: draft.id }, 'me');
+          result = { id: d.id, sent: true, message_id: sent.id, thread_id: sent.threadId };
+        }
       } catch (e) {
         result.error = String(e && e.message || e).slice(0, 500);
         console.log('Draft ' + d.id + ' not made: ' + result.error);
       }
       api_('post', '/api/drafts/done', result);
     });
+    saveLinks_();
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Files brokers sent as links, saved into the deal's Drive folder. A link that opens a web page is left for Tom. */
+function saveLinks_() {
+  var queue = api_('get', '/api/links');
+  (queue.links || []).forEach(function (l) {
+    var result = { id: l.id };
+    try {
+      if (!l.folder_id) throw new Error('The deal has no Drive folder yet.');
+      var folder = DriveApp.getFolderById(l.folder_id);
+      var driveId = driveFileId_(l.url);
+      var file;
+      if (driveId) {
+        var original = DriveApp.getFileById(driveId);
+        file = folder.getFilesByName(original.getName()).hasNext() ? folder.getFilesByName(original.getName()).next() : original.makeCopy(original.getName(), folder);
+      } else {
+        var response = UrlFetchApp.fetch(downloadUrl_(l.url), { followRedirects: true, muteHttpExceptions: true });
+        if (response.getResponseCode() >= 300) throw new Error('The link answered ' + response.getResponseCode() + '.');
+        var blob = response.getBlob();
+        if (/text\/html/i.test(blob.getContentType() || '')) {
+          result.status = 'skipped';
+          result.error = 'The link opens a web page, not a file.';
+        } else {
+          var name = fileName_(response.getHeaders(), l.url, l.label);
+          file = folder.getFilesByName(name).hasNext() ? folder.getFilesByName(name).next() : folder.createFile(blob.setName(name));
+        }
+      }
+      if (file) { result.status = 'saved'; result.file_id = file.getId(); result.file_name = file.getName(); }
+    } catch (e) {
+      result.status = 'failed';
+      result.error = String(e && e.message || e).slice(0, 300);
+    }
+    api_('post', '/api/links/done', result);
+  });
+}
+
+/** A Dropbox share link downloads the file itself with dl=1. */
+function downloadUrl_(url) {
+  if (/dropbox\.com/i.test(url)) return /[?&]dl=\d/.test(url) ? url.replace(/([?&])dl=\d/, '$1dl=1') : url + (url.indexOf('?') >= 0 ? '&' : '?') + 'dl=1';
+  return url;
+}
+
+/** The id in a Google Drive or Docs link, or null. */
+function driveFileId_(url) {
+  var m = /(?:drive|docs)\.google\.com\/(?:file\/d|document\/d|spreadsheets\/d|presentation\/d)\/([\w-]{20,})/.exec(url) ||
+    /drive\.google\.com\/(?:open|uc)\?(?:.*&)?id=([\w-]{20,})/.exec(url);
+  return m ? m[1] : null;
+}
+
+/** The file's own name: from the download's headers, else the link's last part, else the label. */
+function fileName_(headers, url, label) {
+  var disposition = headers['Content-Disposition'] || headers['content-disposition'] || '';
+  var m = /filename\*=UTF-8''([^;]+)/i.exec(disposition) || /filename="?([^";]+)"?/i.exec(disposition);
+  if (m) return decodeURIComponent(m[1]).trim();
+  var last = decodeURIComponent(String(url).split('?')[0].split('/').pop() || '');
+  return /\.[a-z0-9]{2,5}$/i.test(last) ? last : (label || 'Broker document') + '.pdf';
 }
 
 /** The thread's last real email (not a draft): its subject, and the ids a reply needs to stay in the thread. */

@@ -40,7 +40,7 @@ async function accessToken(): Promise<string> {
 }
 
 async function list(q: string): Promise<DriveFile[]> {
-  const params = new URLSearchParams({ q, fields: "files(id,name,mimeType,modifiedTime,webViewLink)", pageSize: "200", orderBy: "folder,name" });
+  const params = new URLSearchParams({ q, fields: "files(id,name,mimeType,modifiedTime,webViewLink)", pageSize: "200", orderBy: "folder,modifiedTime desc" });
   const response = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, {
     headers: { Authorization: `Bearer ${await accessToken()}` }, cache: "no-store",
   });

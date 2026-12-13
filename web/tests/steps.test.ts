@@ -76,3 +76,10 @@ test("stageTimes gives the median days spent in each stage, from the Moved to no
   assert.deepEqual(times.Shortlist, { median: 2, count: 1 });
   assert.equal(times["NDA signed"], undefined, "a stay that hasn't ended isn't counted");
 });
+
+test("Tom's own note on the deal holds the follow-up off for 5 days", () => {
+  const base = { approachedOn: "2026-12-01", lastFollowUpOn: null, followUpsSent: 0, lastReplyOn: null, draftWaiting: false, today: "2026-12-08" };
+  assert.ok(followUpDue(base));
+  assert.equal(followUpDue({ ...base, noteOn: "2026-12-06" }), null);
+  assert.ok(followUpDue({ ...base, noteOn: "2026-12-02" }));
+});

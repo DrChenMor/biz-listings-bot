@@ -173,7 +173,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
       .eq("dismissed", false).order("sent_at", { ascending: false }).limit(30),
     db().from("name_suggestions").select("id, business_id, name, source, evidence").eq("status", "new").order("found_at"),
     // Who to follow up with, and the last email thread with them, for each business.
-    db().from("contacts").select("business_id, email, name"),
+    db().from("contacts").select("business_id, email, name").not("email", "is", null),
     db().from("mail").select("business_id, thread_id, sent_at").not("thread_id", "is", null).order("sent_at", { ascending: false }).limit(1000),
   ]);
   if (error) throw new Error(error.message);

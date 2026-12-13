@@ -10,7 +10,7 @@ const denied = () => NextResponse.json({ error: "Wrong key" }, { status: 401 });
 /** The addresses the email copier should look for: every contact of a business in the pipeline. */
 export async function GET(request: Request) {
   if (!keyIsRight(request.headers.get("x-deal-desk-key"))) return denied();
-  const { data, error } = await db().from("contacts").select("email");
+  const { data, error } = await db().from("contacts").select("email").not("email", "is", null);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ contacts: [...new Set((data ?? []).map((c) => c.email))], lookbackDays: 120, unmatchedDays: 14 });
 }

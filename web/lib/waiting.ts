@@ -14,6 +14,7 @@ export type MailRow = {
 export type DraftRow = {
   id: number; business_id: string; template: string; status: string; in_gmail_at: string | null;
   gmail_message_id: string | null; error: string | null;
+  question?: string | null; body?: string; recipients?: string[]; made_at?: string;
 };
 export type ActionRow = {
   id: number; business_id: string; key: string | null; kind: string; title: string; detail: string | null;
@@ -32,13 +33,14 @@ export type Waiting =
   | { kind: "meeting"; key: string; at: string; day: string }
   | { kind: "follow"; key: string; at: string; next: FollowUp }
   | { kind: "draft"; key: string; at: string; draft: number; template: string; days: number; message: string | null; failed: string | null }
+  | { kind: "proposal"; key: string; at: string; draft: number; question: string; body: string; to: string }
   | { kind: "ask"; key: string; at: string; action: number; title: string; detail: string | null; by: string; payload?: AgentPayload | null };
 
 /** A draft left in Gmail this many days is worth a nudge (after 14 it counts as not sent, see outcomes.ts). */
 export const DRAFT_WAIT_DAYS = 2;
 /** Documents arriving at these stages suggest moving to Documents in. */
 const DOC_STAGES = new Set(["Approached", "NDA signed"]);
-const ORDER: Waiting["kind"][] = ["docs", "reply", "meeting", "follow", "draft", "ask"];
+export const ORDER: Waiting["kind"][] = ["proposal", "ask", "docs", "reply", "meeting", "follow", "draft"];
 
 /** Files that are documents, not logos or pictures pasted into an email signature, nor calendar invites. */
 export function documents(files: string[] | null | undefined): string[] {
@@ -74,9 +76,11 @@ export function waitingItems(p: {
   const docs = DOC_STAGES.has(p.stage) ? mail.find((m) => m.incoming && documents(m.attachments).length) : undefined;
   if (docs) items.push({ kind: "docs", key: `docs:${docs.gmail_id}`, at: docs.sent_at, who: senderName(docs.sender), files: documents(docs.attachments), thread: docs.thread_id });
 
-  // A reply: the latest email from them that came after Tom last wrote.
+  // A reply: the latest email from them that came after Tom last wrote. When the agent already read it (its item or its
+  // proposed answer is here), that item says what to do instead.
   const reply = mail.find((m) => m.incoming && !automatic(m));
-  if (reply && reply.sent_at > lastOut && reply.gmail_id !== docs?.gmail_id) {
+  const agentHasIt = (id: string) => p.actions.some((a) => a.key === `agent:${id}`) || p.drafts.some((d) => d.status === "proposed");
+  if (reply && reply.sent_at > lastOut && reply.gmail_id !== docs?.gmail_id && !agentHasIt(reply.gmail_id)) {
     items.push({ kind: "reply", key: `reply:${reply.gmail_id}`, at: reply.sent_at, who: senderName(reply.sender), subject: reply.subject ?? "(no subject)", thread: reply.thread_id });
   }
 
@@ -90,6 +94,11 @@ export function waitingItems(p: {
   }
 
   for (const d of p.drafts) {
+    if (d.status === "proposed") {
+      items.push({ kind: "proposal", key: `proposal:${d.id}`, at: d.made_at ?? new Date(p.now).toISOString(), draft: d.id,
+        question: d.question || "Can I send this reply?", body: d.body ?? "", to: (d.recipients ?? []).join(", ") });
+      continue;
+    }
     const since = d.in_gmail_at ? Date.parse(d.in_gmail_at) : NaN;
     const days = Number.isFinite(since) ? Math.floor((p.now - since) / 864e5) : 0;
     if (d.status === "failed" || (d.status === "in_gmail" && days >= DRAFT_WAIT_DAYS)) {
@@ -120,5 +129,6 @@ export function headline(w: Waiting): string {
     case "follow": return w.next.kind === "archive" ? `Three follow-ups and no reply in ${w.next.days} days: archive it?` : `Follow-up ${w.next.number} is due (${w.next.days} days, no reply)`;
     case "draft": return w.failed ? `Gmail refused a draft: ${w.failed}` : `A draft has waited in Gmail ${w.days} days`;
     case "ask": return w.title;
+    case "proposal": return w.question;
   }
 }

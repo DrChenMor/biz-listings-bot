@@ -247,7 +247,7 @@ def agent_inbox() -> int:
 def agent_replies() -> int:
     """Read the brokers' replies the email copier filed. Counts only in the log: the repository is public."""
     from . import gemini
-    from .broker import AgentError, replies
+    from .broker import AgentError, followups, replies
     from .broker.database import Database
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
@@ -256,7 +256,11 @@ def agent_replies() -> int:
         print("Set GEMINI_API_KEY first.")
         return 1
     try:
-        print(f"Read {replies.run(Database.connect())} new replies.")
+        db = Database.connect()
+        print(f"Read {replies.run(db)} new replies.")
+        print(f"Proposed {replies.after_done(db)} next steps after Tom's done tasks.")
+        queued, handed = followups.run(db)
+        print(f"Queued {queued} follow-up enquiries; {handed} deals with no reply after two tries went to Tom.")
     except AgentError as e:
         print(e)
         return 1
@@ -312,6 +316,9 @@ def agent_sign(check: bool) -> int:
                 print(f"Signed {sign.run(db, browser)} of {waiting} forms.")
             finally:
                 browser.close()
+        from .broker import replies
+
+        print(f"Proposed {replies.after_done(db)} next steps.")
     except AgentError as e:
         print(e)
         return 1

@@ -20,16 +20,16 @@ const TONES: Record<string, string> = {
 };
 export const tone = (stage: string) => TONES[stage] ?? "#6c47ff";
 
-/** Days since the last contact: the later of the approach and the last follow-up. */
-export const sinceContact = (r: { approached_on: string | null; followed_up_on: string | null }) => {
-  const last = [r.approached_on, r.followed_up_on].filter(Boolean).sort().pop();
+/** Days since Tom last did something on the deal: the approach, the last follow-up, or his latest status note. */
+export const sinceContact = (r: { approached_on: string | null; followed_up_on: string | null; status_note_at?: string | null }) => {
+  const last = [r.approached_on, r.followed_up_on, r.status_note_at?.slice(0, 10)].filter(Boolean).sort().pop();
   return last ? Math.round((Date.now() - Date.parse(last)) / 864e5) : null;
 };
 
 function Days({ days }: { days: number | null }) {
   if (days === null) return <span className="qdays none">No contact yet</span>;
   const heat = days < 5 ? "fresh" : days < 12 ? "warm" : "cold";
-  return <span className={`qdays ${heat}`} title="Days since the approach or the last follow-up">{days === 0 ? "Today" : `${days}d ago`}</span>;
+  return <span className={`qdays ${heat}`} title="Days since the approach, the last follow-up or the latest note">{days === 0 ? "Today" : `${days}d ago`}</span>;
 }
 
 /**
