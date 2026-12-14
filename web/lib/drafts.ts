@@ -57,6 +57,12 @@ export async function compose(businessId: string, key: string, extra: Record<str
   };
 }
 
+/** The meet email asks the broker for times when Tom has no booking link set, instead of being blocked. */
+export async function buttonTemplate(key: string | null): Promise<string | null> {
+  if (key !== "meet") return key;
+  return (await settings()).booking_link?.trim() ? "meet" : "meet_times";
+}
+
 /** Queues the draft for the Apps Script. Returns what stopped it, or null when it's queued. */
 export async function queueDraft(businessId: string, key: string, who: string): Promise<string | null> {
   const c = await compose(businessId, key);

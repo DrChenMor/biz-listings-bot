@@ -267,6 +267,7 @@ def agent_replies() -> int:
         print(f"Read {replies.run(db)} new replies.")
         print(f"The tracker looked again at {tracker.run(db)} deals that changed.")
         print(f"Proposed {replies.after_done(db)} next steps after Tom's done tasks.")
+        print(f"Proposed {replies.for_toms_tasks(db)} emails for Tom's own tasks.")
         queued, handed = followups.run(db)
         print(f"Queued {queued} follow-up enquiries; {handed} deals with no reply after two tries went to Tom.")
         print(f"The coach suggested {brain.coach(db)} rules for Tom to look at.")

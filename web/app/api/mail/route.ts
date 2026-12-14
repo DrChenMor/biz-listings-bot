@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { startWorkflow } from "@/lib/github";
 import { logEvent } from "@/lib/log";
 import { IncomingMail, keyIsRight, saveMail } from "@/lib/mail";
 
@@ -24,7 +25,14 @@ export async function POST(request: Request) {
     attachments: (m.attachments ?? []).map((a) => String(a).slice(0, 200)).slice(0, 30),
   }));
   try {
-    return NextResponse.json({ results: await saveMail(messages) });
+    const results = await saveMail(messages);
+    // New email on a deal wakes the agents now: GitHub's own 30-minute timer often runs only a few times a day. GitHub
+    // keeps one run going and one waiting, so a busy inbox doesn't start a run per email.
+    if (results.some((r) => r.targets.length)) {
+      const woke = await startWorkflow("agent-replies.yml");
+      if (woke.problem) await logEvent("problem", "Couldn't wake the agents for new email", woke.problem, "Email copier", "/api/mail");
+    }
+    return NextResponse.json({ results });
   } catch (e) {
     await logEvent("email", "The email copier's batch couldn't be saved", e instanceof Error ? e.message : String(e));
     return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't save" }, { status: 500 });

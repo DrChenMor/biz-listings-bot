@@ -1,4 +1,6 @@
 """The reply reader: brokers' answers, filed by the email copier, read and acted on. No network: Gemini is faked."""
+from datetime import datetime, timezone
+
 from bizbot.broker import replies
 from bizbot.budget import BudgetBlocked
 
@@ -342,3 +344,26 @@ def test_the_analyst_asks_nothing_on_a_deal_tom_already_passed():
     db.tables["evaluations"].append({"business_id": "bsale:1"})
     analyst.review(db, "bsale:1", {"verdict": "Pass", "headline": "h"}, ["x"], lambda *a, **k: {"recommend": "pass", "headline": "No."})
     assert db.tables["actions"] == [] and db.tables["evaluations"][0]["analysis"]["recommend"] == "pass"
+
+
+def test_tom_s_own_task_gets_its_email_when_an_email_can_do_it_once():
+    db = desk("Documents in")
+    mail(db, body="Here is the business profile.", attachments=[])
+    db.tables["actions"] += [
+        {"id": 90, "business_id": "bsale:1", "kind": "ask", "title": "Schedule a meeting with the owner", "payload": {},
+         "proposed_by": "Tom", "status": "open", "created_at": "2026-12-14T05:21:00Z"},
+        {"id": 91, "business_id": "bsale:1", "kind": "ask", "title": "Call the accountant", "payload": {},
+         "proposed_by": "Tom", "status": "open", "created_at": "2026-12-14T05:22:00Z"}]
+    prompts = []
+
+    def ask(db_, helper, model, prompt, **kw):
+        prompts.append((helper, prompt))
+        if "Can an email" in prompt:
+            return {"email": "The task: Schedule" in prompt, "what": "ask to meet the owner"}
+        return {"question": "Can I ask Jo for a meeting with the owner?", "email": "Hi Jo,\n\nCould we set up a time to meet the owner? [day and time]\n\nCheers,"}
+    now = datetime(2026, 12, 14, 6, 0, tzinfo=timezone.utc)
+    assert replies.for_toms_tasks(db, ask, now) == 1
+    written = [p for h, p in prompts if "Write Tom's reply" in p]
+    assert len(written) == 1 and "Schedule a meeting with the owner" in written[0] and "meet the owner" in written[0]
+    assert db.tables["drafts"][0]["status"] == "proposed" and db.tables["drafts"][0]["recipients"] == ["jo@brokers.example"]
+    assert replies.for_toms_tasks(db, ask, now) == 0 and len(prompts) == 3  # each task looked at once

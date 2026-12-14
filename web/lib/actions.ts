@@ -15,7 +15,7 @@ import { startFlipbookBot, startWorkflow } from "./github";
 import { logTodo } from "./todo-log";
 import { sendApproved } from "./send-now";
 import { BUYER_FIELDS } from "./buyer-fields";
-import { compose, queueDraft } from "./drafts";
+import { buttonTemplate, compose, queueDraft } from "./drafts";
 import { buttonFor } from "./steps";
 import { DEFAULT_TEMPLATES, tidyPlaceholders, unknownPlaceholders } from "./templates";
 
@@ -547,13 +547,13 @@ export async function pressButton(form: FormData): Promise<void> {
   const { data: tracked } = await db().from("tracking").select("stage").eq("business_id", id).maybeSingle();
   const button = buttonFor(shown);
   if (!button || tracked?.stage !== shown) redirect(link(id));
-  if (button.template) {
-    const problem = await queueDraft(id, button.template, who);
-    if (problem) redirect(`${link(id)}?draft=blocked`);
-  }
+  // The stage's email opens at once in the Send now window, like the decision buttons' emails.
+  const template = await buttonTemplate(button.template);
+  const draft = template ? await proposeEmail(id, template, `Send this ${DEFAULT_TEMPLATES[template]?.name.toLowerCase() ?? "email"}?`) : null;
   await moveTo(id, button.to, who);
-  await note(id, who, button.template ? `Pressed ${button.label}: the email is on its way to Gmail drafts` : `Pressed ${button.label}`);
-  redirect(back(form, link(id)));
+  await note(id, who, `Pressed ${button.label}`);
+  const [path, hash] = back(form, link(id)).split("#");
+  redirect(`${path}${draft ? `${path.includes("?") ? "&" : "?"}compose=${draft}` : ""}${hash ? `#${hash}` : ""}`);
 }
 
 /** Queue a follow-up draft, from Today or the business's page. The stage stays as it is. */
@@ -865,12 +865,17 @@ const DECISION_QUESTION: Record<string, string> = {
 /** The decision's email as a proposal (Tom's template, no AI): returns its id, or null when there's no one to send it to. */
 async function decisionEmail(id: string, choice: string, missing: string[] = []): Promise<number | null> {
   if (!DECISION_TEMPLATE[choice]) return null;
+  const list = missing.length ? missing.map((m) => `- ${m}`).join("\n") : "- The latest profit and loss statements\n- The lease terms";
+  return proposeEmail(id, DECISION_TEMPLATE[choice], DECISION_QUESTION[choice], { missing: list });
+}
+
+/** An email from Tom's template, saved for the Send now window (nothing goes until Tom presses Send). Its id, or null. */
+async function proposeEmail(id: string, template: string, question: string, extra: Record<string, string> = {}): Promise<number | null> {
   try {
-    const list = missing.length ? missing.map((m) => `- ${m}`).join("\n") : "- The latest profit and loss statements\n- The lease terms";
-    const c = await compose(id, DECISION_TEMPLATE[choice], { missing: list });
+    const c = await compose(id, template, extra);
     const { data, error } = await db().from("drafts").insert({
-      business_id: id, template: DECISION_TEMPLATE[choice], recipients: c.to, subject: c.subject, body: c.body, thread_id: c.thread_id,
-      made_by: "Agent", status: "proposed", question: DECISION_QUESTION[choice],
+      business_id: id, template, recipients: c.to, subject: c.subject, body: c.body, thread_id: c.thread_id,
+      made_by: "Agent", status: "proposed", question,
     }).select("id").single();
     if (error) throw new Error(error.message);
     return data.id as number;

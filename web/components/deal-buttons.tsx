@@ -5,6 +5,7 @@ import { compose, type Composed, draftsFor } from "@/lib/drafts";
 import { draftLink } from "@/lib/mail";
 import { buttonFor } from "@/lib/steps";
 import { DEFAULT_TEMPLATES, draftProblem } from "@/lib/templates";
+import { buttonTemplate } from "@/lib/drafts";
 
 const STATUS: Record<string, string> = {
   queued: "On its way to Gmail drafts (within 5 minutes)",
@@ -53,7 +54,8 @@ export function Problem({ text, business }: { text: string; business: Business }
  * the meeting date, and every draft with what happened to it. Follow-ups due are in the Actions box above it.
  */
 export async function DealButtonsCard({ business, tracking }: { business: Business; tracking: Tracking }) {
-  const button = buttonFor(tracking.stage);
+  const shown = buttonFor(tracking.stage);
+  const button = shown ? { ...shown, template: await buttonTemplate(shown.template) } : null;
   const [drafts, preview] = await Promise.all([
     draftsFor(business.id),
     button?.template ? compose(business.id, button.template) : null,
@@ -65,7 +67,7 @@ export async function DealButtonsCard({ business, tracking }: { business: Busine
       {button ? (
         <>
           <p className="lsub">{button.template
-            ? `${button.label} drafts the ${templateName(button.template)} email in Tom's Gmail and moves this to ${button.to}. Nothing is sent until Tom presses Send in Gmail.`
+            ? `${button.label} opens the ${templateName(button.template)} email for you to check and send, and moves this to ${button.to}.`
             : `${button.label} moves this to ${button.to}. Fill in the Deal bundle worksheet and take it to Natasha.`}</p>
           {preview ? <Preview c={preview} /> : null}
           {problem ? <Problem text={problem} business={business} /> : null}
