@@ -1,3 +1,4 @@
+import { AgentTeam } from "@/components/agent-team";
 import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
@@ -37,6 +38,7 @@ export default async function Agent() {
       <h1>Agent</h1>
       <p className="lede">The first approach to each broker: enquiry, reply, NDA, documents, evaluation.</p>
       <div className="stack">
+        <AgentTeam />
         {GROUPS.map((group) => {
           const items = rows.filter((row) => group.has(row.status));
           return (

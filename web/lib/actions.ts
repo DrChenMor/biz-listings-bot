@@ -10,12 +10,12 @@ import { acquisitionsId, businessFolders, folderName, forgetFolders, passedId } 
 import { binFile, connection, createFolder, createGoogleFile, disconnect, DriveDisconnected, moveFile, renameFile, saveDoc, startUpload } from "./google";
 import { isKind, SHEETS, worksheetHtml } from "./worksheets";
 import { logEvent } from "./log";
-import { BookDetails, bookDetails, bookFromLink, configLink, flipbookStatus, pdfName } from "./flipbook";
+import { queueFlipbook } from "./flipbook-queue";
 import { startFlipbookBot, startWorkflow } from "./github";
 import { logTodo } from "./todo-log";
 import { sendApproved } from "./send-now";
 import { BUYER_FIELDS } from "./buyer-fields";
-import { queueDraft } from "./drafts";
+import { compose, queueDraft } from "./drafts";
 import { buttonFor } from "./steps";
 import { DEFAULT_TEMPLATES, tidyPlaceholders, unknownPlaceholders } from "./templates";
 
@@ -254,40 +254,8 @@ export async function beginUpload(id: string, name: string, type: string, size: 
 export async function saveFlipbook(form: FormData): Promise<void> {
   const who = await requireUser();
   const id = String(form.get("id"));
-  const pasted = String(form.get("link") || "").trim();
-  const done = (result: string): never => redirect(`${link(id)}?flipbook=${result}#flipbook`);
-  const book = bookFromLink(pasted) ?? done("badlink");
-  const { data: tracked } = await db().from("tracking").select("drive_folder_id").eq("business_id", id).maybeSingle();
-  const folder: string = tracked?.drive_folder_id ?? done("nofolder");
-  // The same book still on its way: don't make it twice. One that seems stuck can be tried again.
-  const { data: waiting } = await db().from("flipbooks").select("status, problem, page_count, pages_saved, asked_at, started_at")
-    .eq("business_id", id).eq("book", book).in("status", ["queued", "working"]);
-  if ((waiting ?? []).some((row) => flipbookStatus(row, new Date()).tone === "wait")) done("already");
-  let details: BookDetails | null = null;
-  try {
-    const response = await fetch(configLink(book), { cache: "no-store", signal: AbortSignal.timeout(15_000), headers: { "User-Agent": "Mozilla/5.0" } });
-    details = response.ok ? bookDetails(await response.text()) : null;
-  } catch {
-    details = null;
-  }
-  if (!details) return done("notbook");
-  const fileName = pdfName(details.title, book);
-  let uploadUrl = "";
-  try {
-    uploadUrl = await startUpload(folder, fileName, "application/pdf");
-  } catch (e) {
-    await logEvent("problem", "Couldn't start the Drive upload for a FlipHTML5 PDF", e instanceof Error ? e.message : String(e), who, link(id));
-    done(e instanceof DriveDisconnected ? "disconnected" : "drivefailed");
-  }
-  const { error } = await db().from("flipbooks").insert({
-    business_id: id, link: pasted.slice(0, 500), book, title: details.title, page_count: details.pageCount,
-    file_name: fileName, upload_url: uploadUrl, asked_by: who,
-  });
-  if (error) throw new Error(error.message);
-  await note(id, who, `Asked for ${fileName} from FlipHTML5 as a PDF`);
-  const bot = await startFlipbookBot();
-  if (bot.problem) await logEvent("problem", "Couldn't start the FlipHTML5 bot on GitHub", bot.problem, who, link(id));
-  done(bot.started ? "started" : "queued");
+  const result = await queueFlipbook(id, String(form.get("link") || "").trim(), who);
+  redirect(`${link(id)}?flipbook=${result}#flipbook`);
 }
 
 export async function disconnectDrive(): Promise<void> {
@@ -880,6 +848,43 @@ export async function declineProposal(form: FormData): Promise<void> {
   redirect(saved(back(form, `${link(id)}#actions`)));
 }
 
+const DECISION_TEMPLATE: Record<string, string> = { meet: "meet_times", more: "more_info", pass: "pass", bundle: "continue" };
+const DECISION_QUESTION: Record<string, string> = {
+  meet: "Send this to ask for a meeting?", more: "Send this to ask for what's missing?", pass: "Send this to let them know you're passing?",
+  bundle: "Send your next questions, to get to an offer?",
+};
+
+/** The decision's email as a proposal (Tom's template, no AI): returns its id, or null when there's no one to send it to. */
+async function decisionEmail(id: string, choice: string, missing: string[] = []): Promise<number | null> {
+  try {
+    const list = missing.length ? missing.map((m) => `- ${m}`).join("\n") : "- The latest profit and loss statements\n- The lease terms";
+    const c = await compose(id, DECISION_TEMPLATE[choice], { missing: list });
+    if (!c.to.length) return null;
+    const { data, error } = await db().from("drafts").insert({
+      business_id: id, template: DECISION_TEMPLATE[choice], recipients: c.to, subject: c.subject, body: c.body, thread_id: c.thread_id,
+      made_by: "Agent", status: "proposed", question: DECISION_QUESTION[choice],
+    }).select("id").single();
+    if (error) throw new Error(error.message);
+    return data.id as number;
+  } catch (e) {
+    await logEvent("problem", "Couldn't write the decision's email", e instanceof Error ? e.message : String(e), "Agent", link(id));
+    return null;
+  }
+}
+
+/** A proposed email, for the window that opens after a decision. */
+export async function proposalToSend(draftId: number): Promise<{ id: number; business_id: string; to: string; subject: string; body: string; question: string; name: string } | null> {
+  await requireUser();
+  const { data: d } = await db().from("drafts").select("id, business_id, recipients, subject, body, question, status").eq("id", draftId).maybeSingle();
+  if (!d || d.status !== "proposed") return null;
+  const [{ data: b }, { data: t }] = await Promise.all([
+    db().from("businesses").select("name").eq("id", d.business_id).maybeSingle(),
+    db().from("tracking").select("display_name").eq("business_id", d.business_id).maybeSingle(),
+  ]);
+  return { id: d.id, business_id: d.business_id, to: (d.recipients ?? []).join(", "), subject: d.subject ?? "", body: d.body ?? "",
+    question: d.question ?? "Send this email?", name: t?.display_name || b?.name || "" };
+}
+
 /**
  * Tom's decision on the analyst's review: meet the owner, ask the broker for more first, or pass. Kept as a lesson the
  * analyst reads next time. Meet and more start the agent's run, which proposes the email for Tom's yes; pass moves the
@@ -892,7 +897,8 @@ export async function decideDeal(form: FormData): Promise<void> {
   const why = String(form.get("note") || "").trim().slice(0, 300);
   const { data: a } = await db().from("actions").select("id, title, payload, created_at, status").eq("id", Number(form.get("action"))).eq("business_id", id).maybeSingle();
   if (!a || a.status !== "open" || !["meet", "bundle", "more", "pass"].includes(choice)) redirect(back(form, `${link(id)}#actions`));
-  const payload = { ...(a.payload ?? {}), decision: choice, decided_note: why || null };
+  // followed: the website writes the email now, so the agents' run doesn't write a second one.
+  const payload = { ...(a.payload ?? {}), decision: choice, decided_note: why || null, followed: true };
   const { error } = await db().from("actions").update({ status: "done", decided_by: who, decided_at: new Date().toISOString(), payload }).eq("id", a.id);
   if (error) throw new Error(error.message);
   await db().from("agent_lessons").insert({ business_id: id, kind: "continue", question: a.title, answer: choice === "meet" || choice === "bundle" ? "yes" : choice === "pass" ? "no" : "more",
@@ -903,10 +909,8 @@ export async function decideDeal(form: FormData): Promise<void> {
     detail: { choice, recommend: payload.recommend ?? null, why: why || null }, since: a.created_at });
   if (choice === "pass") await moveTo(id, PASSED, who);
   else if (choice === "bundle") await moveTo(id, "Deal bundle", who);
-  else {
-    const started = await startWorkflow("agent-replies.yml");
-    if (started.problem) await logEvent("error", `Couldn't start the agent's next step: ${started.problem}`, id, who, link(id));
-  }
+  // The email that goes with the decision, from Tom's own template, ready at once: it opens for Tom to send now.
+  const draft = await decisionEmail(id, choice, payload.missing as string[] | undefined);
   const [path, hash] = back(form, `${link(id)}#actions`).split("#");
-  redirect(`${path}${path.includes("?") ? "&" : "?"}cheer=${choice}#${hash ?? "actions"}`);
+  redirect(`${path}${path.includes("?") ? "&" : "?"}cheer=${choice}${draft ? `&compose=${draft}` : ""}#${hash ?? "actions"}`);
 }

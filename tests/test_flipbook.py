@@ -24,7 +24,7 @@ class MemoryDatabase:
     """The flipbooks and activity tables, with the PostgREST filters the bot uses."""
 
     def __init__(self, *jobs):
-        self.tables = {"flipbooks": [dict(j) for j in jobs], "activity": []}
+        self.tables = {"flipbooks": [dict(j) for j in jobs], "activity": [], "read_requests": []}
 
     def rows(self, table, **filters):
         rows = self.tables[table]
@@ -43,6 +43,9 @@ class MemoryDatabase:
 
     def change(self, table, row_id, **fields):
         next(r for r in self.tables[table] if r["id"] == row_id).update(fields)
+
+    def save(self, table, row, key):
+        self.tables[table] = [r for r in self.tables[table] if r.get(key) != row.get(key)] + [dict(row)]
 
     def job(self, row_id):
         return next(r for r in self.tables["flipbooks"] if r["id"] == row_id)

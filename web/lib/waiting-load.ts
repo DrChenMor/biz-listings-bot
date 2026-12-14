@@ -8,7 +8,7 @@ export async function waitingFor(ids: string[], follows: Map<string, FollowUp | 
   if (!ids.length) return out;
   const [{ data: tracked, error }, { data: mail }, { data: drafts }, { data: actions }] = await Promise.all([
     db().from("tracking").select("business_id, stage, meeting_on").in("business_id", ids),
-    db().from("mail").select("gmail_id, business_id, thread_id, sent_at, incoming, sender, subject, attachments")
+    db().from("mail").select("gmail_id, business_id, thread_id, sent_at, incoming, sender, subject, attachments, checked")
       .in("business_id", ids).order("sent_at", { ascending: false }).limit(3000),
     db().from("drafts").select("id, business_id, template, status, in_gmail_at, gmail_message_id, error, question, body, recipients, made_at")
       .in("business_id", ids).in("status", ["in_gmail", "failed", "proposed"]),

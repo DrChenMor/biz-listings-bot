@@ -36,7 +36,7 @@ export type Composed = { to: string[]; subject: string; body: string; thread_id:
  * The email a template makes for this business: who it goes to, the thread it replies in (the business's latest
  * one, so the history stays together), and anything missing. Used for the preview and when the button is pressed.
  */
-export async function compose(businessId: string, key: string): Promise<Composed> {
+export async function compose(businessId: string, key: string, extra: Record<string, string> = {}): Promise<Composed> {
   const [{ data: b }, { data: t }, { data: contacts }, { data: last }, all, set] = await Promise.all([
     db().from("businesses").select("name, url").eq("id", businessId).maybeSingle(),
     db().from("tracking").select("display_name").eq("business_id", businessId).maybeSingle(),
@@ -48,7 +48,7 @@ export async function compose(businessId: string, key: string): Promise<Composed
   const template = all[key];
   if (!b || !template) throw new Error(`No business ${businessId} or template ${key}`);
   const who = pickRecipients(contacts ?? [], last ?? null, DEALS_INBOX);
-  const vars = draftVars({ business: nameOf(b, t), listingName: b.name, listingUrl: b.url, greet: who.greet, settings: set });
+  const vars = { ...draftVars({ business: nameOf(b, t), listingName: b.name, listingUrl: b.url, greet: who.greet, settings: set }), ...extra };
   const subject = last ? { text: replySubject(last.subject ?? ""), missing: [] } : fill(template.subject, vars);
   const body = fill(template.body, vars);
   return {

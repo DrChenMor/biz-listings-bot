@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { readSoon } from "@/lib/deal-folder";
+import { bookFromLink } from "@/lib/flipbook";
+import { queueFlipbook } from "@/lib/flipbook-queue";
 import { keyIsRight } from "@/lib/mail";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +25,15 @@ export async function POST(request: Request) {
     // The file is in the folder: the reader reads it now, then the analyst gives Tom his one task.
     await readSoon(row.business_id, "Agent");
   } else {
+    // A FlipHTML5 book (Download turned off): the flipbook bot makes the PDF into the folder, and the reader reads it.
+    if (bookFromLink(row.url)) {
+      const made = await queueFlipbook(row.business_id, row.url, "Agent", true);
+      if (["started", "queued", "already"].includes(made)) {
+        await db().from("activity").insert({ business_id: row.business_id, who: "Agent",
+          text: `${row.label ?? "The broker's file"} is a flipbook: I'm saving it as a PDF into the Drive folder, then I'll read it.`.slice(0, 300) });
+        return NextResponse.json({ ok: true, flipbook: made });
+      }
+    }
     // Something stopped the agent: Tom hears why, with the link to download it himself.
     const why = status === "skipped" ? "the link opens a web page (it may need a sign-in), not a file" : String(body.error ?? "the download failed");
     await db().from("actions").upsert({

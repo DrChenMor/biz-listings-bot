@@ -13,6 +13,7 @@ export const VARIABLES: { key: string; label: string; means: string }[] = [
   { key: "listing_link", label: "Listing link", means: "The listing's web address" },
   { key: "booking_link", label: "Booking link", means: "Tom's booking page, from Settings" },
   { key: "my_name", label: "My name", means: "The name the emails are signed with, from Settings" },
+  { key: "missing", label: "What's missing", means: "What the agent's review says is still missing, as a list (in Ask for more)" },
 ];
 
 /** Other ways Tom might write a name, all understood. */
@@ -97,6 +98,26 @@ export const DEFAULT_TEMPLATES: Record<string, Template> = {
       + "5. The lease: rent, term, options and any make-good\n"
       + "6. The equipment and stock included in the price\n"
       + "7. How long the owner can stay on to hand over" + sign,
+  },
+  meet_times: {
+    name: "Let's meet", when: "Tom read the agent's review and wants to meet the owner (no booking link needed)",
+    subject: "{{business}}: time to meet?",
+    body: "Hi {{first_name}},\n\nThanks for sending through the information on {{business}}. I've gone through it and I'd love to "
+      + "meet the owner to talk it through.\n\nCould you let me know a few days and times that suit them over the next week or two? "
+      + "I'll make it work." + sign,
+  },
+  more_info: {
+    name: "Ask for more", when: "Tom read the agent's review and needs a few things before he decides",
+    subject: "{{business}}: a few more details",
+    body: "Hi {{first_name}},\n\nThanks for sending this through on {{business}}. Before I go further, could you please send me:\n\n"
+      + "{{missing}}" + sign,
+  },
+  pass: {
+    name: "Not for us", when: "Tom read the agent's review and is passing on the business",
+    subject: "{{business}}",
+    body: "Hi {{first_name}},\n\nThanks for sending through the information on {{business}}. I've gone through it, and it's not "
+      + "the right fit for me at the moment, so I'll pass on this one.\n\nI appreciate your help, and please keep me in mind "
+      + "if something similar comes up." + sign,
   },
   pitch: {
     name: "Pitch", when: "Deal bundle agreed: put the offer to the seller",

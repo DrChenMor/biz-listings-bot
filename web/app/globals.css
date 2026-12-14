@@ -766,3 +766,43 @@ select.mark:hover { border-color: var(--accent); }
 .tb-why-own { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tb-why-own .input { flex: 1 1 220px; }
 .tb-why-cancel { border: 0; background: none; font: inherit; font-size: 13px; color: var(--quiet); cursor: pointer; text-decoration: underline; }
+
+/* ---------- Send now: the decision's email, ready to go ---------- */
+.sn-veil { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(20, 16, 40, .45); backdrop-filter: blur(3px); animation: sn-fade .2s ease both; }
+.sn { position: relative; width: min(640px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 22px 22px 18px; border-radius: 22px; background: #fff; box-shadow: 0 30px 80px -30px rgba(20, 16, 40, .5); animation: sn-pop .35s cubic-bezier(.2, .9, .3, 1.2) both; }
+.sn h2 { margin: 0 0 2px; padding-right: 40px; }
+.sn form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.sn-body { width: 100%; min-height: 220px; font: inherit; line-height: 1.5; resize: vertical; }
+.sn-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sn-send { background: var(--mint); border-color: var(--mint); color: #fff; min-width: 130px; }
+.sn-drop { margin-left: auto; border: 0; background: none; font: inherit; font-size: 13px; color: var(--quiet); text-decoration: underline; cursor: pointer; }
+.sn-plane { position: absolute; top: 16px; right: 18px; font-size: 26px; animation: sn-float 2.4s ease-in-out infinite; }
+@keyframes sn-fade { from { opacity: 0; } }
+@keyframes sn-pop { from { opacity: 0; transform: translateY(16px) scale(.96); } }
+@keyframes sn-float { 50% { transform: translateY(-4px) rotate(-6deg); } }
+@media (prefers-reduced-motion: reduce) { .sn-veil, .sn, .sn-plane { animation: none !important; } }
+.tb-open-deal { display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 2px; padding: 7px 12px; border-radius: 999px; background: var(--lav-soft, #f1edff); color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none; transition: transform .15s ease, background .15s ease; }
+.tb-open-deal:hover { transform: translateX(2px); background: #e6dfff; }
+.tb-open-deal span { transition: transform .15s ease; }
+.tb-open-deal:hover span { transform: translateX(3px); }
+
+/* ---------- The agent team ---------- */
+.team-grid { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.team-card { padding: 14px 16px; border-radius: 18px; background: #fff; border: 1px solid var(--line, #ece8f6); display: flex; flex-direction: column; gap: 6px; transition: transform .2s ease, box-shadow .2s ease; animation: team-in .4s ease both; }
+.team-card:hover { transform: translateY(-2px); box-shadow: 0 12px 30px -18px rgba(40, 30, 90, .35); }
+.team-card:nth-child(2) { animation-delay: .04s; } .team-card:nth-child(3) { animation-delay: .08s; } .team-card:nth-child(4) { animation-delay: .12s; }
+.team-card:nth-child(5) { animation-delay: .16s; } .team-card:nth-child(6) { animation-delay: .2s; } .team-card:nth-child(7) { animation-delay: .24s; }
+.team-card:nth-child(8) { animation-delay: .28s; } .team-card:nth-child(9) { animation-delay: .32s; }
+.team-card p { margin: 0; font-size: 14px; line-height: 1.45; }
+.team-top { display: flex; align-items: center; gap: 8px; }
+.team-icon { font-size: 20px; }
+.team-brain { margin-left: auto; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+.team-cheap { background: #e3f7ee; color: #17714b; }
+.team-strong { background: #efe9ff; color: #5a3fc0; }
+.team-none { background: #f1f1f4; color: #666; }
+.team-card dl { margin: 2px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 12.5px; }
+.team-card dt { color: var(--quiet); font-weight: 600; }
+.team-card dd { margin: 0; }
+.team-use { margin-top: auto; padding-top: 4px; font-size: 12px; color: var(--quiet); }
+@keyframes team-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .team-card { animation: none; } }

@@ -82,7 +82,8 @@ def run(db, ask=gemini.ask) -> int:
         replies = db.rows("mail", business_id=f"eq.{enquiry['business_id']}", incoming="eq.true",
                           sent_at=f"gte.{enquiry['sent_at']}", order="sent_at")
         for mail in replies:
-            if mail["gmail_id"] in seen or AUTOMATIC.search(mail.get("sender") or ""):
+            # The mail sorter found it's about another business (or none): nothing to do for this deal.
+            if mail["gmail_id"] in seen or AUTOMATIC.search(mail.get("sender") or "") or mail.get("checked") in ("other", "none"):
                 continue
             try:
                 handle(db, enquiry, mail, settings, ask)
@@ -222,7 +223,8 @@ def templates(db, business: dict, mail: dict, settings: dict) -> str:
     sender = re.sub(r"<[^>]*>|\"", "", mail.get("sender") or "").strip()
     first = sender.split()[0] if sender and "@" not in sender.split()[0] else "there"
     values = {"first_name": first, "business": business.get("name") or "", "listing_name": business.get("name") or "",
-              "listing_link": business.get("url") or "", "booking_link": settings.get("booking_link") or "[booking link]", "my_name": ""}
+              "listing_link": business.get("url") or "", "booking_link": settings.get("booking_link") or "[booking link]", "my_name": "",
+              "missing": "(a short list of what's still missing)"}
     out = []
     for key, t in DEFAULTS.items():
         subject, body = (saved[key]["subject"], saved[key]["body"]) if key in saved else (t["subject"], t["body"])

@@ -14,6 +14,9 @@ def matches(value, test: str) -> bool:
         return text >= want.lower()
     if op == "in":
         return text in want.strip("()").lower().split(",")
+    if op in ("ilike", "like"):
+        import fnmatch
+        return fnmatch.fnmatch(text, want.lower())
     if test.startswith("not.in."):
         return text not in test[7:].strip("()").lower().split(",")
     if test == "not.is.null":

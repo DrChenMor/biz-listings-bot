@@ -7,6 +7,8 @@ STAGES = ["Shortlist", "Approached", "NDA signed", "Documents in", "First meet",
           "Pitch / offer", "Term sheet", "Due diligence", "Deal re-work", "Deal closed", "Completion"]
 
 QUOTE = re.compile(r"\n\s*(On .{5,200}wrote:|From: |-----Original Message|_{8,}|>)", re.S)
+AUTOMATIC_SUBJECT = re.compile(r"(copy of enquiry|accepted:|declined:|invitation:|automatic reply|out of office|welcome to|"
+                               r"your enquiry has been (sent|received)|thank you for your enquiry)", re.I)
 SIGNATURE = re.compile(r"\n\s*\*?Tom Harari\*?.*", re.S)
 
 
@@ -27,7 +29,8 @@ def tell(db, business_id: str, emails: int = 14) -> tuple[str, dict]:
     """The story as text, and the facts it was built from (for the stamp and for acting on the answer)."""
     tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
     business = (db.rows("businesses", id=f"eq.{business_id}") or [{}])[0]
-    mail = db.rows("mail", business_id=f"eq.{business_id}", order="sent_at.desc", limit=str(emails))
+    mail = [m for m in db.rows("mail", business_id=f"eq.{business_id}", order="sent_at.desc", limit=str(emails + 6))
+            if m.get("checked") not in ("other", "none")][:emails]
     tasks = [a for a in db.rows("actions", business_id=f"eq.{business_id}", status="eq.open")]
     people = [a for a in db.rows("activity", business_id=f"eq.{business_id}", order="at.desc", limit="30")
               if a.get("who") not in ("Email copier", "Agent")][:8]

@@ -35,6 +35,24 @@
     "subject": "{{listing_name}}: next questions",
     "body": "Hi {{first_name}},\n\nThanks for making the time to meet. I'd like to keep going with {{listing_name}}. To get to an offer, could you help with the following:\n\n1. Profit and loss statements for the last three financial years, and this year to date\n2. The owner's add-backs, with amounts\n3. Staff: roles, hours, pay and how long each has been there\n4. The top 10 customers and their share of sales\n5. The lease: rent, term, options and any make-good\n6. The equipment and stock included in the price\n7. How long the owner can stay on to hand over\n\nThanks,\n{{my_name}}"
   },
+  "meet_times": {
+    "name": "Let's meet",
+    "when": "Tom read the agent's review and wants to meet the owner (no booking link needed)",
+    "subject": "{{business}}: time to meet?",
+    "body": "Hi {{first_name}},\n\nThanks for sending through the information on {{business}}. I've gone through it and I'd love to meet the owner to talk it through.\n\nCould you let me know a few days and times that suit them over the next week or two? I'll make it work.\n\nThanks,\n{{my_name}}"
+  },
+  "more_info": {
+    "name": "Ask for more",
+    "when": "Tom read the agent's review and needs a few things before he decides",
+    "subject": "{{business}}: a few more details",
+    "body": "Hi {{first_name}},\n\nThanks for sending this through on {{business}}. Before I go further, could you please send me:\n\n{{missing}}\n\nThanks,\n{{my_name}}"
+  },
+  "pass": {
+    "name": "Not for us",
+    "when": "Tom read the agent's review and is passing on the business",
+    "subject": "{{business}}",
+    "body": "Hi {{first_name}},\n\nThanks for sending through the information on {{business}}. I've gone through it, and it's not the right fit for me at the moment, so I'll pass on this one.\n\nI appreciate your help, and please keep me in mind if something similar comes up.\n\nThanks,\n{{my_name}}"
+  },
   "pitch": {
     "name": "Pitch",
     "when": "Deal bundle agreed: put the offer to the seller",

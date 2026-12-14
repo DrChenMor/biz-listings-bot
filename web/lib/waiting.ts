@@ -10,6 +10,8 @@ import type { FollowUp } from "./steps";
 export type MailRow = {
   gmail_id: string; business_id: string; thread_id: string | null; sent_at: string; incoming: boolean;
   sender: string | null; subject: string | null; attachments: string[] | null;
+  /** The mail sorter's check: "other" or "none" means it isn't about this deal, so it makes no task here. */
+  checked?: string | null;
 };
 export type DraftRow = {
   id: number; business_id: string; template: string; status: string; in_gmail_at: string | null;
@@ -55,7 +57,7 @@ export function documents(files: string[] | null | undefined): string[] {
  */
 export function automatic(m: { sender: string | null; subject: string | null }): boolean {
   return /no-?reply|do-?not-?reply|notifications?@|mailer-daemon/i.test(m.sender ?? "")
-    || /^(copy of enquiry|accepted:|declined:|tentatively accepted:|invitation:|updated invitation|automatic reply|out of office)/i.test((m.subject ?? "").trim());
+    || /^(copy of enquiry|accepted:|declined:|tentatively accepted:|invitation:|updated invitation|automatic reply|out of office|welcome to|your enquiry has been (sent|received)|thank you for your enquiry)/i.test((m.subject ?? "").trim());
 }
 
 /** "Jo Smith <jo@x.com>" as "Jo Smith"; a bare address as itself. */
@@ -71,7 +73,7 @@ export function waitingItems(p: {
 }): Waiting[] {
   const closed = new Set(p.actions.filter((a) => a.key && a.status !== "open").map((a) => a.key as string));
   const items: Waiting[] = [];
-  const mail = [...p.mail].sort((a, b) => b.sent_at.localeCompare(a.sent_at));
+  const mail = [...p.mail].filter((m) => m.checked !== "other" && m.checked !== "none").sort((a, b) => b.sent_at.localeCompare(a.sent_at));
   const lastOut = mail.find((m) => !m.incoming)?.sent_at ?? "";
 
   // Documents: the latest email with real files, while the deal is before Documents in.
@@ -82,7 +84,9 @@ export function waitingItems(p: {
   // proposed answer is here), that item says what to do instead.
   const reply = mail.find((m) => m.incoming && !automatic(m));
   const agentHasIt = (id: string) => p.actions.some((a) => a.key === `agent:${id}`) || p.drafts.some((d) => d.status === "proposed");
-  if (reply && reply.sent_at > lastOut && reply.gmail_id !== docs?.gmail_id && !agentHasIt(reply.gmail_id)) {
+  // A decision on the analyst's review waiting for Tom covers their latest email: one task, not two (Tom's note).
+  const deciding = p.actions.some((a) => a.status === "open" && a.payload?.kind === "decide");
+  if (reply && reply.sent_at > lastOut && reply.gmail_id !== docs?.gmail_id && !agentHasIt(reply.gmail_id) && !deciding) {
     items.push({ kind: "reply", key: `reply:${reply.gmail_id}`, at: reply.sent_at, who: senderName(reply.sender), subject: reply.subject ?? "(no subject)", thread: reply.thread_id });
   }
 

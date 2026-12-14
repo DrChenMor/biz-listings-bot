@@ -247,7 +247,7 @@ def agent_inbox() -> int:
 def agent_replies() -> int:
     """Read the brokers' replies the email copier filed. Counts only in the log: the repository is public."""
     from . import gemini
-    from .broker import AgentError, followups, replies, tracker
+    from .broker import AgentError, followups, replies, sorter, tracker
     from .broker.database import Database
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
@@ -257,6 +257,7 @@ def agent_replies() -> int:
         return 1
     try:
         db = Database.connect()
+        print(f"The mail sorter checked {sorter.run(db)} emails.")
         print(f"Read {replies.run(db)} new replies.")
         print(f"The tracker looked again at {tracker.run(db)} deals that changed.")
         print(f"Proposed {replies.after_done(db)} next steps after Tom's done tasks.")

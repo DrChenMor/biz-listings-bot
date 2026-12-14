@@ -177,6 +177,11 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
                     <div>
                       <div className="tb-body" onClickCapture={(e) => logLink(item, e)}>
                         {item.detail}
+                        {item.deal ? (
+                          <Link className="tb-open-deal" href={item.deal.href}>
+                            Open {item.deal.name} in the pipeline <span aria-hidden="true">→</span>
+                          </Link>
+                        ) : null}
                         {m.check === "none" ? null : (
                           asking === item.uid ? (
                             <div className="tb-why">

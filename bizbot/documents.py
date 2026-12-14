@@ -102,6 +102,9 @@ def run(db, drive, ask=gemini.ask, now: datetime | None = None) -> int:
         try:
             if read_deal(db, drive, tracking, ask, now, force=requested):
                 read += 1
+                # It read them now: an old "I couldn't read the documents" task is done.
+                db.patch("actions", {"business_id": f"eq.{business_id}", "key": "like.readfail:*", "status": "eq.open"},
+                         {"status": "done", "decided_by": "Agent"})
         except BudgetBlocked:
             log.info("The AI budget said no, so the reader stopped. It tries again next run.")
             break
@@ -158,7 +161,8 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
             texts.append(f"=== File: {f['name']} is attached ===")
             files.append((kind, content))
     if not tokens:
-        raise AgentError("none of the files could be opened")
+        raise AgentError("the files were too big to read even after shrinking them" if any("too much" in x for x in left_out)
+                         else "none of the files could be opened")
 
     business = (db.rows("businesses", id=f"eq.{business_id}") or [{}])[0]
     prompt = (f"{PROMPT}\n\nThe listing: {business.get('name', '')} ({business.get('suburb') or business.get('region') or 'WA'}), "
@@ -236,6 +240,9 @@ def load(drive, f: dict) -> tuple[str, bytes | str, int]:
         return _text(drive.export(f, "text/csv"))
     data = drive.download(f)
     if mime == "application/pdf" or name.endswith(".pdf"):
+        # A flipbook saved as a PDF (or a scanned IM) is all pictures and often too big to send: shrink its pictures.
+        if len(data) > MAX_INLINE // 2:
+            data = shrink_pdf(data, MAX_INLINE // 2)
         return "application/pdf", data, 260 * _pages(data) + 300
     if mime in PICTURES or name.endswith((".png", ".jpg", ".jpeg", ".webp")):
         picture = mime if mime in PICTURES else "image/png" if name.endswith(".png") else "image/webp" if name.endswith(".webp") else "image/jpeg"
@@ -245,6 +252,31 @@ def load(drive, f: dict) -> tuple[str, bytes | str, int]:
     if mime == DOCX or name.endswith(".docx"):
         return _text(_word(data))
     return _text(data.decode("utf-8", "replace"))
+
+
+def shrink_pdf(data: bytes, target: int) -> bytes:
+    """The same PDF with its pictures made smaller (still easy to read), until it's under target bytes or can't shrink."""
+    from PIL import Image
+    from pypdf import PdfReader, PdfWriter
+
+    for width, quality in ((1600, 70), (1200, 60), (900, 50)):
+        try:
+            writer = PdfWriter(clone_from=PdfReader(io.BytesIO(data)))
+            for page in writer.pages:
+                for picture in page.images:
+                    img = picture.image
+                    if img.width > width:
+                        img = img.resize((width, round(img.height * width / img.width)), Image.LANCZOS)
+                    picture.replace(img.convert("RGB"), quality=quality)
+            out = io.BytesIO()
+            writer.write(out)
+        except Exception as e:  # an odd PDF: send it as it is and let the size check decide
+            log.info("A PDF couldn't be shrunk: %s", type(e).__name__)
+            return data
+        small = out.getvalue()
+        if len(small) <= target:
+            return small
+    return small if len(small) < len(data) else data
 
 
 def _text(words: str) -> tuple[str, str, int]:

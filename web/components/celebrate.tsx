@@ -6,10 +6,10 @@ import { useEffect, useState } from "react";
 const SAY: Record<string, { text: string; show: "plane" | "confetti" }> = {
   now: { text: "Sent from your Gmail", show: "plane" },
   soon: { text: "Approved. It goes from your Gmail within 5 minutes", show: "plane" },
-  meet: { text: "Great call! The agent is writing to set up the meeting", show: "confetti" },
+  meet: { text: "Great call! Your email asking to meet is ready", show: "confetti" },
   bundle: { text: "Exciting! On to the deal bundle", show: "confetti" },
-  more: { text: "On it. The agent is writing to ask for what's missing", show: "plane" },
-  pass: { text: "Passed. One less thing on your plate", show: "confetti" },
+  more: { text: "Your email asking for what's missing is ready", show: "plane" },
+  pass: { text: "Passed. One less thing on your plate. Your note to them is ready", show: "confetti" },
   review: { text: "All reviewed for today. Nice work!", show: "confetti" },
 };
 

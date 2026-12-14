@@ -36,6 +36,13 @@ export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next
       { onConflict: "business_id,key" },
     );
   if (error) throw new Error(error.message);
+  // "Is this email about this deal?" Done means yes; Not needed means it's about another business.
+  if (ask && ref.agentKind === "which_deal") {
+    const { data: act } = await db().from("actions").select("payload").eq("id", Number(ask[1])).maybeSingle();
+    const gmail = (act?.payload as { gmail_id?: string } | null)?.gmail_id;
+    if (gmail) await db().from("mail").update({ checked: decision === "done" ? "this" : "other", checked_at: new Date().toISOString() })
+      .eq("gmail_id", gmail).eq("business_id", ref.id);
+  }
   await note(ref.id, who, `${decision === "done" ? "Done" : "Not needed"}: ${ref.title}${reason ? `. Why: ${reason}` : ""}`);
   // The reason goes in the learning log with the task's name, so the agents (and we) see what went wrong.
   const detail = { ...(next ? { agent_next: true } : {}), ...(reason ? { why: reason } : {}) };

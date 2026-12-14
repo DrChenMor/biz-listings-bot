@@ -271,6 +271,8 @@ def run(db, http: httpx.Client | None = None, reader=read_in_browser, now: datet
             db.change("flipbooks", job["id"], status="done", pages_saved=pages, drive_file_id=file_id, upload_url=None, finished_at=_now())
             db.add("activity", {"business_id": job["business_id"], "who": "Bot",
                                 "text": f"Saved {job['file_name']} in the Drive folder ({pages} pages)"})
+            # The document reader reads the new PDF on its next run (every 30 minutes), then the analyst reviews it.
+            db.save("read_requests", {"business_id": job["business_id"], "requested_by": "Agent", "requested_at": _now()}, "business_id")
             log.info("Flipbook %s: %d pages saved to Drive.", job["id"], pages)
             made += 1
     finally:
