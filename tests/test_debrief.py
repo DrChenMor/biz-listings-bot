@@ -1,0 +1,52 @@
+"""The after-meeting agent: asks for Tom's notes, writes the debrief once per new note, then hands to the analyst."""
+from datetime import date
+
+from bizbot.broker import debrief
+from test_replies import FakeDb
+
+
+def deal(stage="First meet", meeting_on=None):
+    db = FakeDb()
+    db.tables["tracking"].append({"business_id": "seek:1", "stage": stage, "display_name": "F45 Booragoon", "meeting_on": meeting_on})
+    db.tables["businesses"].append({"id": "seek:1", "name": "F45 Training Studio", "suburb": "Booragoon"})
+    return db
+
+
+ANSWER = {"how_it_went": "Kez was open — keen to sell.", "learned": [{"fact": "Rent is $6,500 a month", "source": "meeting notes"}],
+          "pros": ["Members stay"], "cons": [], "risks": ["Lease ends in 2027"], "still_missing": ["The lease"],
+          "next_questions": ["Can the lease be extended?"], "deal_notes": "Worth a closer look.",
+          "analysis": {"turnover_annual": {"value": "620000", "source": "meeting notes"}, "made_up_row": {"value": "1", "source": "x"}}}
+
+
+def test_with_no_notes_it_asks_tom_once():
+    db = deal()
+    debrief.run(db, ask=lambda *a, **k: AssertionError("no AI"), today=date(2026, 12, 14))
+    debrief.run(db, ask=lambda *a, **k: AssertionError("no AI"), today=date(2026, 12, 14))
+    asks = [a for a in db.tables["actions"] if a["key"] == "meeting_notes"]
+    assert len(asks) == 1 and "F45 Booragoon" in asks[0]["title"]
+
+
+def test_old_deals_past_first_meet_are_left_alone():
+    db = deal(stage="Pitch / offer", meeting_on="2026-10-01")
+    debrief.run(db, ask=lambda *a, **k: AssertionError("no AI"), today=date(2026, 12, 14))
+    assert not db.tables["actions"]
+
+
+def test_notes_make_one_debrief_and_the_analyst_follows(monkeypatch):
+    db = deal()
+    db.tables["meeting_notes"].append({"id": 1, "business_id": "seek:1", "notes": "Met Kez. Rent 6.5k a month. Turnover about 620k.",
+                                       "added_by": "Tom", "added_at": "2026-12-14", "met_on": "2026-12-12"})
+    db.tables["actions"].append({"business_id": "seek:1", "key": "meeting_notes", "status": "open"})
+    handed, asked = [], []
+    monkeypatch.setattr(debrief.analyst, "review", lambda db_, bid, summary, stamp, ask: handed.append(stamp))
+
+    def ask(db_, helper, model, prompt, **kw):
+        asked.append((helper, kw.get("thinking"), prompt))
+        return ANSWER
+    assert debrief.run(db, ask=ask, today=date(2026, 12, 14)) == 1
+    assert debrief.run(db, ask=ask, today=date(2026, 12, 14)) == 0  # nothing new: no second AI call
+    saved = db.tables["debriefs"][0]["summary"]
+    assert len(asked) == 1 and asked[0][:2] == ("Meeting analyst", "medium") and "Rent 6.5k" in asked[0][2]
+    assert saved["analysis"] == {"turnover_annual": {"value": "620000", "source": "meeting notes"}}
+    assert "—" not in saved["how_it_went"]
+    assert db.tables["actions"][0]["status"] == "done" and handed and handed[0][-1].startswith("debrief@")

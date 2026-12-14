@@ -2,7 +2,7 @@ import { Shell } from "@/components/shell";
 import { disconnectDrive } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
 import { db, when } from "@/lib/db";
-import { brokenSince, canSendMail, checkConnection, connection, connectReady } from "@/lib/google";
+import { brokenSince, checkConnection, connection, connectReady, grantedScopes, PERMISSIONS } from "@/lib/google";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,10 @@ export default async function Sources({ searchParams }: { searchParams: Promise<
   // Ask Google whether the saved connection still works, so this page never says "connected" when it isn't.
   await checkConnection();
   const drive = await connection();
-  const sends = drive ? await canSendMail() : false;
+  const granted = drive ? await grantedScopes() : "";
+  // Drive works on the old connection even though it recorded no permissions.
+  const has = (scope: string) => (scope === "auth/drive" && drive ? true : granted.includes(scope));
+  const missing = PERMISSIONS.filter((p) => !has(p.scope));
   const brokenAt = drive ? null : await brokenSince();
   const { count: stuck } = await db().from("drafts").select("id", { count: "exact", head: true })
     .eq("status", "queued").lt("made_at", new Date(Date.now() - 15 * 60 * 1000).toISOString());
@@ -40,14 +43,32 @@ export default async function Sources({ searchParams }: { searchParams: Promise<
       <p className="lede">Where the data comes from, and what each bot did last.</p>
       {shown ? <p className={shown[0]} role="status">{shown[1]}</p> : null}
       <section className="card" style={{ marginBottom: 20 }}>
-        <h2>Google Drive</h2>
+        <h2>Tom&apos;s Google account</h2>
         {drive ? (
           <>
             <p>Connected as <b>{drive.email}</b>, by {drive.connected_by} on {when(drive.connected_at)}. The website saves worksheets into each business&apos;s folder as this account.</p>
-            {sends ? <p className="lsub">It also sends the replies Tom says yes to, from his Gmail, the moment he says yes.</p> : (
-              <p className="note warn">Reconnect once, signed in as <b>contacttomharari@gmail.com</b>, so the replies Tom says yes to go from his Gmail at once (now they wait up to 5 minutes for the email copier). Google will ask to allow sending email: allow it.{" "}
-                <a className="btn primary" href="/drive/connect">Reconnect Google</a></p>
-            )}
+            <ul className="perm-list">
+              {PERMISSIONS.map((p) => (
+                <li key={p.scope} className={has(p.scope) ? "perm on" : "perm off"}>
+                  <span className="perm-tick" aria-hidden="true">{has(p.scope) ? "✓" : "!"}</span>
+                  <b>{p.name}</b> <span className="lsub">{p.why}</span>
+                  <span className="perm-state">{has(p.scope) ? "Allowed" : "Needs a reconnect"}</span>
+                </li>
+              ))}
+            </ul>
+            {missing.length ? (
+              <div className="note warn perm-how">
+                <p><b>Tom: reconnect once, about a minute.</b> Until then, Send now waits up to 5 minutes for the email copier.</p>
+                <ol className="steps">
+                  <li>Press <b>Reconnect Google</b> below.</li>
+                  <li>Pick <b>contacttomharari@gmail.com</b>.</li>
+                  <li>Google says it hasn&apos;t verified the app (it&apos;s our own app, for the two of us): press <b>Advanced</b>, then <b>Go to Deal desk</b>.</li>
+                  <li>Tick <b>Select all</b> so all four are allowed, then press <b>Continue</b>.</li>
+                  <li>You come back here, and all four lines show ✓ Allowed.</li>
+                </ol>
+                <a className="btn primary" href="/drive/connect">Reconnect Google</a>
+              </div>
+            ) : <p className="lsub">Everything the agents need is allowed.</p>}
             <form action={disconnectDrive}><button type="submit" className="btn">Disconnect</button></form>
           </>
         ) : (

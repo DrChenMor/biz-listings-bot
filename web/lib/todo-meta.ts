@@ -55,6 +55,13 @@ export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null
         return { ...base, group: "decide", tone: "violet", tag: "Your call", title: w.title, sub: w.detail, agentKind, check: "none",
           verdict: { text: RECOMMEND[r][0], tone: RECOMMEND[r][1] }, quick: { label: "Read the review", href: `${dealHref}#documents`, outside: false, expand: true } };
       }
+      if (agentKind === "meeting_notes") {
+        return { ...base, group: "decide", tone: "violet", tag: "After the meeting", title: w.title, sub: w.detail, agentKind, check: "none" as const,
+          quick: { label: "Add your notes", href: `${dealHref}#meeting`, outside: false } };
+      }
+      if (agentKind === "which_deal") {
+        return { ...base, group: "other", tone: "orange", tag: "Which business?", title: w.title, sub: w.detail, agentKind };
+      }
       if (agentKind === "download") {
         return { ...base, group: "read", tone: "orange", tag: "Download needed", title: w.title, sub: w.detail, agentKind,
           quick: links[0] ? { label: "Open the link", href: links[0].url, outside: true } : null };

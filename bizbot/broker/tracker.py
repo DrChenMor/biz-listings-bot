@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 from .. import gemini
 from ..budget import BudgetBlocked
-from . import story
+from . import brain, story
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +66,7 @@ def run(db, ask=gemini.ask, limit: int = 60) -> int:
 
 
 def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
-    answer = ask(db, "Deal tracker", gemini.READ, PROMPT.format(stages=", ".join(story.STAGES)) + "\n\n" + text,
+    answer = ask(db, "Deal tracker", gemini.READ, PROMPT.format(stages=", ".join(story.STAGES)) + brain.rules(db, "Deal tracker") + "\n\n" + text,
                  max_output=900, business_id=business_id)
     now = datetime.now(timezone.utc).isoformat()
     tracking = facts["tracking"]

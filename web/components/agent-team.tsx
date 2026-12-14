@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 
 /** The agents, each with one small job. They talk through the database and ask Tom when they're not sure. */
-export const TEAM: { name: string; icon: string; job: string; brain: "cheap" | "strong" | "none"; reads: string; asks: string; helper?: string }[] = [
+export const TEAM: { name: string; icon: string; job: string; brain: "cheap" | "strong" | "deep" | "none"; reads: string; asks: string; helper?: string }[] = [
   { name: "Mail sorter", icon: "📬", helper: "Mail sorter", brain: "cheap",
     job: "Checks each broker email is about the deal it was filed under. One broker writes about many listings, so it moves an email to the right deal or sets it aside.",
     reads: "The subject and the start of the email, and the names of your deals. No AI when the email names the deal.",
@@ -25,15 +25,22 @@ export const TEAM: { name: string; icon: string; job: string; brain: "cheap" | "
   { name: "Deal analyst", icon: "🧠", helper: "Deal analyst", brain: "strong",
     job: "Says what it thinks of the deal: meet the owner, ask for more, build the bundle or pass.",
     reads: "The summary, the deal's story and your past decisions.", asks: "Always: the decision is yours, and the email for it is ready the moment you choose." },
+  { name: "After-meeting agent", icon: "🤝", helper: "Meeting analyst", brain: "deep",
+    job: "Turns your meeting notes or transcript into a debrief and fills what it can of the Deal Analysis, with sources.",
+    reads: "Your notes, the seller's answers in the emails and the document summary.",
+    asks: "For your notes after a meeting. Nothing goes into the worksheet until you press the button." },
   { name: "Deal tracker", icon: "🧭", helper: "Deal tracker", brain: "cheap",
     job: "Keeps each deal's \"where we stand\" up to date and closes tasks that are no longer needed.",
     reads: "Only deals that changed since it last looked.", asks: "Never: it tidies, and writes down why." },
   { name: "Follow-ups", icon: "⏰", brain: "none",
     job: "Nudges a broker who hasn't answered, from your follow-up templates.",
     reads: "The dates of the last emails.", asks: "Every follow-up waits for your yes; after two tries it asks you what to do." },
+  { name: "Coach", icon: "🎓", helper: "Coach", brain: "strong",
+    job: "Once a week, reads your answers and suggests rules for the team.",
+    reads: "Your yes, no and changes, and your \"not needed\" reasons.", asks: "Always: a rule counts only once you say yes on Lessons." },
 ];
 
-const BRAIN = { cheap: "Cheap AI", strong: "Strong AI", none: "No AI" };
+const BRAIN = { cheap: "Cheap AI", strong: "Strong AI", deep: "Strong AI, thinks harder", none: "No AI" };
 
 export async function AgentTeam() {
   const since = new Date();

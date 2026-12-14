@@ -51,6 +51,13 @@ def tell(db, business_id: str, emails: int = 14) -> tuple[str, dict]:
                      f"{m.get('subject') or ''} | {clean(m.get('body') or '')}")
     if not mail:
         lines.append("- none yet")
+    debrief = (db.rows("debriefs", business_id=f"eq.{business_id}") or [{}])[0].get("summary")
+    if debrief:
+        lines.append("After the meeting with the owner (the after-meeting agent's debrief of Tom's notes):")
+        lines.append(f"- How it went: {debrief.get('how_it_went', '')}")
+        lines += [f"- Learned: {x['fact']} ({x.get('source', '')})" for x in (debrief.get("learned") or [])[:6]]
+        if debrief.get("still_missing"):
+            lines.append("- Still missing: " + "; ".join(debrief["still_missing"][:5]))
     lines.append("Tasks open on Tom's list now:")
     lines += [f"- id {a.get('id')}: {a.get('title')}" for a in tasks] or ["- none"]
     return "\n".join(lines), {"tracking": tracking, "mail": mail, "tasks": tasks, "name": name}

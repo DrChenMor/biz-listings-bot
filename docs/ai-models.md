@@ -91,6 +91,37 @@ it quotes them). In short: "Hi {name}," then short lines, a thank-you that names
 a soft question at the end, "Cheers," and his signature. **No em dashes.** Nothing invented: unknown details are left
 as blanks for Tom. Drafts only; Tom presses Send.
 
+## 6. Which brain for which job (decided 14 December 2026)
+
+The rule: **think only where the answer has to be weighed.** Sorting and pulling facts out of text needs no thinking:
+the answer is in the text. Writing in Tom's voice needs a strong model but little thinking: it's style, not reasoning.
+Weighing what an owner claimed against the numbers, or building a deal, is where thinking pays for itself.
+
+| Brain | Model | Thinking | Agents | Cost each time |
+|---|---|---|---|---|
+| No AI | rules and code | - | Link fetcher, flipbook bot, follow-ups; the mail sorter when the email names the deal | $0 |
+| Cheap | `gemini-3.5-flash-lite` | minimal | Mail sorter, reply reader, deal tracker, send check | about $0.001 |
+| Strong | `gemini-3.8-flash` | low | Reply writer, NDA check, document reader, deal analyst, coach | about $0.01 to $0.05 (documents up to $0.25) |
+| Strong, thinks harder | `gemini-3.8-flash` | medium | After-meeting agent (Meeting analyst) | about $0.02 to $0.06 a meeting |
+| Deep | `claude-opus-5-5` | adaptive | Deal maker (three bundle options, term-sheet draft), when Tom's strategy document arrives | about $0.50 to $1 a deal |
+| Your Claude plan | Claude, in the Claude app | - | Chat about one deal through a Deal desk connector (plan section 5) | $0 extra |
+
+**Why Gemini first.** It's already set up (Vertex key, billing on, paid terms that don't train on our data), every
+agent runs on it, and at today's volume the whole team costs about $1 to $5 a month. 3.8 Flash doubles in price on 1
+January 2027; the budget already counts the 2027 price.
+
+**Where Claude comes in.**
+1. **The deal maker** runs on Claude Opus 5.5 with adaptive thinking: few runs, long strategy material, and the answer
+   is advice Tom acts on, so quality matters more than cost. It needs an Anthropic API key, which Chen adds as a GitHub
+   secret (never in chat or the repository). The AI budget already has Claude's prices and caps every provider.
+2. **Chat about a deal** comes through a Deal desk connector in the Claude app: tools to read a deal and propose an
+   Action. It uses the Claude plan, not the API.
+3. **If an agent's work isn't good enough**, try the next brain up on a few past deals and compare before switching
+   (for example the analyst on Claude Sonnet 5.5). Judge by cost per task done right, not by price per token.
+
+Every agent reads Tom's rules and lessons from the Lessons page, so a better brain isn't the only way to fix a mistake:
+correcting a lesson or adding a rule is free.
+
 ## Sources
 
 - Google: [Pricing](https://ai.google.dev/gemini-api/docs/pricing), [Models](https://ai.google.dev/gemini-api/docs/models),

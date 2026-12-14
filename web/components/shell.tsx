@@ -1,4 +1,4 @@
-import { Bot, Database, KanbanSquare, LayoutDashboard, LogOut, Mail, ScrollText, Search, Wallet } from "lucide-react";
+import { Bot, Brain, Database, KanbanSquare, LayoutDashboard, LogOut, Mail, ScrollText, Search, Wallet } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { BusyBar } from "./busy-bar";
@@ -14,6 +14,7 @@ const SCREENS = [
   { href: "/pipeline", label: "Pipeline", icon: KanbanSquare },
   { href: "/templates", label: "Templates", icon: Mail },
   { href: "/agent", label: "Agent", icon: Bot },
+  { href: "/lessons", label: "Lessons", icon: Brain },
   { href: "/ai", label: "AI spend", icon: Wallet },
   { href: "/sources", label: "Sources", icon: Database },
   { href: "/log", label: "Log", icon: ScrollText },

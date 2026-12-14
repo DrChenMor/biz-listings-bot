@@ -8,7 +8,19 @@ import { db } from "./db";
 import { logEvent } from "./log";
 
 // Drive for the deal folders; Gmail to send the replies Tom says yes to at once, in their thread.
-const SCOPES = "openid email https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly";
+// Drive: files in the deal folders. Gmail send: the emails Tom says yes to go at once. Gmail read: the agents read broker
+// mail directly (later, in place of the copier's hourly copy). Calendar: the after-meeting agent sees when Tom met an
+// owner, and the agent can put a meeting Tom agreed to in his calendar.
+const SCOPES = "openid email https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/gmail.send "
+  + "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events";
+
+/** What each permission is for, in the order the Sources page lists them. */
+export const PERMISSIONS: { scope: string; name: string; why: string }[] = [
+  { scope: "auth/drive", name: "Google Drive", why: "Save worksheets, flipbook PDFs and broker files into each deal's folder" },
+  { scope: "gmail.send", name: "Send email", why: "The emails you say yes to go from your Gmail the moment you press Send now" },
+  { scope: "gmail.readonly", name: "Read email", why: "The agents read a broker's reply straight away, not on the copier's next hourly run" },
+  { scope: "calendar.events", name: "Calendar", why: "The after-meeting agent sees when you met an owner, and can add a meeting you agreed to" },
+];
 const GOOGLE_DOC = "application/vnd.google-apps.document";
 
 export type Connection = { email: string; connected_by: string; connected_at: string };
@@ -220,6 +232,12 @@ export async function saveDoc(folderId: string, name: string, html: string, file
   return { id: file.id, link: file.webViewLink };
 }
 
+
+/** Which permissions Tom's connection has: the old one from before Gmail and Calendar were added has none recorded. */
+export async function grantedScopes(): Promise<string> {
+  const { data } = await db().from("google_connections").select("scopes, broken_at").eq("id", "drive").maybeSingle();
+  return data && !data.broken_at ? String(data.scopes ?? "") : "";
+}
 
 /** Whether the connection may send email: true once Tom reconnected Google after Gmail was added to the sign-in. */
 export async function canSendMail(): Promise<boolean> {

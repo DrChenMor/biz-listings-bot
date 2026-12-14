@@ -10,7 +10,7 @@ review costs a fraction of a cent and never asks Tom to meet an owner he already
 import hashlib
 
 from .. import gemini
-from . import story
+from . import brain, story
 
 RECOMMEND = ("meet", "bundle", "more_info", "pass", "waiting")
 
@@ -43,9 +43,9 @@ RECOMMEND_WORDS = {"meet": "meet the owner", "bundle": "build the deal bundle", 
 
 def lessons(db, limit: int = 15) -> str:
     lines = []
-    for r in db.rows("agent_lessons", kind="eq.continue", order="at.desc", limit=str(limit)):
+    for r in brain.usable(db.rows("agent_lessons", kind="eq.continue", order="at.desc", limit=str(limit))):
         chose = {"yes": "went ahead", "more": "asked for more first", "no": "passed"}.get(r["answer"], r["answer"])
-        lines.append(f'- {r.get("question") or "A deal"}: Tom {chose}' + (f' ({r["note"][:200]})' if r.get("note") else ""))
+        lines.append(f'- {r.get("question") or "A deal"}: Tom {chose}' + (f' ({r["note"][:200]})' if r.get("note") else "") + brain.corrected(r))
     return "\n".join(lines) or "None yet."
 
 
@@ -61,7 +61,7 @@ def review(db, business_id: str, summary: dict, stamp: list[str], ask=gemini.ask
                                             "lease", "staff", "owner_involvement", "strengths", "risks", "missing")}
     where = f"\nThe tracker's note: {tracking['where_now']}" if tracking.get("where_now") else ""
     answer = ask(db, "Deal analyst", gemini.WRITE,
-                 f"{PROMPT.format(situation=situation, choices=choices, example=example)}\n\nTom's past decisions:\n{lessons(db)}"
+                 f"{PROMPT.format(situation=situation, choices=choices, example=example)}{brain.rules(db, 'Deal analyst')}\n\nTom's past decisions:\n{lessons(db)}"
                  f"\n\nThe deal's story:\n{text}{where}\n\nThe reader's findings:\n{findings}",
                  max_output=1500, thinking="low", business_id=business_id)
     allowed = ("bundle", "more_info", "pass", "waiting") if met else ("meet", "more_info", "pass", "waiting")

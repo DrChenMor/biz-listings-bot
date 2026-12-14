@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 
 from .. import gemini
-from . import story
+from . import brain, story
 from ..budget import BudgetBlocked
 
 log = logging.getLogger(__name__)
@@ -183,11 +183,12 @@ def after_done(db, ask=gemini.ask) -> int:
 def lessons(db, limit: int = 25) -> str:
     """Tom's latest answers to the agent's proposals, and the tasks he marked not needed, as the writer reads them."""
     lines = []
-    for r in db.rows("agent_lessons", order="at.desc", limit=str(limit)):
+    for r in brain.usable(db.rows("agent_lessons", order="at.desc", limit=str(limit))):
         if r["answer"] == "changed" and r.get("before") and r.get("after"):
-            lines.append(f'- He changed your draft. Yours: "{r["before"][:400]}" His: "{r["after"][:400]}"')
+            lines.append(f'- He changed your draft. Yours: "{r["before"][:400]}" His: "{r["after"][:400]}"' + brain.corrected(r))
         else:
-            lines.append(f'- {r["answer"].upper()} to "{r.get("question") or r["kind"]}"' + (f' (he said: {r["note"][:200]})' if r.get("note") else ""))
+            lines.append(f'- {r["answer"].upper()} to "{r.get("question") or r["kind"]}"' + (f' (he said: {r["note"][:200]})' if r.get("note") else "")
+                         + brain.corrected(r))
     # Tasks the agent gave Tom that he marked Not needed: the agent shouldn't keep asking for those.
     for r in db.rows("todo_events", event="eq.skipped", order="at.desc", limit="10"):
         why = (r.get("detail") or {}).get("why")
@@ -241,7 +242,7 @@ def draft(db, enquiry: dict, mail: dict, summary: str, settings: dict, ask, step
     business = (db.rows("businesses", id=f"eq.{enquiry['business_id']}") or [{}])[0]
     answer = ask(db, "Reply writer", gemini.WRITE,
                  f"{WRITE_PROMPT}\n\n{TEMPLATE_RULE}\n\n{templates(db, business, mail, settings)}\n\n"
-                 f"Tom's style guide:\n{settings['agent_style']}\n\nTom's past answers to your proposals:\n"
+                 f"Tom's style guide:\n{settings['agent_style']}{brain.rules(db, 'Reply writer')}\n\nTom's past answers to your proposals:\n"
                  f"{lessons(db)}\n\nThe deal's story so far:\n{story.tell(db, enquiry['business_id'])[0]}\n\n"
                  f"Tom's enquiry:\n{enquiry.get('message') or ''}\n\n"
                  f"The broker's reply (from {mail.get('sender')}, subject {mail.get('subject')}):\n{mail.get('body') or ''}\n\n"

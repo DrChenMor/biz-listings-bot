@@ -12,6 +12,8 @@ def matches(value, test: str) -> bool:
         return text != want.lower()
     if op == "gte":
         return text >= want.lower()
+    if op == "gt":
+        return text > want.lower()
     if op == "in":
         return text in want.strip("()").lower().split(",")
     if op in ("ilike", "like"):
@@ -29,7 +31,7 @@ def matches(value, test: str) -> bool:
 class FakeDb:
     def __init__(self):
         self.tables = {"settings": [], "enquiries": [], "agent_emails": [], "mail": [], "tracking": [], "actions": [], "drafts": [], "activity": [],
-                       "agent_lessons": [], "link_saves": [], "businesses": [], "todo_events": [], "evaluations": [], "templates": []}
+                       "agent_lessons": [], "link_saves": [], "businesses": [], "todo_events": [], "evaluations": [], "templates": [], "agent_rules": [], "meeting_notes": [], "debriefs": []}
 
     def rows(self, table, **filters):
         tests = {k: v for k, v in filters.items() if k not in ("select", "order", "limit")}

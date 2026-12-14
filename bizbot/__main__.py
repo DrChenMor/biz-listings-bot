@@ -247,7 +247,7 @@ def agent_inbox() -> int:
 def agent_replies() -> int:
     """Read the brokers' replies the email copier filed. Counts only in the log: the repository is public."""
     from . import gemini
-    from .broker import AgentError, followups, replies, sorter, tracker
+    from .broker import AgentError, brain, followups, replies, sorter, tracker
     from .broker.database import Database
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
@@ -263,6 +263,7 @@ def agent_replies() -> int:
         print(f"Proposed {replies.after_done(db)} next steps after Tom's done tasks.")
         queued, handed = followups.run(db)
         print(f"Queued {queued} follow-up enquiries; {handed} deals with no reply after two tries went to Tom.")
+        print(f"The coach suggested {brain.coach(db)} rules for Tom to look at.")
     except AgentError as e:
         print(e)
         return 1
@@ -283,7 +284,10 @@ def read_documents() -> int:
         print("Set GEMINI_API_KEY first.")
         return 1
     try:
-        print(f"Read the documents of {documents.run(Database.connect(), Drive(_google_credentials()))} deals.")
+        db, drive = Database.connect(), Drive(_google_credentials())
+        print(f"Read the documents of {documents.run(db, drive)} deals.")
+        from .broker import debrief
+        print(f"The after-meeting agent wrote {debrief.run(db, drive)} debriefs.")
     except (SheetError, AgentError) as e:
         print(e)
         return 1

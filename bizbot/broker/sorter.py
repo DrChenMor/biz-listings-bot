@@ -9,7 +9,7 @@ import re
 from datetime import datetime, timezone
 
 from .. import gemini
-from . import story
+from . import brain, story
 
 log = logging.getLogger(__name__)
 
@@ -107,7 +107,7 @@ def sort(db, mail: dict, deal: dict, deals: dict, ask) -> str:
         + (f" emails from this broker: {'; '.join(theirs[d['id']][:3])}" if d["id"] in theirs else "")
         for n, d in enumerate(others, 1))
     answer = ask(db, "Mail sorter", gemini.READ,
-                 f"{PROMPT}\n\nFiled under: {deal['name'] or deal['listing']} ({deal['suburb']})"
+                 f"{PROMPT}{brain.rules(db, 'Mail sorter')}\n\nFiled under: {deal['name'] or deal['listing']} ({deal['suburb']})"
                  + (f" emails from this broker: {'; '.join(here[:3])}" if here else "") + "\n\n"
                  f"Tom's other deals:\n{listing}\n\nThe email, from {mail.get('sender')}:\nSubject: {mail.get('subject')}\n"
                  f"{story.clean(mail.get('body') or '', 1500)}\nAttachments: {', '.join(mail.get('attachments') or []) or 'none'}",

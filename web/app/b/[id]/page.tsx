@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AgentCard } from "@/components/agent-card";
 import { DocSummary } from "@/components/doc-summary";
+import { MeetingCard } from "@/components/meeting-card";
 import { AgentFunnel } from "@/components/agent-funnel";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ActionsBox } from "@/components/actions-box";
@@ -94,6 +95,7 @@ export default async function BusinessPage({ params, searchParams }: {
         <div className="stack">
           {tracking ? <OverviewCard business={b} tracking={tracking} /> : null}
           {tracking ? <Suspense fallback={null}><DocSummary id={b.id} folder={tracking.drive_folder_id ?? null} /></Suspense> : null}
+          {tracking ? <Suspense fallback={null}><MeetingCard id={b.id} stage={tracking.stage ?? null} meetingOn={tracking.meeting_on ?? null} /></Suspense> : null}
           <section className="card"><h2>What we know</h2>
             {b.facts.map((f: Fact) => (
               <div className="fact" key={f.label}>

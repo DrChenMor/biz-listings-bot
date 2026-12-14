@@ -1,0 +1,66 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { requireUser } from "./auth";
+import { db } from "./db";
+
+/** The agents a rule can be for (the names they use for the AI budget), plus every agent. */
+const AGENTS = ["all", "Mail sorter", "Reply reader", "Reply writer", "NDA check", "Document reader", "Deal analyst", "Deal tracker", "Meeting analyst"];
+
+const back = (hash = "rules") => redirect(`/lessons?saved=1#${hash}`);
+const clean = (text: FormDataEntryValue | null, max = 300) => String(text ?? "").replace(/\s+/g, " ").replace(/[—–]/g, ",").trim().slice(0, max);
+
+/** A rule in Tom's words, for every agent or one. Active at once: the agents read it on their next run. */
+export async function addRule(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const rule = clean(form.get("rule"));
+  const agent = AGENTS.includes(String(form.get("agent"))) ? String(form.get("agent")) : "all";
+  if (rule) {
+    const { error } = await db().from("agent_rules").insert({ agent, rule, status: "active", made_by: who, why: clean(form.get("why"), 200) || null });
+    if (error) throw new Error(error.message);
+  }
+  back();
+}
+
+/** Change a rule's words or which agent it's for; a proposed one becomes active (Tom made it his). */
+export async function changeRule(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const rule = clean(form.get("rule"));
+  const agent = AGENTS.includes(String(form.get("agent"))) ? String(form.get("agent")) : "all";
+  if (rule) {
+    const { error } = await db().from("agent_rules").update({ rule, agent, status: "active", changed_by: who, changed_at: new Date().toISOString() })
+      .eq("id", Number(form.get("id")));
+    if (error) throw new Error(error.message);
+  }
+  back();
+}
+
+/** Turn a rule on or off, accept the coach's proposal, or say no to it. */
+export async function setRule(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const status = String(form.get("status"));
+  if (["active", "off", "declined"].includes(status)) {
+    const { error } = await db().from("agent_rules").update({ status, changed_by: who, changed_at: new Date().toISOString() }).eq("id", Number(form.get("id")));
+    if (error) throw new Error(error.message);
+  }
+  back();
+}
+
+/** Tom's correction of what the agents took from one of his answers: they read it in place of the answer. */
+export async function correctLesson(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const correction = clean(form.get("correction"), 400) || null;
+  const { error } = await db().from("agent_lessons").update({ correction, ignored: false, corrected_by: who, corrected_at: new Date().toISOString() })
+    .eq("id", Number(form.get("id")));
+  if (error) throw new Error(error.message);
+  back("learned");
+}
+
+/** Forget a lesson (the agents stop reading it), or learn from it again. */
+export async function forgetLesson(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const { error } = await db().from("agent_lessons").update({ ignored: form.get("ignored") === "yes", corrected_by: who, corrected_at: new Date().toISOString() })
+    .eq("id", Number(form.get("id")));
+  if (error) throw new Error(error.message);
+  back("learned");
+}

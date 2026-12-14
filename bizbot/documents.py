@@ -22,7 +22,7 @@ import zipfile
 from datetime import datetime, timezone
 
 from . import gemini
-from .broker import AgentError, analyst
+from .broker import AgentError, analyst, brain
 from .budget import BudgetBlocked
 
 log = logging.getLogger(__name__)
@@ -168,6 +168,7 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
     prompt = (f"{PROMPT}\n\nThe listing: {business.get('name', '')} ({business.get('suburb') or business.get('region') or 'WA'}), "
               f"asking {business.get('price_text') or 'not given'}.\n\nThe files, in this order:\n" + "\n\n".join(texts))
     try:
+        prompt += brain.rules(db, "Document reader")
         summary = ask(db, "Document reader", MODEL, prompt, files=files, file_tokens=tokens, max_output=24000, thinking="low",
                       business_id=business_id)
     except BudgetBlocked:
