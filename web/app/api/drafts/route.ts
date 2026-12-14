@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { logEvent } from "@/lib/log";
 import { keyIsRight } from "@/lib/mail";
+import { tomsSignature, withSignature } from "@/lib/signature";
 
 export const dynamic = "force-dynamic";
 
@@ -19,5 +20,8 @@ export async function GET(request: Request) {
     await logEvent("error", "The drafts list couldn't be read", error.message, null, "/api/drafts");
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
-  return NextResponse.json({ drafts: (data ?? []).map((d) => ({ id: d.id, to: d.recipients, subject: d.subject, body: d.body, thread_id: d.thread_id, send: d.send === true })) });
+  // Tom's signature goes on as they leave: Gmail adds it only to emails written in Gmail itself.
+  const signature = data?.length ? await tomsSignature().catch(() => null) : null;
+  return NextResponse.json({ drafts: (data ?? []).map((d) => ({ id: d.id, to: d.recipients, subject: d.subject, body: withSignature(d.body ?? "", signature),
+    thread_id: d.thread_id, send: d.send === true })) });
 }

@@ -60,7 +60,7 @@ export function SendNow() {
             <button type="button" className="btn ghost" onClick={close}>Not now</button>
             <button type="submit" formAction={declineProposal} className="sn-drop" formNoValidate>Don&apos;t send</button>
           </div>
-          <span className="lsub">It goes from your Gmail, in the same thread. Your changes teach the agent how you write.</span>
+          <span className="lsub">It goes from your Gmail, in the same thread, with your Gmail signature added. Your changes teach the agent how you write.</span>
         </form>
       </div>
     </div>,

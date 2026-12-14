@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { canSendMail, sendMail } from "./google";
 import { logEvent } from "./log";
+import { tomsSignature, withSignature } from "./signature";
 
 /**
  * Tom said yes: send the reply now, from his Gmail, instead of waiting for the Apps Script's next round. The draft is
@@ -15,7 +16,7 @@ export async function sendApproved(draftId: number, who: string): Promise<boolea
   const d = claimed?.[0];
   if (!d) return false;
   try {
-    const sent = await sendMail({ to: d.recipients ?? [], subject: d.subject, body: d.body, threadId: d.thread_id });
+    const sent = await sendMail({ to: d.recipients ?? [], subject: d.subject, body: withSignature(d.body ?? "", await tomsSignature().catch(() => null)), threadId: d.thread_id });
     await db().from("drafts").update({ status: "sent", sent_at: new Date().toISOString(), outcome: "as_is", similarity: 1,
       gmail_message_id: sent.id, thread_id: d.thread_id ?? sent.threadId }).eq("id", d.id);
     await db().from("activity").insert({ business_id: d.business_id, who, text: `Sent the reply Tom approved: ${d.subject}`.slice(0, 300) });
