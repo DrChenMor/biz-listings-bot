@@ -1,12 +1,20 @@
 """The mail sorter: one small job. The email copier files a broker's email under a deal by who sent it, but one broker
 often writes about many listings from one address (Bonza, Cameron at commercialrealestate). The sorter checks each new
 email is really about the deal it's filed under. When the email plainly names the deal or its listing number, no AI is
-needed; otherwise the cheap model reads the subject and the start of the email. It moves the email to the right deal on
-the desk, marks it as about another business (so nothing is made from it for this deal), or asks Tom when unsure.
+needed; otherwise the cheap model reads the subject and the start of the email. Brokers like Bonza send the same
+automatic email for every listing, and only the attached binder or the link says which business it is: so the sorter
+also reads the first page of the attachments and opens the links (not the broker's signature links) before deciding.
+It moves the email to the right deal on the desk, marks it as about another business (so nothing is made from it for
+this deal), or asks Tom when unsure. Emails it was unsure about are looked at again later, in case the documents have
+arrived in Drive since; when it then knows, it closes its question to Tom.
 """
+import html
+import io
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+import httpx
 
 from .. import gemini
 from . import brain, story
@@ -22,6 +30,91 @@ Answer with JSON only:
  "other" (a business that's not in the list) | "none" (no particular business, like a welcome or newsletter) | "unsure",
  "name": the business the email is about, in a few words, or "",
  "why": a few words}"""
+
+
+# Links in a broker's signature or footer: they never say which business an email is about.
+JUNK_LINK = re.compile(r"hsforms|g\.co/|google\.com/(maps|search)|goo\.gl|facebook|linkedin|instagram|twitter|//(www\.)?x\.com/|youtube|"
+                       r"unsubscribe|mailchimp|list-manage|aibb|calendly|wa\.me|apple\.com|play\.google|mailto:", re.I)
+BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+
+
+def links(body: str, sender: str | None) -> list[str]:
+    """The links worth opening: not signature links, not the broker's own home page. Three at most."""
+    own = sender_domain(sender)
+    found = []
+    for url in re.findall(r"https?://[^\s<>\"')\]]+", body or ""):
+        url = url.rstrip(".,;>")
+        host = re.sub(r"^www\.", "", httpx.URL(url).host or "")
+        bare = httpx.URL(url).path in ("", "/")
+        if JUNK_LINK.search(url) or (own and host.endswith(own.removeprefix("www.")) and bare) or url in found:
+            continue
+        found.append(url)
+    return found[:3]
+
+
+def pdf_start(data: bytes, chars: int = 700) -> str:
+    """The words on the first two pages of a PDF: a binder's cover names the business."""
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(io.BytesIO(data))
+        text = " ".join((page.extract_text() or "") for page in reader.pages[:2])
+    except Exception:  # noqa: BLE001 - a broken or locked PDF just gives no clue
+        return ""
+    return re.sub(r"\s+", " ", text).strip()[:chars]
+
+
+def page_start(response: httpx.Response, chars: int = 500) -> str:
+    """A web page's title and first words, or a PDF's first page."""
+    kind = response.headers.get("content-type", "")
+    if "pdf" in kind or response.content[:4] == b"%PDF":
+        return pdf_start(response.content, chars)
+    if "html" not in kind:
+        return ""
+    page = response.text
+    title = " | ".join(t.strip() for t in re.findall(r"<title[^>]*>(.*?)</title>|<meta[^>]+og:title[^>]+content=\"([^\"]+)", page, re.S | re.I)
+                       for t in t if t.strip())
+    body = re.sub(r"<(script|style|noscript)[^>]*>.*?</\1>|<[^>]+>", " ", page, flags=re.S | re.I)
+    return re.sub(r"\s+", " ", html.unescape(f"{title} :: {body}")).strip()[:chars]
+
+
+def clues(mail: dict, folder: str | None, drive=None, http: httpx.Client | None = None, folders: dict | None = None) -> str:
+    """What the email's attachments (saved in the deal's Drive folder by the copier) and links show, and which deal's
+    Drive folder holds a file with the email's reference number in its name (like "Binder 847"). No AI."""
+    found = []
+    names = [n for n in (mail.get("attachments") or []) if not re.search(r"\.(png|jpe?g|gif)$|^image", n, re.I)]
+    refs = sorted(numbers(f"{mail.get('subject') or ''} {' '.join(names)}") - {"2024", "2025", "2026", "2027"})[:3]
+    if drive and folders and refs:
+        try:
+            for ref in refs:
+                response = drive.http.get("https://www.googleapis.com/drive/v3/files", timeout=60, params={
+                    "q": f"name contains '{ref}' and trashed = false", "fields": "files(name,parents)", "pageSize": 50})
+                response.raise_for_status()
+                for f in response.json().get("files", []):
+                    for parent in f.get("parents") or []:
+                        if parent in folders and parent != folder:
+                            found.append(f"Tom's Drive folder for {folders[parent]} holds \"{f['name']}\" (reference {ref})")
+        except Exception as e:  # noqa: BLE001
+            log.info("The sorter couldn't search Drive: %s", type(e).__name__)
+    if drive and folder and names:
+        try:
+            files = {f["name"]: f for f in drive.files(folder)}
+            for name in names[:3]:
+                f = files.get(name)
+                if f and (f["mimeType"] == "application/pdf" or name.lower().endswith(".pdf")):
+                    words = pdf_start(drive.download(f))
+                    if words:
+                        found.append(f"Attachment \"{name}\", first page: {words}")
+        except Exception as e:  # noqa: BLE001 - Drive being slow mustn't stop the sorting
+            log.info("The sorter couldn't read an attachment: %s", type(e).__name__)
+    if http:
+        for url in links(mail.get("body") or "", mail.get("sender")):
+            try:
+                words = page_start(http.get(url, timeout=20))
+            except httpx.HTTPError:
+                continue
+            if words:
+                found.append(f"Link {httpx.URL(url).host}: {words}")
+    return "\n".join(found)
 
 
 def words(text: str) -> set[str]:
@@ -53,27 +146,47 @@ def clearly_this(mail: dict, deal: dict) -> bool:
     return bool(named)
 
 
-def run(db, ask=gemini.ask, limit: int = 80) -> int:
-    """Check the emails not checked yet. Returns how many it checked."""
+def run(db, ask=gemini.ask, limit: int = 80, drive=None, http: httpx.Client | None = None,
+        now: datetime | None = None) -> int:
+    """Check the emails not checked yet, and look again at the ones it was unsure about (twice a day at most, for a
+    week). Returns how many it checked."""
+    now = now or datetime.now(timezone.utc)
     deals = {}
     for t in db.rows("tracking", limit="1000"):
         b = (db.rows("businesses", id=f"eq.{t['business_id']}") or [{}])[0]
         deals[t["business_id"]] = {"id": t["business_id"], "name": t.get("display_name") or "", "listing": b.get("name") or "",
-                                   "suburb": b.get("suburb") or "", "stage": t.get("stage"), "archived": bool(t.get("archived_at"))}
+                                   "suburb": b.get("suburb") or "", "stage": t.get("stage"), "archived": bool(t.get("archived_at")),
+                                   "folder": t.get("drive_folder_id")}
+    new = db.rows("mail", incoming="eq.true", checked="is.null", order="sent_at.desc", limit=str(limit))
+    again = db.rows("mail", incoming="eq.true", checked="eq.unsure", order="sent_at.desc", limit="10",
+                    checked_at=f"lt.{(now - timedelta(hours=12)).isoformat()}", sent_at=f"gt.{(now - timedelta(days=7)).isoformat()}")
+    own = http is None
+    http = http or httpx.Client(follow_redirects=True, headers={"User-Agent": BROWSER})
     checked = 0
-    for mail in db.rows("mail", incoming="eq.true", checked="is.null", order="sent_at.desc", limit=str(limit)):
-        deal = deals.get(mail["business_id"])
-        if not deal or deal["archived"]:
-            continue
-        try:
-            sort(db, mail, deal, deals, ask)
-            checked += 1
-        except gemini.GeminiError as e:
-            log.info("The sorter couldn't read an email: %s", type(e).__name__)
+    try:
+        for mail in new + again:
+            deal = deals.get(mail["business_id"])
+            if not deal or deal["archived"]:
+                continue
+            try:
+                sort(db, mail, deal, deals, ask, drive, http)
+                checked += 1
+            except gemini.GeminiError as e:
+                log.info("The sorter couldn't read an email: %s", type(e).__name__)
+    finally:
+        if own:
+            http.close()
+    # A question to Tom about an email that has since been sorted under another deal is closed.
+    for task in db.rows("actions", key="like.which:*", status="eq.open", limit="50"):
+        gid = task["key"].split(":", 1)[1]
+        rows = db.rows("mail", gmail_id=f"eq.{gid}")
+        if rows and not any(r["business_id"] == task["business_id"] for r in rows) and all(r.get("checked") not in (None, "unsure") for r in rows):
+            db.patch("actions", {"id": f"eq.{task['id']}"}, {"status": "done", "decided_by": "Agent"})
+            db.log(task["business_id"], f"The mail sorter placed \"{task['title'][4:60]}...\" under another deal: question closed.")
     return checked
 
 
-def sort(db, mail: dict, deal: dict, deals: dict, ask) -> str:
+def sort(db, mail: dict, deal: dict, deals: dict, ask, drive=None, http: httpx.Client | None = None) -> str:
     now = datetime.now(timezone.utc).isoformat()
     key = {"gmail_id": f"eq.{mail['gmail_id']}", "business_id": f"eq.{mail['business_id']}"}
     if story.AUTOMATIC_SUBJECT.match((mail.get("subject") or "").strip()):
@@ -81,7 +194,10 @@ def sort(db, mail: dict, deal: dict, deals: dict, ask) -> str:
         return "none"
     if clearly_this(mail, deal):
         db.patch("mail", key, {"checked": "this", "checked_at": now})
+        settled(db, mail, deal)
         return "this"
+    folders = {d["folder"]: f"deal {d['name'] or d['listing'][:60]}" for d in deals.values() if d.get("folder")}
+    seen = clues(mail, deal.get("folder"), drive, http, folders)
     # Tom's other deals this sender may be writing about, numbered for the model: the live ones, plus any deal (archived
     # or passed too) this broker has written about, with the subjects of their emails, which often name the listing.
     domain = sender_domain(mail.get("sender"))
@@ -110,7 +226,9 @@ def sort(db, mail: dict, deal: dict, deals: dict, ask) -> str:
                  f"{PROMPT}{brain.rules(db, 'Mail sorter')}\n\nFiled under: {deal['name'] or deal['listing']} ({deal['suburb']})"
                  + (f" emails from this broker: {'; '.join(here[:3])}" if here else "") + "\n\n"
                  f"Tom's other deals:\n{listing}\n\nThe email, from {mail.get('sender')}:\nSubject: {mail.get('subject')}\n"
-                 f"{story.clean(mail.get('body') or '', 1500)}\nAttachments: {', '.join(mail.get('attachments') or []) or 'none'}",
+                 f"{story.clean(mail.get('body') or '', 1500)}\nAttachments: {', '.join(mail.get('attachments') or []) or 'none'}"
+                 + (f"\n\nWhat its attachments and links show (the email is the same for every listing at some brokers, so trust "
+                    f"this over the email's words):\n{seen}" if seen else ""),
                  max_output=200, business_id=deal["id"])
     about = str(answer.get("about") or "unsure").lower().strip()
     name = gemini.no_dashes(str(answer.get("name") or ""))[:120]
@@ -139,4 +257,13 @@ def sort(db, mail: dict, deal: dict, deals: dict, ask) -> str:
                             "payload": {"kind": "which_deal", "gmail_id": mail["gmail_id"], "thread_id": mail.get("thread_id")}},
                 "business_id,key")
         about = "unsure"
+    if about != "unsure":
+        settled(db, mail, deal)
     return about
+
+
+def settled(db, mail: dict, deal: dict) -> None:
+    """The sorter knows now: its question to Tom about this email, if it asked one, is closed."""
+    # Wherever it was asked: the copier may have filed the same email under two deals of one broker.
+    db.patch("actions", {"key": f"eq.which:{mail['gmail_id']}", "status": "eq.open"},
+             {"status": "done", "decided_by": "Agent"})

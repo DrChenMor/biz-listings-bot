@@ -14,6 +14,8 @@ def matches(value, test: str) -> bool:
         return text >= want.lower()
     if op == "gt":
         return text > want.lower()
+    if op == "lt":
+        return text < want.lower()
     if op == "in":
         return text in want.strip("()").lower().split(",")
     if op in ("ilike", "like"):

@@ -813,13 +813,21 @@ export async function approveProposal(form: FormData): Promise<void> {
   const who = await requireUser();
   const id = String(form.get("id") || "");
   const draftId = Number(form.get("draft"));
-  const { data: d, error } = await db().from("drafts").select("id, business_id, body, question, subject, status").eq("id", draftId).eq("business_id", id).maybeSingle();
+  const { data: d, error } = await db().from("drafts").select("id, business_id, body, question, subject, status, recipients").eq("id", draftId).eq("business_id", id).maybeSingle();
   if (error) throw new Error(error.message);
   if (!d || d.status !== "proposed") redirect(back(form, `${link(id)}#actions`));
   const body = String(form.get("body") ?? d.body).replace(/\r\n/g, "\n").trim();
   if (!body || /\[[^\]]*\]/.test(body)) redirect(back(form, `${link(id)}#actions`));
   const changed = body !== d.body.trim();
-  const { error: saveError } = await db().from("drafts").update({ body, status: "queued", send: true }).eq("id", d.id).eq("status", "proposed");
+  const typed = form.get("to") === null ? null : String(form.get("to")).split(/[,;\s]+/).map((e) => emailOf(e)).filter(Boolean) as string[];
+  const recipients = typed ?? ((d as { recipients?: string[] }).recipients ?? []);
+  if (!recipients.length) redirect(back(form, `${link(id)}#actions`));
+  if (typed?.length) {
+    for (const email of typed) {
+      await db().from("contacts").upsert({ business_id: id, email, role: "Broker", added_by: who }, { onConflict: "business_id,email", ignoreDuplicates: true });
+    }
+  }
+  const { error: saveError } = await db().from("drafts").update({ body, recipients, status: "queued", send: true }).eq("id", d.id).eq("status", "proposed");
   if (saveError) throw new Error(saveError.message);
   await db().from("agent_lessons").insert({ business_id: id, kind: "reply", question: d.question, answer: changed ? "changed" : "yes",
     before: changed ? d.body : null, after: changed ? body : null, decided_by: who });
@@ -848,7 +856,7 @@ export async function declineProposal(form: FormData): Promise<void> {
   redirect(saved(back(form, `${link(id)}#actions`)));
 }
 
-const DECISION_TEMPLATE: Record<string, string> = { meet: "meet_times", more: "more_info", pass: "pass", bundle: "continue" };
+const DECISION_TEMPLATE: Record<string, string> = { meet: "meet_times", more: "more_info", pass: "pass" };
 const DECISION_QUESTION: Record<string, string> = {
   meet: "Send this to ask for a meeting?", more: "Send this to ask for what's missing?", pass: "Send this to let them know you're passing?",
   bundle: "Send your next questions, to get to an offer?",
@@ -856,10 +864,10 @@ const DECISION_QUESTION: Record<string, string> = {
 
 /** The decision's email as a proposal (Tom's template, no AI): returns its id, or null when there's no one to send it to. */
 async function decisionEmail(id: string, choice: string, missing: string[] = []): Promise<number | null> {
+  if (!DECISION_TEMPLATE[choice]) return null;
   try {
     const list = missing.length ? missing.map((m) => `- ${m}`).join("\n") : "- The latest profit and loss statements\n- The lease terms";
     const c = await compose(id, DECISION_TEMPLATE[choice], { missing: list });
-    if (!c.to.length) return null;
     const { data, error } = await db().from("drafts").insert({
       business_id: id, template: DECISION_TEMPLATE[choice], recipients: c.to, subject: c.subject, body: c.body, thread_id: c.thread_id,
       made_by: "Agent", status: "proposed", question: DECISION_QUESTION[choice],

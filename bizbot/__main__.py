@@ -257,7 +257,13 @@ def agent_replies() -> int:
         return 1
     try:
         db = Database.connect()
-        print(f"The mail sorter checked {sorter.run(db)} emails.")
+        try:
+            from .names import Drive
+            drive = Drive(_google_credentials())
+        except (SheetError, ValueError) as e:  # without Drive the sorter still reads the email and its links
+            print(f"The sorter can't read attachments in Drive: {type(e).__name__}")
+            drive = None
+        print(f"The mail sorter checked {sorter.run(db, drive=drive)} emails.")
         print(f"Read {replies.run(db)} new replies.")
         print(f"The tracker looked again at {tracker.run(db)} deals that changed.")
         print(f"Proposed {replies.after_done(db)} next steps after Tom's done tasks.")

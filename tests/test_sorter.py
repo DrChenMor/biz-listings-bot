@@ -73,3 +73,57 @@ def test_a_price_is_not_a_listing_number_and_the_brokers_archived_deal_is_offere
     sorter.run(db, ask)
     assert prompts and "Re: Confidentiality Agreement" in prompts[0]
     assert m["business_id"] == "cre:2021274559" and m["checked"] == "moved"
+
+
+def test_signature_links_are_not_opened():
+    body = ("Here is the data room https://www.dropbox.com/s/abc/IM.pdf . Bonza https://www.bonza.com.au/ "
+            "review https://g.co/kgs/x form https://7b.share-ap1.hsforms.com/2gk listing https://www.bonza.com.au/listing/847")
+    assert sorter.links(body, "Bonza <info@bonza.com.au>") == ["https://www.dropbox.com/s/abc/IM.pdf", "https://www.bonza.com.au/listing/847"]
+
+
+class FakeDrive:
+    def __init__(self, files):
+        self.saved = files
+
+    def files(self, folder):
+        return [{"id": n, "name": n, "mimeType": "application/pdf"} for n in self.saved]
+
+    def download(self, f):
+        return self.saved[f["name"]]
+
+
+def test_the_binder_and_the_link_tell_the_sorter_which_business_and_a_later_look_closes_the_question(monkeypatch):
+    import httpx
+    db = desk()
+    db.tables["tracking"][0]["drive_folder_id"] = "F1"
+    m = mail(db, "Updated IM - 847", "The binder is attached. Documents: https://docs.example.com/room/9")
+    m["attachments"] = ["Binder 847 V2.pdf", "image001.png"]
+    monkeypatch.setattr(sorter, "pdf_start", lambda data, chars=700: "BINDER ENGINEERING PTY LTD Information Memorandum" if data == b"pdf" else "")
+    http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, html="<title>Data room: Binder Engineering</title>")))
+    prompts = []
+
+    def unsure(db_, helper, model, prompt, **kw):
+        prompts.append(prompt)
+        return {"about": "unsure"}
+    sorter.run(db, unsure, drive=None, http=http)
+    assert m["checked"] == "unsure" and "Data room: Binder Engineering" in prompts[0] and "first page" not in prompts[0]
+    db.tables["actions"][0]["status"] = "open"  # the database's default
+    # Twelve hours later the binder is in Drive: the sorter reads its cover, knows, and closes its question.
+    from datetime import datetime, timedelta, timezone
+    m["checked_at"] = "2026-12-09T02:00:00Z"
+    later = datetime(2026, 12, 9, 15, 0, tzinfo=timezone.utc)
+
+    def knows(db_, helper, model, prompt, **kw):
+        prompts.append(prompt)
+        return {"about": "deal 1", "name": "Binder Engineering"}
+    sorter.run(db, knows, drive=FakeDrive({"Binder 847 V2.pdf": b"pdf"}), http=http, now=later)
+    assert "first page: BINDER ENGINEERING" in prompts[1] and m["business_id"] == "bsale:847"
+    assert db.tables["actions"][0]["status"] == "done"
+
+
+def test_a_question_about_an_email_since_sorted_under_another_deal_is_closed():
+    db = desk()
+    mail(db, "Updated IM - 847", gid="m9", business="bsale:847")["checked"] = "moved"
+    db.tables["actions"].append({"id": 66, "business_id": "cre:2021381453", "key": "which:m9", "status": "open", "title": 'Is "Updated IM - 847" about it?'})
+    sorter.run(db, no_ai)
+    assert db.tables["actions"][0]["status"] == "done"

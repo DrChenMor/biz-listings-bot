@@ -18,12 +18,13 @@ export function SendNow() {
   const id = Number(params.get("compose"));
   const [p, setP] = useState<Proposal | null>(null);
   const [body, setBody] = useState("");
+  const [to, setTo] = useState("");
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
     if (!id) { setP(null); return; }
     let live = true;
-    void proposalToSend(id).then((found) => { if (live) { setP(found); setBody(found?.body ?? ""); } });
+    void proposalToSend(id).then((found) => { if (live) { setP(found); setBody(found?.body ?? ""); setTo(found?.to ?? ""); } });
     return () => { live = false; };
   }, [id]);
 
@@ -35,21 +36,27 @@ export function SendNow() {
 
   if (!id || !p) return null;
   const blank = /\[[^\]]*\]/.test(body);
+  const noTo = !/@/.test(to);
   const backTo = `${path}${window.location.hash || "#todo"}`;
   return createPortal(
     <div className="sn-veil" role="dialog" aria-modal="true" aria-labelledby="sn-title" onClick={close}>
       <div className="sn" onClick={(e) => e.stopPropagation()}>
         <span className="sn-plane" aria-hidden="true">✉️</span>
         <h2 id="sn-title">{p.question}</h2>
-        <p className="lsub">{p.name} · to {p.to} · {p.subject}</p>
+        <p className="lsub">{p.name} · {p.subject}</p>
         <form action={approveProposal} onSubmit={() => setSending(true)}>
           <input type="hidden" name="id" value={p.business_id} />
           <input type="hidden" name="draft" value={p.id} />
           <input type="hidden" name="back" value={backTo} />
+          <label className="sn-to">
+            <span>To</span>
+            <input className="input" name="to" value={to} onChange={(e) => setTo(e.target.value)} placeholder="broker@example.com" aria-label="Send to" />
+          </label>
+          {noTo ? <p className="note warn">I don&apos;t have the broker&apos;s email for this deal yet. Type it once: it&apos;s saved to the deal&apos;s contacts.</p> : null}
           <textarea className="input sn-body" name="body" value={body} onChange={(e) => setBody(e.target.value)} rows={12} aria-label="The email" />
           {blank ? <p className="note warn">Fill in the part in [brackets] before sending.</p> : null}
           <div className="sn-buttons">
-            <button type="submit" className="btn sn-send" disabled={blank || sending}>{sending ? "Sending..." : "Send now"}</button>
+            <button type="submit" className="btn sn-send" disabled={blank || noTo || sending}>{sending ? "Sending..." : "Send now"}</button>
             <button type="button" className="btn ghost" onClick={close}>Not now</button>
             <button type="submit" formAction={declineProposal} className="sn-drop" formNoValidate>Don&apos;t send</button>
           </div>

@@ -35,7 +35,8 @@ export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null
   const base = { sub: null, verdict: null, quick: null, check: "done" as const, agentKind: null, title: headline(w) };
   switch (w.kind) {
     case "proposal":
-      return { ...base, group: "email", tone: "violet", tag: "Email to approve", title: w.question, sub: w.to ? `To ${w.to}` : null, check: "none" };
+      return { ...base, group: "email", tone: "violet", tag: "Email to approve", title: w.question, sub: w.to ? `To ${w.to}` : "Add the broker's email",
+        check: "none", quick: { label: "Read and send", href: `?compose=${w.draft}`, outside: false } };
     case "docs":
       return { ...base, group: "read", tone: "mint", tag: "Documents arrived", sub: w.files.join(", "),
         quick: threadHref ? { label: "Open in Gmail", href: threadHref, outside: true } : null };

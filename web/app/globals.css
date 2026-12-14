@@ -877,3 +877,5 @@ select.mark:hover { border-color: var(--accent); }
 .mt-table { min-width: 0; }
 .team-deep { background: #ffe9f3; color: #b0306c; }
 .brain-inline { margin-top: 6px; }
+.sn-to { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--quiet); }
+.sn-to .input { flex: 1; }
