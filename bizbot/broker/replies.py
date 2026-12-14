@@ -74,9 +74,35 @@ DECIDE_STEP = {
 }
 
 
+ADOPT_STAGES = ("Approached", "NDA signed", "Documents in", "First meet")
+
+
+def adopt(db, now: datetime | None = None) -> int:
+    """Deals Tom approached by hand have no enquiry from the agent, so their brokers' emails were never read. Once a
+    broker has written on one, it gets an enquiry row marked Replied (never Sent, so no follow-up enquiry goes out),
+    and the reader reads its emails like any other: from three days back, so emails Tom already handled himself don't
+    come back as tasks. Returns how many it took on."""
+    start = ((now or datetime.now(timezone.utc)) - timedelta(days=3)).isoformat()
+    have = {e["business_id"] for e in db.rows("enquiries", select="business_id")}
+    taken = 0
+    for t in db.rows("tracking", archived_at="is.null", stage=f"in.({','.join(f'\"{s}\"' for s in ADOPT_STAGES)})"):
+        if t["business_id"] in have:
+            continue
+        mails = [m for m in db.rows("mail", business_id=f"eq.{t['business_id']}", order="sent_at", select="sent_at,incoming,checked")
+                 if m.get("checked") not in ("other", "none")]
+        if not any(m["incoming"] and m["sent_at"] >= start for m in mails):
+            continue
+        db.add("enquiries", {"business_id": t["business_id"], "status": "Replied", "asked_by": "Tom", "message": "",
+                             "sent_at": max(mails[0]["sent_at"], start), "detail": "Tom approached this one himself; the agent reads the broker's emails."})
+        db.log(t["business_id"], "The agent now reads the broker's emails on this deal too (Tom approached it himself).")
+        taken += 1
+    return taken
+
+
 def run(db, ask=gemini.ask) -> int:
     """Read every new reply to a sent enquiry. Returns how many it read."""
     settings = {r["key"]: r["value"] for r in db.rows("settings", key="in.(agent_style,agent_signature,booking_link)")}
+    adopt(db)
     handled = 0
     for enquiry in db.rows("enquiries", sent_at="not.is.null", status="not.in.(Closed,Evaluated)", order="sent_at"):
         seen = {r["message_id"] for r in db.rows("agent_emails", select="message_id", enquiry_id=f"eq.{enquiry['id']}")}

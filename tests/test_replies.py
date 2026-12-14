@@ -19,7 +19,7 @@ def matches(value, test: str) -> bool:
     if op == "lt":
         return text < want.lower()
     if op == "in":
-        return text in want.strip("()").lower().split(",")
+        return text in [w.strip('"') for w in want.strip("()").lower().split(",")]
     if op in ("ilike", "like"):
         import fnmatch
         return fnmatch.fnmatch(text, want.lower())
@@ -367,3 +367,20 @@ def test_tom_s_own_task_gets_its_email_when_an_email_can_do_it_once():
     assert len(written) == 1 and "Schedule a meeting with the owner" in written[0] and "meet the owner" in written[0]
     assert db.tables["drafts"][0]["status"] == "proposed" and db.tables["drafts"][0]["recipients"] == ["jo@brokers.example"]
     assert replies.for_toms_tasks(db, ask, now) == 0 and len(prompts) == 3  # each task looked at once
+
+
+def test_a_deal_tom_approached_by_hand_is_read_once_the_broker_writes_and_gets_no_follow_up():
+    db = FakeDb()
+    db.tables["tracking"].append({"business_id": "bsale:9", "stage": "NDA signed", "archived_at": None})
+    now = datetime(2026, 12, 12, 0, 0, tzinfo=timezone.utc)
+    assert replies.adopt(db, now) == 0  # no broker email yet
+    mail(db, gmail_id="m9", business_id="bsale:9", body="Download the Business Profile: https://www.dropbox.com/scl/fi/x/35484-Profile.pdf", attachments=[])
+    db.tables["mail"][-1]["checked"] = None
+    assert replies.adopt(db, datetime(2026, 12, 20, tzinfo=timezone.utc)) == 0  # an old email: Tom handled it himself
+    assert replies.adopt(db, now) == 1 and replies.adopt(db, now) == 0
+    enquiry = db.tables["enquiries"][0]
+    assert enquiry["status"] == "Replied" and enquiry["sent_at"] == "2026-12-11T01:00:00Z"
+    ask = gemini_says(kind="documents", links=[{"url": "https://www.dropbox.com/scl/fi/x/35484-Profile.pdf", "purpose": "documents", "label": "Business Profile"}])
+    db.tables["enquiries"][0]["id"] = 1
+    assert replies.run(db, ask) == 1
+    assert db.tables["tracking"][0]["stage"] == "Documents in" and db.tables["link_saves"][0]["business_id"] == "bsale:9"
