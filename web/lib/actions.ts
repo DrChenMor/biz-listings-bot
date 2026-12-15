@@ -736,7 +736,7 @@ export async function askOnDeal(form: FormData): Promise<void> {
     const { error } = await db().from("actions").insert({ business_id: id, kind: "ask", title: text, proposed_by: who });
     if (error) throw new Error(error.message);
     await note(id, who, `Added to the Actions box: ${text}`);
-    // The writer looks at Tom's own tasks now (bizbot/broker/replies.py for_toms_tasks): if an email does it, it's ready in minutes.
+    // The task router looks at it now (bizbot/broker/router.py) and hands it to the agent that can do it, within minutes.
     await startWorkflow("agent-replies.yml");
   }
   redirect(saved(back(form, `${link(id)}#actions`)));

@@ -164,7 +164,7 @@ export async function ActionsBox({ business, name, items }: { business: Business
       <TodoBoard items={cards} showFilters={false} empty="Nothing waiting on this deal. Replies, documents, follow-ups and the agent's questions show up here." />
       <form action={askOnDeal} className="actions tb-add">
         <input type="hidden" name="id" value={id} /><input type="hidden" name="back" value={back} />
-        <input className="input" name="text" maxLength={300} placeholder="Add something to do, e.g. ask the broker for the lease" aria-label="Add something to do on this deal" style={{ flex: "1 1 240px" }} />
+        <input className="input" name="text" maxLength={300} placeholder="Tell the agents: ask for the lease, read the new file, follow up, meeting on 18/12…" aria-label="Add a task for the agents on this deal" style={{ flex: "1 1 240px" }} />
         <button type="submit" className="btn">Add</button>
       </form>
     </section>
