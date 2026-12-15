@@ -44,7 +44,7 @@ def sync(cfg: Config, store) -> int:
         tracked = {t["business_id"] for t in _check(db.get("/tracking", params={"select": "business_id"})).json()}
         mark_copies(rows, tracked)
         note_changes(rows, _existing(db), started)
-        reviews = _check(db.get("/reviews", params={"select": "business_id,mark,marked_by,marked_at"})).json()
+        reviews = _all(db, "/reviews", "business_id,mark,marked_by,marked_at")
         for start in range(0, len(rows), BATCH):
             _send(db, "/businesses?on_conflict=id", [{**row, "on_sheet": True, "synced_at": started} for row in rows[start: start + BATCH]])
         _check(db.patch("/businesses", params={"synced_at": f"lt.{started}"}, json={"on_sheet": False}))
@@ -66,6 +66,17 @@ def _existing(db: httpx.Client) -> dict[str, dict]:
     while True:
         page = _check(db.get("/businesses", params={"select": _KEPT, "order": "id"}, headers={"Range": f"{start}-{start + 999}"})).json()
         found.update({r["id"]: r for r in page})
+        if len(page) < 1000:
+            return found
+        start += 1000
+
+
+def _all(db: httpx.Client, path: str, select: str) -> list[dict]:
+    """Every row: the database hands out at most 1,000 at a time (Tom has marked more listings than that)."""
+    found, start = [], 0
+    while True:
+        page = _check(db.get(path, params={"select": select, "order": "business_id"}, headers={"Range": f"{start}-{start + 999}"})).json()
+        found += page
         if len(page) < 1000:
             return found
         start += 1000

@@ -37,7 +37,10 @@ def run(db, now: datetime | None = None) -> tuple[int, int]:
             on_desk = _desk_titles(db)
         twin = _twin(business, on_desk)
         if twin:
-            continue  # the same business is on the desk under another listing (Kids Art Studio: SEEK and business2sell)
+            # The same business is on the desk under another site's listing: no second enquiry, but say so.
+            if _explain_twin(db, business, twin):
+                asked += 1
+            continue
         if not tracking:
             db.save("tracking", {"business_id": business_id, "stage": "Shortlist", "owner": review.get("marked_by"),
                                  "updated_at": now.isoformat()}, "business_id")
@@ -86,3 +89,26 @@ def _twin(business: dict, on_desk: dict[str, str]) -> str | None:
     if len(mine.split()) < 3:
         return None
     return next((bid for bid, title in on_desk.items() if bid != business["id"] and fuzz.token_set_ratio(mine, title) >= 92), None)
+
+
+def _explain_twin(db, business: dict, twin: str) -> bool:
+    """Tom sees why nothing was sent. Still on the desk: a note on this listing. Archived or passed (Medicolegal: archived
+    in November, listed again on SEEK at a new price): one question, approach it again? True when it asked."""
+    t = (db.rows("tracking", business_id=f"eq.{twin}") or [{}])[0]
+    other = (db.rows("businesses", id=f"eq.{twin}", select="name,site,price_text") or [{}])[0]
+    where = f"{other.get('site')}, {t.get('stage')}"
+    if t.get("archived_at") or t.get("stage") == "Passed":
+        key = "start:again"
+        if db.rows("actions", business_id=f"eq.{business['id']}", key=f"eq.{key}"):
+            return False
+        db.save("actions", {"business_id": business["id"], "key": key, "kind": "ask", "proposed_by": "Agent",
+                            "title": f"Approach it again? You set it aside before ({where})"[:200],
+                            "detail": (f"It's listed again on {business.get('site')} at {business.get('price_text') or 'a new price'}. "
+                                       f"Before: {other.get('price_text') or 'no price'}. {business.get('url') or ''}")[:500],
+                            "payload": {"kind": "start_again", "twin": twin, "url": business.get("url")}}, "business_id,key")
+        db.log(business["id"], f"Tom marked it Interested. It's the business he set aside before ({where}), so the agent asked first")
+        return True
+    note = "Already on the desk"
+    if not db.rows("activity", business_id=f"eq.{business['id']}", text=f"like.{note}*", limit="1"):
+        db.log(business["id"], f"{note} as its {where} listing, so the agent sent nothing new here")
+    return False
