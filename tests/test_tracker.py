@@ -73,6 +73,20 @@ def test_asking_for_a_meeting_is_not_first_meet_but_a_booked_one_is():
     assert t["stage"] == "First meet" and t["meeting_on"] == "2026-12-16"
 
 
+def test_a_deal_with_only_tom_s_note_is_read_too():
+    # KC Direct: no emails, just Tom's note "First meet scheduled for 16/12/2026".
+    db = FakeDb()
+    db.tables["businesses"].append({"id": "cre:1", "name": "Specialist Transport Business"})
+    db.tables["tracking"].append({"business_id": "cre:1", "stage": "First meet", "status_note": "First meet scheduled for 16/12/2026"})
+    prompts = []
+
+    def ask(db_, helper, model, prompt, **kw):
+        prompts.append(prompt)
+        return {"where": "Meeting booked for 16 Dec.", "waiting_on": "nobody", "stage": "First meet", "meeting_on": "2026-12-16", "stale": []}
+    assert tracker.run(db, ask) == 1
+    assert "16/12/2026" in prompts[0] and db.tables["tracking"][0]["meeting_on"] == "2026-12-16"
+
+
 def test_after_meeting_the_analyst_asks_bundle_or_pass():
     db = f45(stage="Deal analysis")
     seen = []

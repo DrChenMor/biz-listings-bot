@@ -54,7 +54,8 @@ def run(db, ask=gemini.ask, limit: int = 60) -> int:
         if looked >= limit:
             break
         text, facts = story.tell(db, t["business_id"])
-        if not facts["mail"]:
+        # Nothing to go on: no emails and no note from Tom (a note like "First meet scheduled for 16/12" is enough).
+        if not facts["mail"] and not t.get("status_note"):
             continue
         mark = stamp(facts)
         if mark == t.get("where_stamp"):
