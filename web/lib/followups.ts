@@ -16,7 +16,7 @@ export type Due = {
 
 export async function followUpsDue(): Promise<Due[]> {
   const { data: tracked, error } = await db().from("tracking")
-    .select("business_id, display_name, approached_on, followed_up_on, status_note_at, archived_at, businesses(name, status, site, url, kind, on_sheet)")
+    .select("business_id, display_name, approached_on, followed_up_on, status_note_at, status_note_by, archived_at, businesses(name, status, site, url, kind, on_sheet)")
     .eq("stage", "Approached").is("archived_at", null);
   if (error) throw new Error(error.message);
   const ids = (tracked ?? []).map((t) => t.business_id);
@@ -31,7 +31,7 @@ export async function followUpsDue(): Promise<Due[]> {
   const stale = Date.now() - NOT_SENT_AFTER_DAYS * 864e5;
   const out: Due[] = [];
   for (const t of (tracked ?? []) as unknown as {
-    business_id: string; display_name: string | null; approached_on: string | null; followed_up_on: string | null; status_note_at: string | null;
+    business_id: string; display_name: string | null; approached_on: string | null; followed_up_on: string | null; status_note_at: string | null; status_note_by: string | null;
     businesses: { name: string; status: string | null; site: string; url: string | null; kind: string; on_sheet: boolean } | null;
   }[]) {
     if (!t.businesses || t.businesses.status === "Removed") continue;
@@ -43,7 +43,8 @@ export async function followUpsDue(): Promise<Due[]> {
     const reply = (mail ?? []).find((m) => m.business_id === t.business_id && m.incoming);
     const next = followUpDue({
       approachedOn: t.approached_on, lastFollowUpOn: t.followed_up_on, today: now,
-      noteOn: t.status_note_at ? perthDay(t.status_note_at) : null,
+      // Tom's own note holds the next follow-up; the agent's "follow-up sent" note doesn't.
+      noteOn: t.status_note_at && t.status_note_by !== "Agent" ? perthDay(t.status_note_at) : null,
       followUpsSent: own.filter((d) => d.template.startsWith("follow_up_") && d.status === "sent").length,
       lastReplyOn: reply ? perthDay(reply.sent_at) : null,
       // A refused draft is still in hand: Try again or Take back on its card, not a second copy.

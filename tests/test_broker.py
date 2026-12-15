@@ -427,6 +427,22 @@ def test_the_agent_stays_out_when_tom_is_already_in_touch(monkeypatch, tracking,
     assert (enquiry["status"] == "Sent") is sent
 
 
+@pytest.mark.parametrize("outcome, note", [
+    (forms.Outcome("Sent", "Sent through the listing's form."), "Follow-up 2 sent by the agent on the site"),
+    (forms.Outcome("Needs you", "The site showed a security check."), "Follow-up 2 isn't sent yet: The site showed a security check."),
+])
+def test_a_follow_up_updates_the_deal_s_date_and_note(monkeypatch, outcome, note):
+    # Tom's ask: when the agent follows up, the desk shows the date and a note saying it did.
+    db = MemoryDatabase()
+    db.tables["tracking"].append({"business_id": BUSINESS["id"], "stage": "Approached", "approached_on": "2026-11-17", "followed_up_on": "2026-12-11"})
+    enquiry = db.add("enquiries", {"business_id": BUSINESS["id"], "status": "Queued", "follow_ups": 2})
+    monkeypatch.setattr(forms, "approach", lambda *a, **k: outcome)
+    agent._send(db, None, enquiry, TEST_BUYER, live=True)
+    t = db.saved["tracking"]
+    assert t["status_note"].startswith(note) and t["status_note_by"] == "Agent"
+    assert ("followed_up_on" in t) is (outcome.status == "Sent")
+
+
 @pytest.mark.parametrize("name, description, ref", [
     ("Shop", "Ref: 848", "848"),
     ("Shop", "Reference No. 7.1 here", "7.1"),

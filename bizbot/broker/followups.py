@@ -41,7 +41,7 @@ def run(db, now: datetime | None = None) -> tuple[int, int]:
         if _answered(db, business_id, last_out.isoformat()):
             continue
         # Tom's own note in the last few days means he's on it.
-        note = _day(t.get("status_note_at"))
+        note = _day(t.get("status_note_at")) if t.get("status_note_by") != "Agent" else None
         if note and note >= approached and (today - note).days < FOLLOW_UP_DAYS[0]:
             continue
         sent = max((enquiry or {}).get("follow_ups") or 0, 1 if t.get("followed_up_on") else 0)
