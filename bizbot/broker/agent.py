@@ -8,6 +8,7 @@ Anything unusual stops at "Needs you", with the reason, for a person to pick up.
 import re
 import logging
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from . import AgentError, buyer as buyers, forms
 from .buyer import Buyer
@@ -51,6 +52,20 @@ def _send(db: Database, page, enquiry: dict, buyer: Buyer, live: bool) -> None:
                              judge=page_judge(db, business["id"]))
     sent = {"sent_at": datetime.now(timezone.utc).isoformat()} if outcome.status == "Sent" else {}
     db.set_status(enquiry, outcome.status, outcome.detail, **sent)
+    if sent:
+        _mark_tracking(db, business["id"], follow_up)
+
+
+def _mark_tracking(db: Database, business_id: str, follow_up: bool) -> None:
+    """The desk's dates follow what the agent sent: the approach, or the last follow-up."""
+    day = datetime.now(ZoneInfo("Australia/Perth")).date().isoformat()
+    tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [None])[0]
+    if not tracking:
+        db.save("tracking", {"business_id": business_id, "stage": "Approached", "approached_on": day}, "business_id")
+    elif follow_up:
+        db.save("tracking", {"business_id": business_id, "followed_up_on": day}, "business_id")
+    elif not tracking.get("approached_on") or tracking.get("stage") == "Shortlist":
+        db.save("tracking", {"business_id": business_id, "approached_on": day, "stage": "Approached"}, "business_id")
 
 
 def _cannot_approach(business: dict) -> str:

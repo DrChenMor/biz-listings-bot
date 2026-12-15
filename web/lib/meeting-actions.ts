@@ -20,7 +20,7 @@ export async function saveMeetingNotes(form: FormData): Promise<void> {
     if (error) throw new Error(error.message);
     await db().from("activity").insert({ business_id: id, who, text: `Added notes from the meeting${metOn ? ` on ${metOn}` : ""}` });
     await db().from("actions").update({ status: "done", decided_by: who, decided_at: new Date().toISOString() })
-      .eq("business_id", id).eq("key", "meeting_notes").eq("status", "open");
+      .eq("business_id", id).like("key", "meeting_notes%").eq("status", "open");
     const started = await startWorkflow("agent-replies.yml");
     if (started.problem) await logEvent("error", `Couldn't start the after-meeting agent: ${started.problem}`, id, who, link(id));
   }

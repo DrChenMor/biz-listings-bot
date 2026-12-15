@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.dealdesk.agent-send</string>
+  <!-- The enquiry sender: first enquiries and the agent's follow-ups, through each listing's form, in a browser window.
+       Opened in Terminal (in the background) because macOS lets Terminal read the Desktop, not a background job.
+       Nothing queued means it only checks, in a few seconds. -->
+  <key>ProgramArguments</key>
+  <array><string>/usr/bin/open</string><string>-g</string><string>-a</string><string>Terminal</string>
+    <string>/Users/Chen/Desktop/empire/biz-listings-bot-phase3/agent-send.command</string></array>
+  <!-- At 10am, 2pm and 6pm, up to 4 enquiries each time. If the Mac is asleep then, it runs when the Mac next wakes. -->
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>10</integer></dict>
+    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>10</integer></dict>
+    <dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>10</integer></dict>
+  </array>
+</dict>
+</plist>

@@ -209,3 +209,24 @@ def test_a_failed_read_is_not_paid_for_again_until_someone_asks():
 def test_money_reads_plain_amounts_only():
     assert documents.money("$452,000") == 452000 and documents.money(151000) == 151000
     assert documents.money("around 350k") is None and documents.money("0") is None and documents.money("") is None
+
+
+def test_only_the_newest_version_of_a_document_is_read():
+    # Tom's note: "V3 ... Business Profile.pdf" and "V4 ..." were both "too much to read in one go".
+    files = [{"name": "V3 Core Focus Pilates Business Profile.pdf", "mimeType": "application/pdf", "modifiedTime": "2026-12-01"},
+             {"name": "V4 Core Focus Pilates Business Profile.pdf", "mimeType": "application/pdf", "modifiedTime": "2026-11-30"},
+             {"name": "P&L FY24.pdf", "mimeType": "application/pdf"}, {"name": "P&L FY25.pdf", "mimeType": "application/pdf"}]
+    chosen, skipped = documents.pick(files)
+    assert [f["name"] for f in chosen] == ["P&L FY24.pdf", "P&L FY25.pdf", "V4 Core Focus Pilates Business Profile.pdf"]
+    assert skipped == ["V3 Core Focus Pilates Business Profile.pdf (an older version)"]
+
+
+def test_a_pdf_too_big_to_send_is_read_as_words():
+    from pypdf import PdfWriter
+    import io
+
+    out = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    writer.write(out)
+    assert documents.pdf_words(out.getvalue()) == ""  # pictures only (here: nothing): no words to read

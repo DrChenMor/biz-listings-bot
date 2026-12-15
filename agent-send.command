@@ -2,6 +2,7 @@
 # The broker agent's live send: the first enquiries queued on the Deal desk ("Ask the agent to send"), through each
 # listing's form, in a browser window on this Mac. If a site shows a security check, the window waits 10 minutes for a
 # person. Needs BUYER_PROFILE in .env. Writes to logs/agent-send.log.
+# The scheduled launch (com.dealdesk.agent-send.plist) runs it at 10am, 2pm and 6pm.
 # A one-off launch at a set time (~/Library/LaunchAgents/com.dealdesk.agent-send-once.plist) removes itself after running.
 cd "$(dirname "$0")" || exit 1
 mkdir -p logs
@@ -17,7 +18,7 @@ until curl -s -m 10 -o /dev/null "${SUPABASE_URL:-https://supabase.com}"; do
   if [ "$waited" -ge 600 ]; then echo "$(date '+%H:%M') still no internet after 10 minutes: nothing sent"; exit 1; fi
   sleep 30; waited=$((waited + 30))
 done
-AGENT_LIVE=yes .venv/bin/python -m bizbot agent-send --limit "${AGENT_SEND_LIMIT:-2}"
+AGENT_LIVE=yes .venv/bin/python -m bizbot agent-send --limit "${AGENT_SEND_LIMIT:-4}"
 echo "==== $(date '+%H:%M') done"
 once=~/Library/LaunchAgents/com.dealdesk.agent-send-once.plist
 if [ -f "$once" ]; then

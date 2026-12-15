@@ -7,7 +7,8 @@ It only looks again when something changed (a new email, a task, a stage or note
 """
 import hashlib
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 from .. import gemini
 from ..budget import BudgetBlocked
@@ -27,8 +28,11 @@ Answer with JSON only:
 {{"where": one or two short plain sentences: where the deal stands and what happens next,
  "waiting_on": "tom" (Tom needs to do or decide something) | "broker" | "seller" | "nobody",
  "tom_next": what Tom needs to do next in a few words, or "",
- "stage": the stage the story shows the deal has reached,
+ "stage": the stage the story shows the deal has reached (First meet means a meeting with the owner is booked for a set
+ day or has happened: asking for a meeting is not enough),
  "met_owner": true if Tom has already met the owner or seller,
+ "meeting_on": "YYYY-MM-DD" if the story shows a meeting with the owner booked or held on a set day (in Tom's notes or
+ the emails; today is {today}, dates are Australian, day first), else null,
  "latest_needs_answer": true only if the latest email to Tom asks him something he hasn't answered yet (a "no problem,
  talk soon" or "thanks, let us know" needs no answer),
  "stale": [{{"id": task id, "why": short reason}}] for open tasks that no longer fit, such as asking Tom to answer an
@@ -66,7 +70,8 @@ def run(db, ask=gemini.ask, limit: int = 60) -> int:
 
 
 def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
-    answer = ask(db, "Deal tracker", gemini.READ, PROMPT.format(stages=", ".join(story.STAGES)) + brain.rules(db, "Deal tracker") + "\n\n" + text,
+    today = datetime.now(ZoneInfo("Australia/Perth")).date()
+    answer = ask(db, "Deal tracker", gemini.READ, PROMPT.format(stages=", ".join(story.STAGES), today=today.isoformat()) + brain.rules(db, "Deal tracker") + "\n\n" + text,
                  max_output=900, business_id=business_id)
     now = datetime.now(timezone.utc).isoformat()
     tracking = facts["tracking"]
@@ -76,10 +81,18 @@ def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
     fields = {"where_now": where + (f" Tom next: {tom_next}." if tom_next and waiting == "tom" else ""),
               "waiting_on": waiting, "where_at": now}
 
+    # A booked meeting goes on the desk, so the after-meeting agent asks Tom how it went after that day, not before.
+    booked = _day(answer.get("meeting_on"))
+    if booked and not tracking.get("meeting_on"):
+        fields["meeting_on"] = booked.isoformat()
+        db.log(business_id, f"The tracker put the meeting on the desk: {booked.isoformat()}")
     # An early stage moves on when the emails show it. Never back, never past First meet: later stages are Tom's call.
+    # First meet only once a meeting is booked or held: asking for one isn't enough (Tom's note).
     shown = answer.get("stage")
-    if answer.get("met_owner") and story.stage_index(shown) < story.stage_index("First meet"):
+    if (answer.get("met_owner") or booked or tracking.get("meeting_on")) and story.stage_index(shown) < story.stage_index("First meet"):
         shown = "First meet"
+    if shown == "First meet" and not (answer.get("met_owner") or booked or tracking.get("meeting_on")):
+        shown = None
     if shown in AUTO_STAGES and story.stage_index(shown) > story.stage_index(tracking.get("stage")):
         fields["stage"] = shown
         db.log(business_id, f"The tracker moved this to {shown}: {where}")
@@ -110,3 +123,10 @@ def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
     # The stamp after its own changes, so closing a task or moving the stage doesn't make it look again next run.
     db.patch("tracking", {"business_id": f"eq.{business_id}"}, {"where_stamp": stamp(story.tell(db, business_id)[1])})
     return answer
+
+
+def _day(value) -> date | None:
+    try:
+        return date.fromisoformat(str(value)[:10]) if value else None
+    except ValueError:
+        return None

@@ -3,11 +3,13 @@
  * follow-up is due, and how long businesses spend in each stage. No database here, so the tests run it straight in Node.
  */
 
-export type Button = { label: string; template: string | null; to: string };
+/** to: the stage the button moves the business to. null: it stays put (Meet only asks for a meeting: the business
+ * moves to First meet once a meeting is booked, from the deal card's meeting date or the tracker agent). */
+export type Button = { label: string; template: string | null; to: string | null };
 
 const BUTTONS: Record<string, Button> = {
   Shortlist: { label: "Interested", template: "interested", to: "Approached" },
-  "Documents in": { label: "Meet", template: "meet", to: "First meet" },
+  "Documents in": { label: "Meet", template: "meet", to: null },
   "First meet": { label: "Continue", template: "continue", to: "Deal analysis" },
   "Deal analysis": { label: "Bundle", template: null, to: "Deal bundle" },
   "Deal bundle": { label: "Pitch", template: "pitch", to: "Pitch / offer" },

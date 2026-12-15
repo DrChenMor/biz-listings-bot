@@ -57,6 +57,22 @@ def test_the_tracker_never_moves_a_deal_back_and_clears_answered_emails():
     assert closed["key"] == "reply:m1" and closed["status"] == "skipped"
 
 
+def test_asking_for_a_meeting_is_not_first_meet_but_a_booked_one_is():
+    # Tom's notes: Rockingham moved to First meet when only a meeting was asked for; KC Direct's 16 Dec meeting had no date.
+    db = f45()
+    db.tables["actions"].clear()
+    tracker.run(db, lambda *a, **k: {"where": "Tom asked for a meeting.", "waiting_on": "broker", "stage": "First meet",
+                                     "met_owner": False, "meeting_on": None, "stale": []})
+    t = db.tables["tracking"][0]
+    assert t["stage"] == "Documents in" and not t.get("meeting_on")
+    db = f45()
+    db.tables["actions"].clear()
+    tracker.run(db, lambda *a, **k: {"where": "Meeting booked for 16 Dec.", "waiting_on": "nobody", "stage": "First meet",
+                                     "met_owner": False, "meeting_on": "2026-12-16", "stale": []})
+    t = db.tables["tracking"][0]
+    assert t["stage"] == "First meet" and t["meeting_on"] == "2026-12-16"
+
+
 def test_after_meeting_the_analyst_asks_bundle_or_pass():
     db = f45(stage="Deal analysis")
     seen = []

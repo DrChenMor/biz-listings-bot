@@ -27,7 +27,9 @@ from .budget import BudgetBlocked
 
 log = logging.getLogger(__name__)
 
-AUTO_STAGES = ("Documents in", "First meet", "Deal analysis")
+# New or changed files in the folder are read by themselves at these stages (only when the files changed, so a quiet
+# deal costs nothing). Any stage: "Read them again" on the deal page.
+AUTO_STAGES = ("Documents in", "First meet", "Deal analysis", "Deal bundle", "Pitch / offer")
 EARLY_STAGES = ("Shortlist", "Approached", "NDA signed")
 ENQUIRY_RANK = ["Queued", "Sending", "Needs you", "Sent", "Replied", "NDA to sign", "NDA returned", "Documents in", "Evaluated"]
 PER_RUN = 3  # deals a run reads at most, so a folder of new deals is spread over a few runs
@@ -48,6 +50,8 @@ SKIP = re.compile(r"\bnda\b|non[- ]?disclosure|confidentiality (agreement|deed|u
 JUNK_PICTURE = re.compile(r"outlook|signature|banner|logo|^image\d*\.(png|jpe?g)$|^unnamed", re.I)
 SMALL_PICTURE = 60_000
 # Read first when there's more than fits.
+# "V3 Business Profile.pdf" and "V4 Business Profile.pdf" are one document: only the newest version is read.
+VERSION = re.compile(r"(^|[\s_(-])(v|ver|version)\s?\d+(\.\d+)?\b|\b(final|draft|updated|copy)\b|\(\d+\)", re.I)
 USEFUL = re.compile(r"\bim\b|memorandum|p ?& ?l|profit|loss|financ|tax return|balance|accounts?|lease|overview|summary"
                     r"|teaser|prospectus|sales|turnover|\bbas\b|payroll|asset", re.I)
 
@@ -143,16 +147,25 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
 
     files, texts, tokens, left_out, used = [], [], 0, list(skipped), 0
     for f in chosen:
+        as_text = False
         try:
             kind, content, cost = load(drive, f)
         except AgentError as e:
             left_out.append(f"{f['name']} ({e})")
             continue
         inline = sum(len(d) for _, d in files)
+        if kind == "application/pdf" and (tokens + cost > MAX_TOKENS or inline + len(content) > MAX_INLINE):
+            # Too big to send whole (a 24 MB profile, Tom's note): read its words instead, without the pictures.
+            words = pdf_words(content)
+            if words:
+                kind, content, cost = "text", words, len(words) // 3
+                as_text = True
         if tokens + cost > MAX_TOKENS or (kind != "text" and inline + len(content) > MAX_INLINE) \
                 or (kind == "text" and sum(len(t) for t in texts) + len(content) > MAX_TEXT):
             left_out.append(f"{f['name']} (too much to read in one go)")
             continue
+        if as_text:
+            left_out.append(f"{f['name']} (read its words only: too big to send with its pictures)")
         tokens += cost
         used += 1
         if kind == "text":
@@ -222,8 +235,28 @@ def pick(files: list[dict]) -> tuple[list[dict], list[str]]:
             chosen.append(f)
         else:
             skipped.append(f"{name} (can't read this kind of file)")
+    chosen, older = newest_versions(chosen)
+    skipped += [f"{name} (an older version)" for name in older]
     chosen.sort(key=lambda f: (not USEFUL.search(f["name"]), f["name"].lower()))
     return chosen, skipped
+
+
+def newest_versions(files: list[dict]) -> tuple[list[dict], list[str]]:
+    """One file per document: of files whose names differ only by a version (V3, V4, final, (1)), the newest."""
+    groups: dict[str, list[dict]] = {}
+    for f in files:
+        base = re.sub(r"\.[a-z0-9]+$", "", f.get("name", "").lower())
+        base = " ".join(re.sub(r"[^a-z0-9]+", " ", VERSION.sub(" ", base)).split())
+        groups.setdefault(base or f.get("name", ""), []).append(f)
+    kept, older = [], []
+    for group in groups.values():
+        def rank(f: dict) -> tuple:
+            found = re.search(r"(?:^|[\s_(-])(?:v|ver|version)\s?(\d+(?:\.\d+)?)\b", f.get("name", ""), re.I)
+            return (float(found.group(1)) if found else -1, f.get("modifiedTime") or "")
+        group.sort(key=rank, reverse=True)
+        kept.append(group[0])
+        older += [f["name"] for f in group[1:]]
+    return kept, older
 
 
 def readable(mime: str, name: str) -> bool:
@@ -278,6 +311,18 @@ def shrink_pdf(data: bytes, target: int) -> bytes:
         if len(small) <= target:
             return small
     return small if len(small) < len(data) else data
+
+
+def pdf_words(data: bytes) -> str:
+    """The words of a PDF, page by page, or "" when it's pictures only (a scan or a flipbook)."""
+    try:
+        from pypdf import PdfReader
+
+        pages = [(page.extract_text() or "").strip() for page in PdfReader(io.BytesIO(data)).pages]
+    except Exception:
+        return ""
+    words = "\n\n".join(f"[Page {i + 1}]\n{text}" for i, text in enumerate(pages) if text)
+    return words if len(words) > 1500 else ""
 
 
 def _text(words: str) -> tuple[str, str, int]:

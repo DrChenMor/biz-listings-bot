@@ -87,6 +87,8 @@ export async function reviewNewBusiness(id: string, choice: "interested" | "not"
     if (!t) await db().from("tracking").insert({ business_id: id, stage: "Shortlist", owner: who, updated_at: new Date().toISOString() });
   }
   await note(id, who, choice === "interested" ? "Interested: added to the Shortlist" : "Not for us");
+  // Interested means go: the starter agent sends the first enquiry, or asks Tom to.
+  if (choice === "interested") await startWorkflow("agent-replies.yml");
   await logTodo({ by: who, business_id: id, item_key: `new:${id}`, item_kind: "new_listing", event: "reviewed", title: name, detail: { choice } });
   revalidatePath("/");
 }

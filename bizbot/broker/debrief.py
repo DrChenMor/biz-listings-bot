@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import re
+from zoneinfo import ZoneInfo
 from datetime import date, datetime, timezone
 
 from .. import gemini
@@ -62,20 +63,26 @@ ASK_DETAIL = ("Paste your notes or the meeting transcript on the deal page (Afte
 
 def run(db, drive=None, ask=gemini.ask, today: date | None = None, limit: int = 6) -> int:
     """Debrief the deals that have new meeting notes. Returns how many it wrote."""
-    today = today or datetime.now(timezone.utc).date()
+    today = today or datetime.now(ZoneInfo("Australia/Perth")).date()
     written = 0
     for tracking in db.rows("tracking", archived_at="is.null", limit="500"):
         at = story.stage_index(tracking.get("stage"))
-        met = tracking.get("meeting_on") and str(tracking["meeting_on"])[:10] <= today.isoformat()
+        day = str(tracking.get("meeting_on") or "")[:10]
+        # The meeting has happened only once its day is over. No date means it isn't booked yet (Tom's notes: it asked
+        # how a meeting went that was only asked for, and one booked for next week).
+        met = bool(day) and day < today.isoformat()
+        business_id = tracking["business_id"]
+        if day and not met:
+            withdraw_early_asks(db, business_id, f"The meeting is on {day}: I'll ask after it.")
+        elif not day and tracking.get("stage") == "First meet":
+            withdraw_early_asks(db, business_id, "No meeting date yet: I'll ask once it's booked and has happened.")
         if not (AFTER <= at <= UNTIL or (met and at < AFTER and tracking.get("stage") != "Passed")):
             continue
-        business_id = tracking["business_id"]
         notes = db.rows("meeting_notes", business_id=f"eq.{business_id}", order="added_at")
         files = transcripts(drive, tracking) if drive else []
         if not notes and not files:
-            # Ask only while it's fresh: at First meet, or within two weeks of the meeting date. Older deals are left be.
-            recent = met and (today - date.fromisoformat(str(tracking["meeting_on"])[:10])).days <= 14
-            if tracking.get("stage") == "First meet" or recent:
+            # Ask only after the meeting, while it's fresh: within two weeks of its day. Older deals are left be.
+            if met and (today - date.fromisoformat(day)).days <= 14:
                 ask_for_notes(db, tracking)
             continue
         if written >= limit:
@@ -102,14 +109,23 @@ def transcripts(drive, tracking: dict) -> list[dict]:
 
 
 def ask_for_notes(db, tracking: dict) -> None:
-    """One task asking Tom how the meeting went, once the meeting date has passed (or the deal is at First meet)."""
+    """One task asking Tom how the meeting went, once per meeting, after its day."""
     business_id = tracking["business_id"]
-    if db.rows("actions", business_id=f"eq.{business_id}", key="eq.meeting_notes"):
+    key = f"meeting_notes:{str(tracking['meeting_on'])[:10]}"
+    if db.rows("actions", business_id=f"eq.{business_id}", key=f"eq.{key}"):
         return
     name = tracking.get("display_name") or (db.rows("businesses", id=f"eq.{business_id}") or [{}])[0].get("name", "the owner")
-    db.save("actions", {"business_id": business_id, "key": "meeting_notes", "kind": "ask", "proposed_by": "Agent",
+    db.save("actions", {"business_id": business_id, "key": key, "kind": "ask", "proposed_by": "Agent",
                         "title": ASK_TITLE.format(name=name[:80]), "detail": ASK_DETAIL,
                         "payload": {"kind": "meeting_notes"}}, "business_id,key")
+
+
+def withdraw_early_asks(db, business_id: str, why: str) -> None:
+    """An open "how did the meeting go" task from before the meeting is taken back, saying why."""
+    for a in db.rows("actions", business_id=f"eq.{business_id}", key="like.meeting_notes*", status="eq.open"):
+        db.patch("actions", {"id": f"eq.{a['id']}"}, {"status": "skipped", "decided_by": "Agent",
+                                                      "payload": {**(a.get("payload") or {}), "closed_why": why}})
+        db.log(business_id, f"The after-meeting agent took back \"{a['title']}\": {why}")
 
 
 def debrief(db, tracking: dict, notes: list[dict], files: list[dict], drive, ask) -> bool:
@@ -144,7 +160,7 @@ def debrief(db, tracking: dict, notes: list[dict], files: list[dict], drive, ask
     out = tidy(answer)
     db.save("debriefs", {"business_id": business_id, "summary": out, "stamp": stamp, "made_at": datetime.now(timezone.utc).isoformat(),
                          "applied_at": None, "applied_by": None}, "business_id")
-    db.patch("actions", {"business_id": f"eq.{business_id}", "key": "eq.meeting_notes", "status": "eq.open"}, {"status": "done", "decided_by": "Agent"})
+    db.patch("actions", {"business_id": f"eq.{business_id}", "key": "like.meeting_notes*", "status": "eq.open"}, {"status": "done", "decided_by": "Agent"})
     db.log(business_id, f"The after-meeting agent wrote the debrief ({len(out['analysis'])} Deal Analysis figures to check).")
     # The deal analyst reads the debrief in the story and asks Tom: build the bundle, ask for more, or pass.
     try:

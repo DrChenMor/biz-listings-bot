@@ -112,3 +112,22 @@ def test_a_listing_ending_now_gets_a_date_but_old_ones_do_not():
                 "d": {"status": "Removed", "ended_at": "2026-11-20"}}
     db_sync.note_changes(rows, existing, "now")
     assert [r["ended_at"] for r in rows] == ["now", None, "2026-11-20", None]
+
+
+def test_tom_s_mark_follows_the_business_to_the_listing_shown():
+    # Tom's note, 15 Dec: Busselton Cleaning (Not for us on bsale) came back Not reviewed on another site, and the
+    # First Aid RTO he marked Interested on bsale came back on SEEK after the bsale ad ended.
+    rows = [
+        {"id": "cre:1", "kind": "sale", "site": "CRE", "status": "Active", "name": "Busselton Cleaning Business 15+ Years", "price": 269000, "same_as": None},
+        {"id": "bsale:1", "kind": "sale", "site": "bsale", "status": "Active", "name": "Busselton Cleaning Business 15+ Years", "price": 269000, "same_as": "cre:1"},
+        {"id": "bsale:2", "kind": "sale", "site": "bsale", "status": "Removed", "name": "Current First Aid Rto. Registration (ref: 1593p)", "price": 150000, "same_as": None},
+        {"id": "seek:2", "kind": "sale", "site": "SEEK Business", "status": "Active", "name": "Current First Aid RTO. Registration (REF: 1593P)", "price": 150000, "same_as": None},
+        {"id": "seek:3", "kind": "sale", "site": "SEEK Business", "status": "Active", "name": "Another cafe in Perth", "price": 1, "same_as": None},
+    ]
+    reviews = [{"business_id": "bsale:1", "mark": "Not for us", "marked_by": "Tom", "marked_at": "2026-12-12"},
+               {"business_id": "bsale:2", "mark": "Interested", "marked_by": "Tom", "marked_at": "2026-12-12"}]
+    carried = {r["business_id"]: r["mark"] for r in db_sync.carry_marks(rows, reviews)}
+    assert carried == {"cre:1": "Not for us", "seek:2": "Interested"}
+    # A listing with its own mark keeps it.
+    reviews.append({"business_id": "cre:1", "mark": "Seen", "marked_by": "Chen", "marked_at": "2026-12-01"})
+    assert "cre:1" not in {r["business_id"] for r in db_sync.carry_marks(rows, reviews)}

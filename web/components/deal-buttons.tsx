@@ -67,7 +67,7 @@ export async function DealButtonsCard({ business, tracking }: { business: Busine
       {button ? (
         <>
           <p className="lsub">{button.template
-            ? `${button.label} opens the ${templateName(button.template)} email for you to check and send, and moves this to ${button.to}.`
+            ? `${button.label} opens the ${templateName(button.template)} email for you to check and send${button.to ? `, and moves this to ${button.to}` : ". It moves to First meet once the meeting is booked"}.`
             : `${button.label} moves this to ${button.to}. Fill in the Deal bundle worksheet and take it to Natasha.`}</p>
           {preview ? <Preview c={preview} /> : null}
           {problem ? <Problem text={problem} business={business} /> : null}
@@ -79,10 +79,10 @@ export async function DealButtonsCard({ business, tracking }: { business: Busine
         </>
       ) : <p className="lsub">No button at {tracking.stage}: use the stage menu below.</p>}
 
-      {tracking.stage === "First meet" ? (
+      {["NDA signed", "Documents in", "First meet"].includes(tracking.stage) ? (
         <form action={setMeeting} className="actions" style={{ marginTop: 12 }}>
           <input type="hidden" name="id" value={business.id} />
-          <label className="field">Meeting on<input className="input" type="date" name="meeting_on" defaultValue={tracking.meeting_on ?? ""} /></label>
+          <label className="field">{tracking.stage === "First meet" ? "Meeting on" : "Meeting booked for"}<input className="input" type="date" name="meeting_on" defaultValue={tracking.meeting_on ?? ""} /></label>
           <button type="submit" className="btn">Save</button>
         </form>
       ) : null}

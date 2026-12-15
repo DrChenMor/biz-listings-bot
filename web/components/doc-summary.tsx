@@ -75,13 +75,13 @@ export async function DocSummary({ id, folder }: { id: string; folder: string | 
           ) : null}
         </>
       ) : (
-        <p className="lsub">Gemini reads the IM, P&amp;Ls, tax returns and lease in the Drive folder and writes a summary here, with where each figure came from. Deals at Documents in are read by themselves.</p>
+        <p className="lsub">Gemini reads the IM, P&amp;Ls, tax returns and lease in the Drive folder and writes a summary here, with where each figure came from. New files in the deal's Drive folder are read by themselves within about 30 minutes, from Documents in to Pitch / offer.</p>
       )}
       {folder && !asked ? (
         <form action={requestRead}>
           <input type="hidden" name="id" value={id} />
           <SaveButton className="btn">{evaluation ? "Read them again" : "Read the documents"}</SaveButton>
-          <span className="lsub"> About 2 to 10 cents a deal, inside the AI budget.</span>
+          <span className="lsub"> Added a file? It's read by itself within about 30 minutes, or press this to read now. About 2 to 10 cents a deal.</span>
         </form>
       ) : null}
     </section>

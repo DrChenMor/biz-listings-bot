@@ -18,12 +18,27 @@ ANSWER = {"how_it_went": "Kez was open — keen to sell.", "learned": [{"fact": 
           "analysis": {"turnover_annual": {"value": "620000", "source": "meeting notes"}, "made_up_row": {"value": "1", "source": "x"}}}
 
 
-def test_with_no_notes_it_asks_tom_once():
-    db = deal()
+def test_with_no_notes_it_asks_tom_once_after_the_meeting_day():
+    db = deal(meeting_on="2026-12-12")
     debrief.run(db, ask=lambda *a, **k: AssertionError("no AI"), today=date(2026, 12, 14))
     debrief.run(db, ask=lambda *a, **k: AssertionError("no AI"), today=date(2026, 12, 14))
-    asks = [a for a in db.tables["actions"] if a["key"] == "meeting_notes"]
+    asks = [a for a in db.tables["actions"] if a["key"].startswith("meeting_notes")]
     assert len(asks) == 1 and "F45 Booragoon" in asks[0]["title"]
+
+
+def test_no_ask_before_the_meeting_or_without_a_date():
+    # Tom's notes: it asked about a meeting booked for 16 Dec, and about one only asked for.
+    for meeting_on in ("2026-12-16", "2026-12-14", None):
+        db = deal(meeting_on=meeting_on)
+        debrief.run(db, ask=lambda *a, **k: AssertionError("no AI"), today=date(2026, 12, 14))
+        assert not db.tables["actions"], meeting_on
+
+
+def test_an_early_ask_is_taken_back():
+    db = deal(meeting_on="2026-12-16")
+    db.tables["actions"].append({"id": 7, "business_id": "seek:1", "key": "meeting_notes", "status": "open", "title": "How did it go?"})
+    debrief.run(db, ask=lambda *a, **k: AssertionError("no AI"), today=date(2026, 12, 14))
+    assert db.tables["actions"][0]["status"] == "skipped" and "16" in db.tables["actions"][0]["payload"]["closed_why"]
 
 
 def test_old_deals_past_first_meet_are_left_alone():
@@ -33,10 +48,10 @@ def test_old_deals_past_first_meet_are_left_alone():
 
 
 def test_notes_make_one_debrief_and_the_analyst_follows(monkeypatch):
-    db = deal()
+    db = deal(meeting_on="2026-12-12")
     db.tables["meeting_notes"].append({"id": 1, "business_id": "seek:1", "notes": "Met Kez. Rent 6.5k a month. Turnover about 620k.",
                                        "added_by": "Tom", "added_at": "2026-12-14", "met_on": "2026-12-12"})
-    db.tables["actions"].append({"business_id": "seek:1", "key": "meeting_notes", "status": "open"})
+    db.tables["actions"].append({"business_id": "seek:1", "key": "meeting_notes:2026-12-12", "status": "open"})
     handed, asked = [], []
     monkeypatch.setattr(debrief.analyst, "review", lambda db_, bid, summary, stamp, ask: handed.append(stamp))
 

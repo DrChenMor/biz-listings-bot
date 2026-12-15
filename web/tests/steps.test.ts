@@ -5,7 +5,7 @@ import { STAGES } from "../lib/stages.ts";
 
 test("each stage's button moves the business on and names its email", () => {
   assert.deepEqual(buttonFor("Shortlist"), { label: "Interested", template: "interested", to: "Approached" });
-  assert.deepEqual(buttonFor("Documents in"), { label: "Meet", template: "meet", to: "First meet" });
+  assert.deepEqual(buttonFor("Documents in"), { label: "Meet", template: "meet", to: null });
   assert.deepEqual(buttonFor("First meet"), { label: "Continue", template: "continue", to: "Deal analysis" });
   assert.deepEqual(buttonFor("Deal analysis"), { label: "Bundle", template: null, to: "Deal bundle" });
   assert.deepEqual(buttonFor("Deal bundle"), { label: "Pitch", template: "pitch", to: "Pitch / offer" });

@@ -31,3 +31,28 @@ export async function startWorkflow(file: string): Promise<{ started: boolean; p
     return { started: false, problem: e instanceof Error ? e.message : String(e) };
   }
 }
+
+const WAKE_EVERY_MINUTES = 30;
+
+/**
+ * The agents' heartbeat. GitHub's own 30-minute timer for agent-replies.yml often fires only a few times a day, so the
+ * email copier in Tom's Gmail (every 5 minutes, through /api/drafts) calls this: once 30 minutes have passed since the
+ * last wake, it starts the agents. The time is kept in settings, so two calls a second apart start one run.
+ */
+export async function wakeAgentsIfDue(): Promise<void> {
+  if (!canStartBot()) return;
+  const { db } = await import("./db");
+  const { data } = await db().from("settings").select("value").eq("key", "agents_woken_at").maybeSingle();
+  if (data && Date.now() - Date.parse(data.value) < WAKE_EVERY_MINUTES * 60_000) return;
+  const now = new Date().toISOString();
+  // Claim this wake first: only the call whose update finds the old time starts the run.
+  const claim = data
+    ? await db().from("settings").update({ value: now, updated_at: now, updated_by: "Heartbeat" }).eq("key", "agents_woken_at").eq("value", data.value).select("key")
+    : await db().from("settings").insert({ key: "agents_woken_at", value: now, updated_by: "Heartbeat" }).select("key");
+  if (claim.error || !claim.data?.length) return;
+  const woke = await startWorkflow("agent-replies.yml");
+  if (woke.problem) {
+    const { logEvent } = await import("./log");
+    await logEvent("problem", "Couldn't wake the agents on their 30-minute heartbeat", woke.problem, "Heartbeat", "/api/drafts");
+  }
+}

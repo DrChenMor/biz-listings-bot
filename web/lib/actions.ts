@@ -432,6 +432,8 @@ export async function setReview(id: string, mark: string): Promise<string> {
     : await reviews.upsert({ business_id: id, mark, marked_by: who, marked_at: new Date().toISOString() });
   if (error) throw new Error(error.message);
   await note(id, who, mark === "Not reviewed" ? "Cleared the review mark" : `Marked ${mark}`);
+  // Interested means go: the starter agent (bizbot/broker/starter.py) sends the first enquiry, or asks Tom to.
+  if (mark === "Interested") await startWorkflow("agent-replies.yml");
   return mark;
 }
 
@@ -550,7 +552,8 @@ export async function pressButton(form: FormData): Promise<void> {
   // The stage's email opens at once in the Send now window, like the decision buttons' emails.
   const template = await buttonTemplate(button.template);
   const draft = template ? await proposeEmail(id, template, `Send this ${DEFAULT_TEMPLATES[template]?.name.toLowerCase() ?? "email"}?`) : null;
-  await moveTo(id, button.to, who);
+  if (button.to) await moveTo(id, button.to, who);
+  else if (button.label === "Meet") await saveTracking(id, { status_note: "Asked for a meeting", status_note_at: new Date().toISOString(), status_note_by: who });
   await note(id, who, `Pressed ${button.label}`);
   const [path, hash] = back(form, link(id)).split("#");
   redirect(`${path}${draft ? `${path.includes("?") ? "&" : "?"}compose=${draft}` : ""}${hash ? `#${hash}` : ""}`);
@@ -591,6 +594,9 @@ export async function setMeeting(form: FormData): Promise<void> {
   const day = String(form.get("meeting_on") || "") || null;
   await saveTracking(id, { meeting_on: day });
   await note(id, who, day ? `First meeting on ${day}` : "Cleared the meeting date");
+  // A booked meeting is what First meet means: the business moves there now, not when the meeting was asked for.
+  const { data: t } = await db().from("tracking").select("stage").eq("business_id", id).maybeSingle();
+  if (day && t && STAGES.indexOf(t.stage) < STAGES.indexOf("First meet")) await moveTo(id, "First meet", who);
   redirect(link(id));
 }
 
@@ -872,6 +878,12 @@ async function decisionEmail(id: string, choice: string, missing: string[] = [])
 /** An email from Tom's template, saved for the Send now window (nothing goes until Tom presses Send). Its id, or null. */
 async function proposeEmail(id: string, template: string, question: string, extra: Record<string, string> = {}): Promise<number | null> {
   try {
+    // Never the same email twice (Rockingham, 14 Dec: Meet and the analyst's "Let's meet" both sent one to Bonza). One
+    // of this kind already waiting opens again; one already on its way or sent this week means no new one.
+    const since = new Date(Date.now() - 7 * 864e5).toISOString();
+    const { data: same } = await db().from("drafts").select("id, status").eq("business_id", id).eq("template", template)
+      .in("status", ["proposed", "queued", "sending", "in_gmail", "sent"]).gte("made_at", since).order("id", { ascending: false }).limit(1);
+    if (same?.length) return same[0].status === "proposed" ? same[0].id : null;
     const c = await compose(id, template, extra);
     const { data, error } = await db().from("drafts").insert({
       business_id: id, template, recipients: c.to, subject: c.subject, body: c.body, thread_id: c.thread_id,

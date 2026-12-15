@@ -1,4 +1,4 @@
-"""No reply after 5 days: the agent queues the enquiry again by itself, then hands the deal to Tom."""
+"""No reply: the agent queues follow-ups on the desk's schedule by itself, then hands the deal to Tom."""
 from datetime import datetime, timezone
 
 from bizbot.broker import followups
@@ -7,19 +7,26 @@ from test_replies import FakeDb
 NOW = datetime(2026, 12, 20, 2, tzinfo=timezone.utc)
 
 
-def desk():
+def desk(site="bsale", **tracking):
     db = FakeDb()
-    db.tables["tracking"].append({"business_id": "bsale:1", "stage": "Approached", "archived_at": None})
+    db.tables["tracking"].append({"business_id": "bsale:1", "stage": "Approached", "archived_at": None,
+                                  "approached_on": "2026-12-12", **tracking})
+    db.tables["businesses"].append({"id": "bsale:1", "site": site, "url": "https://bsale.example/1", "status": "Active", "kind": "sale"})
     db.add("enquiries", {"business_id": "bsale:1", "status": "Sent", "sent_at": "2026-12-12T02:00:00Z", "follow_ups": 0})
     return db
 
 
-def test_no_reply_in_5_days_queues_the_enquiry_again_once():
+def test_no_reply_in_5_days_queues_follow_up_1_once():
     db = desk()
-    assert followups.run(db, NOW) == (1, 0)
+    assert followups.run(db, datetime(2026, 12, 17, 2, tzinfo=timezone.utc)) == (1, 0)
     e = db.tables["enquiries"][0]
     assert e["status"] == "Queued" and e["follow_ups"] == 1
     assert followups.run(db, NOW) == (0, 0)  # queued, not sent yet: nothing more
+
+
+def test_not_yet_5_days():
+    db = desk()
+    assert followups.run(db, datetime(2026, 12, 15, tzinfo=timezone.utc)) == (0, 0)
 
 
 def test_a_reply_means_no_follow_up():
@@ -28,25 +35,40 @@ def test_a_reply_means_no_follow_up():
     assert followups.run(db, NOW) == (0, 0)
 
 
-def test_after_the_second_try_tom_gets_it_once():
+def test_follow_up_2_on_day_12_counting_tom_s_hand_follow_up():
+    # Tom's screenshot: approached 26 days ago, followed up by hand 4 days ago, the desk said "Follow-up 2 is due".
+    db = FakeDb()
+    db.tables["tracking"].append({"business_id": "bsale:2", "stage": "Approached", "archived_at": None,
+                                  "approached_on": "2026-11-19", "followed_up_on": "2026-12-11"})
+    db.tables["businesses"].append({"id": "bsale:2", "site": "bsale", "url": "https://bsale.example/2", "status": "Active"})
+    assert followups.run(db, datetime(2026, 12, 14, tzinfo=timezone.utc)) == (0, 0)  # only 3 days since Tom's
+    assert followups.run(db, datetime(2026, 12, 15, tzinfo=timezone.utc)) == (1, 0)
+    e = db.tables["enquiries"][0]
+    assert e["status"] == "Queued" and e["follow_ups"] == 2 and e["asked_by"] == "Agent"
+
+
+def test_after_the_last_follow_up_tom_gets_it_once():
     db = desk()
-    db.tables["enquiries"][0].update(follow_ups=1, sent_at="2026-12-13T02:00:00Z")
+    db.tables["enquiries"][0].update(follow_ups=3, sent_at="2026-12-10T02:00:00Z")
     assert followups.run(db, NOW) == (0, 1)
-    assert db.tables["actions"][0]["title"].startswith("No reply after two enquiries")
+    assert db.tables["actions"][0]["title"].startswith("No reply after all the follow-ups")
     assert followups.run(db, NOW) == (0, 0)
 
 
-def test_tom_s_own_web_enquiry_gets_an_agent_follow_up():
-    db = FakeDb()
-    db.tables["tracking"].append({"business_id": "bsale:2", "stage": "Approached", "archived_at": None, "approached_on": "2026-12-10"})
-    db.tables["businesses"].append({"id": "bsale:2", "site": "bsale", "url": "https://bsale.example/2", "status": "Active"})
-    assert followups.run(db, NOW) == (1, 0)
-    assert db.tables["enquiries"][0]["follow_ups"] == 1 and db.tables["enquiries"][0]["status"] == "Queued"
+def test_a_site_the_agent_cannot_use_stays_tom_s():
+    db = desk(site="SEEK Business")
+    assert followups.run(db, NOW) == (0, 0)
 
 
-def test_not_yet_5_days():
+def test_a_stopped_enquiry_is_not_sent_again():
     db = desk()
-    assert followups.run(db, datetime(2026, 12, 15, tzinfo=timezone.utc)) == (0, 0)
+    db.tables["enquiries"][0]["status"] = "Needs you"
+    assert followups.run(db, NOW) == (0, 0)
+
+
+def test_tom_s_recent_note_holds_it():
+    db = desk(status_note_at="2026-12-18T01:00:00Z")
+    assert followups.run(db, NOW) == (0, 0)
 
 
 def test_a_follow_up_enquiry_says_it_is_one():

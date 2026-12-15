@@ -44,10 +44,15 @@ def sync(cfg: Config, store) -> int:
         tracked = {t["business_id"] for t in _check(db.get("/tracking", params={"select": "business_id"})).json()}
         mark_copies(rows, tracked)
         note_changes(rows, _existing(db), started)
+        reviews = _check(db.get("/reviews", params={"select": "business_id,mark,marked_by,marked_at"})).json()
         for start in range(0, len(rows), BATCH):
             _send(db, "/businesses?on_conflict=id", [{**row, "on_sheet": True, "synced_at": started} for row in rows[start: start + BATCH]])
         _check(db.patch("/businesses", params={"synced_at": f"lt.{started}"}, json={"on_sheet": False}))
         _send(db, "/site_runs?on_conflict=site", latest_runs(store))
+        carried = carry_marks(rows, reviews)
+        if carried:  # never over a mark someone set on that listing
+            _check(db.post("/reviews", json=carried, headers={"Prefer": "resolution=ignore-duplicates,return=minimal"}))
+            log.info("Carried %d review marks to the listing shown for the same business", len(carried))
     log.info("Sent %d businesses to the database", len(rows))
     return len(rows)
 
@@ -164,6 +169,46 @@ def same_business(rows: list[dict], keep: set[str]) -> dict[str, str]:
         main = min(group, key=lambda r: (r["id"] not in keep, r["first_seen"] or "9999", r["id"]))
         copies.update({r["id"]: main["id"] for r in group if r is not main})
     return copies
+
+
+def carry_marks(rows: list[dict], reviews: list[dict]) -> list[dict]:
+    """Tom's mark on one listing of a business is his mark on the business.
+
+    Find shows one listing per business, and which one can change between runs (a new site lists it, or the one shown
+    ends), so a "Not for us" or "Interested" on another copy came back as Not reviewed (Tom's note, 15 Dec). Here the
+    listing shown gets the newest mark from its copies. A listing that ended passes its mark to the live listing with
+    the same title and price on another site. Returns the review rows to add; a listing that has its own mark keeps it.
+    """
+    marks = {r["business_id"]: r for r in reviews if r.get("mark")}
+    if not marks:
+        return []
+    by_id = {r["id"]: r for r in rows}
+    group: dict[str, list[str]] = {}
+    for r in rows:
+        main = r.get("same_as") or r["id"]
+        group.setdefault(main, []).append(r["id"])
+    live = [r for r in rows if r.get("kind") == "sale" and r.get("status") != "Removed" and not r.get("same_as")]
+    by_title: dict[str, list[dict]] = {}
+    for r in live:
+        by_title.setdefault(_plain_title(r["name"]), []).append(r)
+    for business_id in marks:
+        ended = by_id.get(business_id)
+        if not ended or ended.get("status") != "Removed" or ended.get("kind") != "sale" or len(_plain_title(ended["name"]).split()) < 3:
+            continue
+        for r in by_title.get(_plain_title(ended["name"]), []):
+            close = not (ended.get("price") and r.get("price")) or abs(ended["price"] - r["price"]) <= max(1000, 0.02 * r["price"])
+            if r["site"] != ended["site"] and close:
+                group.setdefault(r["id"], []).append(business_id)
+    carried = []
+    for main, members in group.items():
+        if main in marks or main not in by_id:
+            continue
+        found = [marks[m] for m in members if m in marks]
+        if found:
+            newest = max(found, key=lambda m: m.get("marked_at") or "")
+            carried.append({"business_id": main, "mark": newest["mark"], "marked_by": newest.get("marked_by"),
+                            "marked_at": newest.get("marked_at")})
+    return carried
 
 
 def _plain_title(title: str) -> str:
