@@ -91,8 +91,15 @@ def _send(db: Database, page, enquiry: dict, buyer: Buyer, live: bool) -> None:
     message = fit_message(message, MAX_MESSAGE.get(business.get("site") or ""))
     # Never retried from here, so a crash after pressing send can't contact a broker twice.
     db.set_status(enquiry, "Sending", message=message)
-    outcome = forms.approach(page, business["url"], {**buyer.form_fields(enquiry["id"]), "message": message}, live,
-                             judge=page_judge(db, business["id"]))
+    try:
+        outcome = forms.approach(page, business["url"], {**buyer.form_fields(enquiry["id"]), "message": message}, live,
+                                 judge=page_judge(db, business["id"]))
+    except Exception as e:
+        # The browser stopped partway (closed, or a click timed out): it may or may not have gone, so it's never retried.
+        # Tom gets it as a task, to check the listing and send it himself only if it didn't go (log, 16 Dec: eight sat at
+        # "Sending" with nothing on his list).
+        db.set_status(enquiry, "Needs you", f"{UNSURE} ({type(e).__name__})")
+        raise
     sent = {"sent_at": datetime.now(timezone.utc).isoformat()} if outcome.status == "Sent" else {}
     db.set_status(enquiry, outcome.status, outcome.detail, **sent)
     if sent and own:
@@ -365,6 +372,9 @@ STUCK = ("Needs you", "Stopped")
 SEND_TASK = "send_form"
 
 
+UNSURE = "The browser stopped partway through the form, so it may or may not have gone. Check the listing first, and send it only if it didn't"
+
+
 def stuck_tasks(db: Database) -> tuple[int, int]:
     """No enquiry stays stuck where Tom can't see it (Tom's note, 16 Dec: "1 waiting" on the Pipeline, nothing on Today).
     An enquiry the Sender couldn't finish (a check only a person can do, a site rule) becomes one task on Tom's list:
@@ -372,6 +382,11 @@ def stuck_tasks(db: Database) -> tuple[int, int]:
     he has, the desk records the send like the Sender would; if the Sender gets it through first, the task closes itself.
     Returns (tasks made, sends recorded)."""
     made = recorded = 0
+    # A send that stopped without a word (the Mac run was closed or crashed) is as stuck as one that asked for help.
+    hour_ago = (datetime.now(timezone.utc).timestamp() - 3600)
+    for e in db.rows("enquiries", status="eq.Sending"):
+        if datetime.fromisoformat(str(e.get("updated_at")).replace("Z", "+00:00")).timestamp() < hour_ago:
+            db.set_status(e, "Needs you", UNSURE)
     open_tasks = {}
     for a in db.rows("actions", kind="eq.ask", key="like.send:*"):
         open_tasks[a["key"]] = a

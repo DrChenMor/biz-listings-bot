@@ -52,3 +52,15 @@ def test_the_task_closes_itself_when_the_sender_gets_it_through():
     db.tables["enquiries"][0]["status"] = "Sent"
     agent.stuck_tasks(db)
     assert db.tables["actions"][0]["status"] == "done"
+
+
+def test_a_send_stuck_at_sending_for_an_hour_becomes_toms_task_never_a_retry():
+    # The Mac log, 16 Dec: runs crashed partway ("browser has been closed") and eight enquiries sat at Sending.
+    from bizbot.broker import agent
+    db = stuck_desk()
+    e = db.tables["enquiries"][0]
+    e.update(status="Sending", updated_at="2026-12-16T01:00:00+00:00", detail="")
+    agent.stuck_tasks(db)
+    assert e["status"] == "Needs you" and "may or may not have gone" in e["detail"]
+    task = db.tables["actions"][0]
+    assert task["key"].startswith("send:") and "Check the listing first" in task["detail"]
