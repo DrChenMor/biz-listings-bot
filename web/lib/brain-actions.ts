@@ -5,7 +5,7 @@ import { requireUser } from "./auth";
 import { db } from "./db";
 
 /** The agents a rule can be for (the names they use for the AI budget), plus every agent. */
-const AGENTS = ["all", "Mail sorter", "Reply reader", "Reply writer", "NDA check", "Document reader", "Deal analyst", "Deal tracker", "Meeting analyst", "Task router", "Inbox agent"];
+const AGENTS = ["all", "Mail sorter", "Reply reader", "Reply writer", "NDA check", "Document reader", "Deal analyst", "Deal tracker", "Meeting analyst", "Task router", "Margaret"];
 
 const back = (hash = "rules") => redirect(`/lessons?saved=1#${hash}`);
 const clean = (text: FormDataEntryValue | null, max = 300) => String(text ?? "").replace(/\s+/g, " ").replace(/[—–]/g, ",").trim().slice(0, max);
@@ -67,7 +67,7 @@ export async function forgetLesson(form: FormData): Promise<void> {
 
 /**
  * 👍 or "Not right" on an agent's story (components/story-card.tsx). It's a lesson for the agent that did the last
- * step: the inbox secretary reads its latest ones before every decision, and the weekly coach turns repeats into rules.
+ * step: Margaret, the inbox secretary, reads its latest ones before every decision, and the weekly coach turns repeats into rules.
  */
 export async function storyFeedback(form: FormData): Promise<void> {
   const who = await requireUser();

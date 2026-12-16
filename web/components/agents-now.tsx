@@ -74,7 +74,7 @@ export async function AgentsNow() {
               {stuck ? <> <Link href="/agent">{stuck} need you</Link> (a security check or a form it couldn&apos;t finish).</> : null}</p>
           </details>
           <details className="an-agent">
-            <summary><span className={inboxProblem?.value ? "an-dot late" : "an-dot"} aria-hidden="true" /><b>Inbox agent</b>
+            <summary><span className={inboxProblem?.value ? "an-dot late" : "an-dot"} aria-hidden="true" /><b>Margaret</b> <span className="an-sub">inbox secretary</span>
               <span className="an-sum">{inboxProblem?.value ? "paused" : "every 5 minutes"}</span><span className="sr-arrow" aria-hidden="true">›</span></summary>
             <p>Reads each broker email, tells you only what needs you, saves the documents into the deal&apos;s Drive folder for the
               document reader, and tidies Gmail.

@@ -272,7 +272,7 @@ def agent_replies() -> int:
             ("reply reader", lambda: f"Read {replies.run(db)} new replies."),
             ("sent check", lambda: f"The sent check read {sentcheck.run(db)} copies of sent enquiries."),
             ("tracker", lambda: f"The tracker looked again at {tracker.run(db)} deals that changed."),
-            ("inbox secretary", lambda: f"The inbox secretary planned {secretary.run(db)} new emails."),
+            ("Margaret", lambda: f"Margaret, the inbox secretary, planned {secretary.run(db)} new emails."),
             ("next steps", lambda: f"Proposed {replies.after_done(db)} next steps after Tom's done tasks."),
             ("task router", lambda: routed_words(router.run(db))),
             ("follow-ups", lambda: "Queued {} follow-up enquiries; {} deals with no reply after all the follow-ups went to Tom.".format(*followups.run(db))),

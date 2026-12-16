@@ -1,5 +1,5 @@
 /**
- * The inbox agent: one job, looking after each broker email once it's on the desk. Every 5 minutes (the Gmail
+ * Margaret, the inbox agent: one job, looking after each broker email once it's on the desk. Every 5 minutes (the Gmail
  * copier's call is its heartbeat) it takes a few emails and, for each one:
  *  1. Files its attachments into the deal's Drive folder, making the folder first if the deal has none (the copier
  *     only saves files when a folder already exists), and hands them to the document reader.
@@ -35,7 +35,7 @@ export function mailTitle(m: { sender: string | null; attachments: string[] | nu
 }
 
 async function step(m: Mail, text: string, state: "done" | "working" | "waiting" | "stuck" = "done"): Promise<void> {
-  await db().from("activity").insert({ business_id: m.business_id, who: "Agent", agent: "Inbox agent", text,
+  await db().from("activity").insert({ business_id: m.business_id, who: "Agent", agent: "Margaret", text,
     story: story(m), story_title: mailTitle(m), state });
 }
 
@@ -45,19 +45,19 @@ export async function runInboxAgentIfDue(): Promise<void> {
   if (data && Date.now() - Date.parse(data.value) < EVERY_MINUTES * 60_000) return;
   const now = new Date().toISOString();
   const claim = data
-    ? await db().from("settings").update({ value: now, updated_at: now, updated_by: "Inbox agent" }).eq("key", "inbox_agent_at").eq("value", data.value).select("key")
-    : await db().from("settings").insert({ key: "inbox_agent_at", value: now, updated_by: "Inbox agent" }).select("key");
+    ? await db().from("settings").update({ value: now, updated_at: now, updated_by: "Margaret" }).eq("key", "inbox_agent_at").eq("value", data.value).select("key")
+    : await db().from("settings").insert({ key: "inbox_agent_at", value: now, updated_by: "Margaret" }).select("key");
   if (claim.error || !claim.data?.length) return;
   try {
     await runInboxAgent();
   } catch (e) {
-    if (!(e instanceof DriveDisconnected)) await logEvent("problem", "The inbox agent stopped", e instanceof Error ? e.message : String(e), "Inbox agent");
+    if (!(e instanceof DriveDisconnected)) await logEvent("problem", "Margaret (the inbox agent) stopped", e instanceof Error ? e.message : String(e), "Margaret");
     // A setup problem (the Gmail API switched off) is the same every run: it pauses an hour and says so in the corner box.
     if (isSetupProblem(e)) {
       const now = new Date().toISOString();
       await db().from("settings").upsert([
-        { key: "inbox_agent_at", value: new Date(Date.now() + 56 * 60_000).toISOString(), updated_by: "Inbox agent" },
-        { key: "inbox_agent_problem", value: e instanceof Error ? e.message.slice(0, 300) : String(e), updated_at: now, updated_by: "Inbox agent" },
+        { key: "inbox_agent_at", value: new Date(Date.now() + 56 * 60_000).toISOString(), updated_by: "Margaret" },
+        { key: "inbox_agent_problem", value: e instanceof Error ? e.message.slice(0, 300) : String(e), updated_at: now, updated_by: "Margaret" },
       ]);
     }
     return;
@@ -155,7 +155,7 @@ async function file(m: Mail, deal: Deal | undefined, wake: Set<string>): Promise
       : `The ${inFolder === 1 ? "file is" : `${inFolder} files are`} in the Drive folder`);
     if (tooBig.length) await step(m, `Left ${tooBig.join(", ")} in Gmail: too big to copy. Drag it into the folder if it matters`, "waiting");
     if (inFolder) {
-      await db().from("read_requests").upsert({ business_id: deal.id, requested_by: "Inbox agent", requested_at: new Date().toISOString(), story: story(m) });
+      await db().from("read_requests").upsert({ business_id: deal.id, requested_by: "Margaret", requested_at: new Date().toISOString(), story: story(m) });
       await step(m, "Handed them to the document reader (within 30 minutes)", "working");
       wake.add(deal.id);
     }
@@ -216,7 +216,7 @@ async function noticeReturns(): Promise<void> {
       const t = await threadState(m.thread_id);
       if (!t.inInbox || t.lastId !== m.gmail_id) continue; // still out, or a newer email brought it back
       await db().from("mail").update({ gmail_done: "returned" }).eq("gmail_id", m.gmail_id).eq("business_id", m.business_id);
-      await db().from("agent_lessons").insert({ business_id: m.business_id, kind: "Inbox agent", answer: "no", decided_by: "Tom",
+      await db().from("agent_lessons").insert({ business_id: m.business_id, kind: "Margaret", answer: "no", decided_by: "Tom",
         question: `Moved "${m.subject ?? "an email"}" from ${(m.sender ?? "").replace(/\s*<.*/, "")} out of the inbox (${m.plan?.about ?? "no plan"})`,
         note: "Tom put it back in his inbox: he wanted to see it" });
       await step(m, "You put it back in your inbox, so I'll keep emails like this in front of you");
@@ -233,6 +233,6 @@ async function startedAt(): Promise<string> {
   const { data } = await db().from("settings").select("value").eq("key", "inbox_agent_since").maybeSingle();
   if (data?.value) return data.value;
   const now = new Date().toISOString();
-  await db().from("settings").insert({ key: "inbox_agent_since", value: now, updated_by: "Inbox agent" });
+  await db().from("settings").insert({ key: "inbox_agent_since", value: now, updated_by: "Margaret" });
   return now;
 }

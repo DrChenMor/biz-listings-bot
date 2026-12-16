@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 
 # The agents a rule can be for, by the names they use for the AI budget.
 AGENTS = ("Mail sorter", "Reply reader", "Reply writer", "NDA check", "Document reader", "Deal analyst", "Deal tracker",
-          "Meeting analyst", "Inbox agent", "Task router")
+          "Meeting analyst", "Margaret", "Task router")
 
 
 def rules(db, agent: str) -> str:

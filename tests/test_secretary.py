@@ -1,4 +1,4 @@
-"""The inbox secretary decides each new email like Tom's secretary, tells him in his voice, and learns from his answers."""
+"""Margaret, the inbox secretary, decides each new email like Tom's secretary, tells him in his voice, and learns from his answers."""
 from datetime import datetime, timezone
 
 from bizbot.broker import secretary
@@ -31,7 +31,7 @@ def test_documents_are_covered_by_the_agents_and_tom_gets_a_note_not_a_task():
     assert secretary.run(db, ask, NOW) == 1
     assert m["plan"]["needs_tom"] is False and db.tables["actions"] == []
     step = db.tables["activity"][-1]
-    assert step["agent"] == "Inbox agent" and step["story"] == "mail:m1" and step["state"] == "done"
+    assert step["agent"] == "Margaret" and step["story"] == "mail:m1" and step["state"] == "done"
     assert "Jo sent the IM" in step["text"]
     assert secretary.run(db, ask, NOW) == 0 and len(calls) == 1  # each email planned once
 
@@ -79,8 +79,8 @@ def test_an_archived_deal_is_skipped():
 
 def test_it_writes_in_tom_s_style_and_learns_from_his_rules_and_answers():
     db = desk("Approached")
-    db.tables["agent_rules"] = [{"agent": "Inbox agent", "rule": "Always show me emails from Seale & Associates", "status": "active"}]
-    db.tables["agent_lessons"] = [{"kind": "Inbox agent", "answer": "no", "question": "Moved Jo's price drop out of the inbox",
+    db.tables["agent_rules"] = [{"agent": "Margaret", "rule": "Always show me emails from Seale & Associates", "status": "active"}]
+    db.tables["agent_lessons"] = [{"kind": "Margaret", "answer": "no", "question": "Moved Jo's price drop out of the inbox",
                                    "note": "price changes always need me", "at": "2026-12-15T00:00:00Z"}]
     email(db)
     ask, calls = says(note="Jo sent the IM — it's filed.")

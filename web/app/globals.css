@@ -989,3 +989,4 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .team-did { margin: 6px 0 0; padding: 6px 9px; border-radius: 9px; background: #f6f4fd; font-size: 12.5px; }
 .team-did span { color: var(--quiet); }
 @media (prefers-reduced-motion: reduce) { .an-panel { animation: none; } }
+.an-sub { font-weight: 400; font-size: 12px; color: var(--quiet); margin-left: 4px; }

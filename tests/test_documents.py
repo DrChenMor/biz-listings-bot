@@ -235,7 +235,7 @@ def test_a_pdf_too_big_to_send_is_read_as_words():
 def test_a_server_hiccup_keeps_the_request_and_makes_no_task(monkeypatch):
     from bizbot.broker import AgentError
     db = desk()
-    db.tables["read_requests"].append({"business_id": "bsale:1", "requested_by": "Inbox agent", "story": "mail:m1"})
+    db.tables["read_requests"].append({"business_id": "bsale:1", "requested_by": "Margaret", "story": "mail:m1"})
 
     def blip(*a, **k):
         raise AgentError("The database refused that (HTTP 522): <!DOCTYPE html><html><body>Connection timed out</body></html>")

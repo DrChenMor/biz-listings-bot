@@ -1,4 +1,4 @@
-"""The inbox secretary: the brain of the inbox agent. One job: for each new email on a deal, decide like Tom's
+"""Margaret, Tom's inbox secretary: the brain of the inbox agent. One job: for each new email on a deal, decide like Tom's
 secretary would, and tell him in his own words.
 
 For every new broker email on a deal on the desk (after the mail sorter and the reply reader have had it), it reads
@@ -25,12 +25,12 @@ from .replies import AUTOMATIC, mail_story, mail_title
 
 log = logging.getLogger(__name__)
 
-AGENT = "Inbox agent"
+AGENT = "Margaret"
 PERTH = ZoneInfo("Australia/Perth")
 DAYS = 3  # only email this recent gets a plan: never Tom's whole history
 PER_RUN = 15
 
-PROMPT = """You are Tom's inbox secretary. Tom buys small businesses in Western Australia; brokers email him about the
+PROMPT = """You are Margaret, Tom's inbox secretary. Tom buys small businesses in Western Australia; brokers email him about the
 deals he's looking at. What the agents can do: save files attached to an email, or shared as a Dropbox or Google Drive
 link, into the deal's Drive folder, and read them; draft replies that wait for Tom's yes; follow up; sign a plain
 confidentiality form on a broker's website. What they can't: log in to a data room or broker portal, accept a calendar
