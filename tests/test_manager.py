@@ -67,3 +67,21 @@ def test_desk_wide_question_rule_and_deal_task():
     assert db.tables["agent_rules"][0]["rule"] == "Never follow up on a weekend."
     assert db.tables["actions"][0]["business_id"] == "cre:2" and db.tables["actions"][0]["proposed_by"] == "Tom"
     assert manager.desk_asks(db, ask, NOW) == 0
+
+
+def test_the_broker_from_the_ad_and_toms_contact_note_become_contacts_once():
+    # Tom's note, 16 Dec: he typed "Contact BR (Martin) - (08) 6316 3090" into notes by hand.
+    from bizbot.broker import manager
+    db = FakeDb()
+    db.tables["tracking"] = [
+        {"business_id": "a", "stage": "Approached", "status_note": "Contact BR (Martin) - (08) 6316 3090"},
+        {"business_id": "b", "stage": "Shortlist", "status_note": None},
+    ]
+    db.tables["businesses"] = [{"id": "a", "seller": "Gold Coast Business Brokers", "phone": "0756196863", "email": None},
+                               {"id": "b", "seller": "X", "phone": "0400000000", "email": None}]
+    db.tables["contacts"] = [{"business_id": "a", "email": "martin@x.com.au", "phone": "+61 8 6316 3090", "name": "Martin"}]
+    db.tables.setdefault("activity", [])
+    assert manager.contacts_from_ads(db) == 1, "the ad's broker; Martin is already there by his number"
+    assert manager.contacts_from_ads(db) == 0, "once"
+    added = [c for c in db.tables["contacts"] if c.get("added_by")]
+    assert [(c["name"], c["phone"]) for c in added] == [("Gold Coast Business Brokers", "0756196863")]

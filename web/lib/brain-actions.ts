@@ -82,6 +82,10 @@ export async function storyFeedback(form: FormData): Promise<void> {
   if (businessId && story) {
     await db().from("activity").insert({ business_id: businessId, who, agent: who, story, state: "done",
       text: good ? "said this was right 👍" : `said this wasn't right${why ? `: ${why}` : ""}. The agents learn from it.` });
+  } else if (businessId && !good) {
+    // "Not right" on a note, a stage or a filed email: on the deal's history, with what it was about.
+    await db().from("activity").insert({ business_id: businessId, who,
+      text: `Not right: ${clean(form.get("question"), 160)}${why ? `. Why: ${why}` : ""}. The agents learn from it.` });
   }
   const { headers } = await import("next/headers");
   const from = (await headers()).get("referer");

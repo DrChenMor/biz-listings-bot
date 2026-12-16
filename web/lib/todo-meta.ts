@@ -71,6 +71,9 @@ export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null
         return { ...base, group: "reply", tone: "orange", tag: "Send it yourself", title: w.title, sub: w.detail, agentKind,
           quick: links[0] ? { label: "Open the listing's form", href: links[0].url, outside: true } : null };
       }
+      if (agentKind === "calendar_add") {
+        return { ...base, group: "other", tone: "mint", tag: "Calendar", title: w.title, sub: w.detail, agentKind };
+      }
       if (agentKind === "read_failed") return { ...base, group: "other", tone: "pink", tag: "The agent is stuck", title: w.title, sub: w.detail, agentKind };
       const read = /^Documents read:\s*(.+?)\.?\s*(Check the summary)?\.?$/i.exec(w.title);
       if (read) {

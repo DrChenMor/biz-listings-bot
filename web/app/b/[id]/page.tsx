@@ -24,6 +24,7 @@ import { addNote, archiveBusiness, deleteBusiness, restoreBusiness, setNextStep 
 import { requireUser } from "@/lib/auth";
 import { tomsFollowUps, waitingFor } from "@/lib/waiting-load";
 import { Business, BY_HAND, db, Fact, link, nameOf, routeClass, Tracking, when } from "@/lib/db";
+import { NotRight } from "@/components/not-right";
 
 export const dynamic = "force-dynamic";
 
@@ -69,7 +70,11 @@ export default async function BusinessPage({ params, searchParams }: {
           <h1>{name}</h1>
           {name !== b.name ? <p className="headline">Listed as: {b.name}</p> : null}
           {tracking && !tracking.archived_at ? <div style={{ margin: "6px 0 10px", maxWidth: 560 }}>
-            <StatusNote id={b.id} note={tracking.status_note ?? null} at={tracking.status_note_at ?? null} by={tracking.status_note_by ?? null} /></div> : null}
+            <StatusNote id={b.id} note={tracking.status_note ?? null} at={tracking.status_note_at ?? null} by={tracking.status_note_by ?? null} />
+            <span className="notright-line">
+              <NotRight business={b.id} agent="Deal tracker" item={`The note: ${tracking.status_note ?? "(none)"}`} label="The note isn't right?" hint="What's wrong with the note?" />
+              <NotRight business={b.id} agent="Deal tracker" item={`The stage: ${tracking.stage}`} label="The stage isn't right?" hint="What's wrong with the stage? e.g. no documents yet" />
+            </span></div> : null}
           <p className="lede" style={{ marginBottom: 8 }}>{[b.types[0], b.suburb, b.status].filter(Boolean).join(" · ")}</p>
           <span className="actions"><span className={routeClass(b.route)}>{b.route}</span><ReviewMark key={mark} id={b.id} mark={mark} name={name} /></span>
         </div>

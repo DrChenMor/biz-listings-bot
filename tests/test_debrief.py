@@ -96,3 +96,16 @@ def test_a_pitch_meeting_at_a_later_stage_is_asked_about_too():
     debrief.run(db, ask=lambda *a, **k: AssertionError("no AI"), now=datetime(2026, 12, 18, 13, 45, tzinfo=meetings.PERTH))
     assert db.tables["actions"][0]["key"] == "meeting_notes:2026-12-18"
     assert db.tables["actions"][0]["title"].endswith("say how to proceed")
+
+
+def test_a_meeting_still_to_come_is_offered_for_toms_calendar_once():
+    from bizbot.broker import meetings
+    db = FakeDb()
+    db.tables["actions"] = []
+    m = {"day": "2026-12-18", "time": "13:00", "kind": "pitch", "with": "Shalee"}
+    assert meetings.propose_calendar(db, "pf", "Pilates Fit", m, date(2026, 12, 16))
+    assert not meetings.propose_calendar(db, "pf", "Pilates Fit", m, date(2026, 12, 16)), "once"
+    assert not meetings.propose_calendar(db, "pf", "Pilates Fit", {**m, "day": "2026-12-15"}, date(2026, 12, 16)), "not a past one"
+    task = db.tables["actions"][0]
+    assert task["title"] == "Add it to your calendar: Pitch meeting: Pilates Fit with Shalee, Fri 18 Dec at 13:00"
+    assert task["payload"]["kind"] == "calendar_add" and task["payload"]["time"] == "13:00"

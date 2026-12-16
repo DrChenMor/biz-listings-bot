@@ -94,6 +94,10 @@ def problems(db, now: datetime) -> list[dict]:
     if links:
         found.append({"key": "links_failed", "kind": "stuck", "agent": "Link fetcher",
                       "what": f"{len(links)} linked files couldn't be saved to Drive in the last 3 days"})
+    wrong = db.rows("agent_lessons", answer="eq.no", at=f"gt.{(now - timedelta(days=1)).isoformat()}", select="id,kind")
+    if wrong:
+        found.append({"key": "not_right", "kind": "ops", "agent": "Tom",
+                      "what": f"said {len(wrong)} things weren't right in the last day: the agents learn from them; see the Lessons page"})
     return found
 
 

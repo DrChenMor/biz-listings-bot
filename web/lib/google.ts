@@ -421,3 +421,25 @@ export async function calendarEvents(fromDay: string, days: number): Promise<Cal
     };
   });
 }
+
+/**
+ * A meeting Tom agreed to, in his calendar (the agent asked first: he pressed "Add it to my calendar"). One hour from
+ * its time, or the whole day when no time is known. Nothing is added when his calendar already has an event that day
+ * at that time or naming the deal: then that event's link comes back.
+ */
+export async function addCalendarEvent(m: { day: string; time?: string | null; title: string; deal: string; details?: string }):
+  Promise<{ link: string; existed: boolean }> {
+  const events = await calendarEvents(m.day, 1);
+  const words = m.deal.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3);
+  const same = events.find((e) => e.day === m.day && ((m.time && e.time === m.time) || words.some((w) => e.title.toLowerCase().includes(w))));
+  if (same) return { link: same.link, existed: true };
+  const start = m.time ? { dateTime: `${m.day}T${m.time}:00+08:00`, timeZone: "Australia/Perth" } : { date: m.day };
+  const end = m.time
+    ? { dateTime: new Date(Date.parse(`${m.day}T${m.time}:00+08:00`) + 3600_000).toISOString(), timeZone: "Australia/Perth" }
+    : { date: new Date(Date.parse(`${m.day}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10) };
+  const made = await (await google("https://www.googleapis.com/calendar/v3/calendars/primary/events", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ summary: m.title, description: m.details ?? "", start, end }),
+  })).json();
+  return { link: made.htmlLink ?? "https://calendar.google.com/", existed: false };
+}

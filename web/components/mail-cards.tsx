@@ -3,6 +3,7 @@ import { addContact, linkUnmatched, removeContact } from "@/lib/actions";
 import { suggestBusinesses } from "@/lib/suggest";
 import { db, when } from "@/lib/db";
 import { followUpLink } from "@/lib/mail";
+import { NotRight } from "@/components/not-right";
 
 type Mail = { gmail_id: string; sent_at: string; sender: string | null; recipients: string | null; subject: string | null; body: string | null; incoming: boolean; attachments: string[] };
 
@@ -72,6 +73,8 @@ export async function CommunicationCard({ id }: { id: string }) {
           <div className="writing">{m.body}</div>
           <p><Link className="qbtn" href={`/mail/${m.gmail_id}`}>Open the whole email</Link></p>
           {m.attachments?.length ? <p className="lsub">Attached: {m.attachments.join(", ")}. Saved in the Drive folder.</p> : null}
+          <NotRight business={id} agent="Mail sorter" item={`Filed on this deal: ${m.subject ?? "an email"} (${m.gmail_id})`}
+            label="Not right? (wrong deal, wrong files)" hint="What's wrong? e.g. it's about another deal" />
         </details>
       ))}
     </section>

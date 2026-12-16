@@ -1114,3 +1114,10 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .devtask-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .devtask-buttons form { display: inline; }
 .bm-state { stroke: #fff; stroke-width: 2; }
+
+/* "Not right" on anything an agent did (17 Dec) */
+.notright-open { background: none; border: 0; padding: 0; font-size: 12px; color: var(--muted, #6b6880); text-decoration: underline dotted; cursor: pointer; }
+.notright-open:hover { color: #c22; }
+.notright { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.notright .input { flex: 1 1 220px; }
+.notright-line { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }

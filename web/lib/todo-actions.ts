@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "./auth";
 import { db, link } from "./db";
+import { addCalendarEvent } from "./google";
 import { startWorkflow } from "./github";
 import { logEvent } from "./log";
 import { logTodo } from "./todo-log";
@@ -42,6 +43,19 @@ export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next
     const gmail = (act?.payload as { gmail_id?: string } | null)?.gmail_id;
     if (gmail) await db().from("mail").update({ checked: decision === "done" ? "this" : "other", checked_at: new Date().toISOString() })
       .eq("gmail_id", gmail).eq("business_id", ref.id);
+  }
+  // "Add it to my calendar": the meeting goes into Tom's Google Calendar (unless it's there already).
+  if (ask && ref.agentKind === "calendar_add" && decision === "done") {
+    const { data: act } = await db().from("actions").select("payload").eq("id", Number(ask[1])).maybeSingle();
+    const p = (act?.payload ?? {}) as { day?: string; time?: string | null; event_title?: string; deal?: string; with?: string };
+    if (p.day && p.event_title) {
+      try {
+        const made = await addCalendarEvent({ day: p.day, time: p.time, title: p.event_title, deal: p.deal ?? "", details: `From the Deal desk: ${link(ref.id)}` });
+        await note(ref.id, who, made.existed ? `The meeting was already in the calendar: ${made.link}` : `Added the meeting to the calendar: ${made.link}`);
+      } catch (e) {
+        await logEvent("problem", "Couldn't add the meeting to the calendar", e instanceof Error ? e.message : String(e), who, link(ref.id));
+      }
+    }
   }
   await note(ref.id, who, `${decision === "done" ? "Done" : "Not needed"}: ${ref.title}${reason ? `. Why: ${reason}` : ""}`);
   // The reason goes in the learning log with the task's name, so the agents (and we) see what went wrong.

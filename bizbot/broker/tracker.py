@@ -103,6 +103,8 @@ def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
     # Every meeting with its time, at any stage (Tom's note, 16 Dec: Pilates Fit's pitch meeting on the 18th was missing).
     for m in meetings.add(db, business_id, answer.get("meetings") or [], today):
         db.log(business_id, f"Put the {m['kind']} on the desk: {meetings.label(m)}" + (f" with {m['with']}" if m.get("with") else ""), agent="Tracker")
+        name = tracking.get("display_name") or (db.rows("businesses", id=f"eq.{business_id}", select="name") or [{}])[0].get("name") or "the deal"
+        meetings.propose_calendar(db, business_id, name, m, today)
     # An early stage moves on when the emails show it. Never back, never past First meet: later stages are Tom's call.
     # First meet only once a meeting is booked or held: asking for one isn't enough (Tom's note).
     shown = answer.get("stage")

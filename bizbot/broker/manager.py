@@ -50,12 +50,53 @@ Answer with JSON only:
 def run(db, ask=gemini.ask, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     counts = {"replaced": one_ask_per_question(db, now), "passes": after_toms_changes(db, now),
-              "next_steps": toms_next_steps(db, now), "answered": 0}
+              "next_steps": toms_next_steps(db, now), "contacts": contacts_from_ads(db), "answered": 0}
     try:
         counts["answered"] = desk_asks(db, ask, now)
     except BudgetBlocked:
         log.info("The AI budget said no, so the general manager left Tom's questions for the next run.")
     return counts
+
+
+TOMS_CONTACT = re.compile(r"contact\s+(?:br|broker)?\s*\(([^)]{2,40})\)\s*[-–:,]?\s*(\+?[\d][\d ()]{7,16}\d)", re.I)
+_digits = lambda phone: re.sub(r"\D", "", phone or "")[-9:]  # 08 6316 3090 and +61 8 6316 3090 are one number
+
+
+def contacts_from_ads(db) -> int:
+    """Every deal Tom approached has its broker as a contact (Tom's note, 16 Dec: he typed "Contact BR (Martin) - (08)
+    6316 3090" into notes by hand): the name, phone and email on the listing, and a contact Tom wrote in a note, once
+    each. With the broker's email a contact, their replies file on the deal by themselves."""
+    tracked = [t for t in db.rows("tracking", archived_at="is.null", select="business_id,stage,status_note")
+               if t.get("stage") not in (None, "Shortlist", "Passed")]
+    if not tracked:
+        return 0
+    ids = [t["business_id"] for t in tracked]
+    have: dict[str, list[dict]] = {}
+    for c in db.rows("contacts", business_id=f"in.({','.join(ids)})", select="business_id,email,phone,name"):
+        have.setdefault(c["business_id"], []).append(c)
+    ads = {b["id"]: b for b in db.rows("businesses", id=f"in.({','.join(ids)})", select="id,seller,phone,email")}
+    added = 0
+    for t in tracked:
+        bid = t["business_id"]
+        known = have.setdefault(bid, [])
+        found = []
+        ad = ads.get(bid) or {}
+        if ad.get("phone") or ad.get("email"):
+            found.append({"name": (ad.get("seller") or "The broker")[:80], "phone": (ad.get("phone") or "").strip() or None,
+                          "email": (ad.get("email") or "").strip().lower() or None, "added_by": "From the ad"})
+        note = TOMS_CONTACT.search(t.get("status_note") or "")
+        if note:
+            found.append({"name": note.group(1).strip(), "phone": note.group(2).strip(), "email": None, "added_by": "From Tom's note"})
+        for c in found:
+            same = any((c["email"] and (k.get("email") or "").lower() == c["email"]) or (c["phone"] and _digits(k.get("phone")) == _digits(c["phone"]))
+                       for k in known)
+            if same:
+                continue
+            db.add("contacts", {"business_id": bid, "role": "Broker", **c})
+            known.append(c)
+            db.log(bid, f"Added {c['name']} to the contacts {c['added_by'].lower()}: {c['phone'] or c['email']}", agent=AGENT)
+            added += 1
+    return added
 
 
 def _close(db, action: dict, why: str, now: datetime) -> None:

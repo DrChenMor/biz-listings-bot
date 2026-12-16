@@ -76,6 +76,26 @@ def ends(m: dict) -> datetime:
     return datetime.combine(date.fromisoformat(m["day"]), start, PERTH) + ASK_AFTER
 
 
+KIND_WORD = {"first meet": "Meeting", "pitch": "Pitch meeting", "call": "Call", "visit": "Visit", "meeting": "Meeting"}
+
+
+def propose_calendar(db, business_id: str, name: str, m: dict, today: date) -> bool:
+    """A meeting still to come: a task for Tom's yes to put it in his Google Calendar (the website adds it, or finds it
+    there already). Once a meeting."""
+    if m["day"] < today.isoformat():
+        return False
+    key = f"calendar:{m['day']}"
+    if db.rows("actions", business_id=f"eq.{business_id}", key=f"eq.{key}"):
+        return False
+    title = f"{KIND_WORD.get(m.get('kind') or 'meeting', 'Meeting')}: {name}" + (f" with {m['with']}" if m.get("with") else "")
+    db.save("actions", {"business_id": business_id, "key": key, "kind": "ask", "proposed_by": "Agent", "status": "open",
+                        "title": f"Add it to your calendar: {title}, {label(m)}"[:200],
+                        "detail": "Press it and the meeting goes into your Google Calendar (if it isn't there already).",
+                        "payload": {"kind": "calendar_add", "day": m["day"], "time": m.get("time"), "event_title": title[:120],
+                                    "deal": name[:80], "with": m.get("with") or ""}}, "business_id,key")
+    return True
+
+
 def label(m: dict) -> str:
     d = date.fromisoformat(m["day"])
     return f"{d:%a} {d.day} {d:%b}" + (f" at {m['time']}" if m.get("time") else "")

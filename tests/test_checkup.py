@@ -9,7 +9,7 @@ NOW = datetime(2026, 12, 17, 4, 0, tzinfo=timezone.utc)  # noon in Perth
 
 def desk():
     db = FakeDb()
-    for t in ("app_log", "enquiries", "mail", "drafts", "link_saves", "settings"):
+    for t in ("app_log", "enquiries", "mail", "drafts", "link_saves", "settings", "agent_lessons"):
         db.tables.setdefault(t, [])
     return db
 
