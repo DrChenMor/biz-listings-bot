@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "./auth";
 import { db, link } from "./db";
 import { addCalendarEvent } from "./google";
-import { startWorkflow } from "./github";
+import { startWorkflow, wakeAgentsNow } from "./github";
 import { logEvent } from "./log";
 import { logTodo } from "./todo-log";
 
@@ -64,6 +64,9 @@ export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next
   if (ask && decision === "done" && next) {
     const started = await startWorkflow("agent-replies.yml");
     if (started.problem) await logEvent("error", `Couldn't start the agent's next step: ${started.problem}`, ref.id, who, link(ref.id));
+  } else if (decision !== "done") {
+    // "Not needed": the agents take back what hangs on it now, not at the next half hour.
+    await wakeAgentsNow(who, link(ref.id)).catch(() => {});
   }
   refresh(ref.id);
 }

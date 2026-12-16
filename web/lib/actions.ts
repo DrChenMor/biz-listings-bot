@@ -11,7 +11,7 @@ import { binFile, connection, createFolder, createGoogleFile, disconnect, DriveD
 import { isKind, SHEETS, worksheetHtml } from "./worksheets";
 import { logEvent } from "./log";
 import { queueFlipbook } from "./flipbook-queue";
-import { startFlipbookBot, startWorkflow } from "./github";
+import { startFlipbookBot, startWorkflow, wakeAgentsNow } from "./github";
 import { logTodo } from "./todo-log";
 import { sendApproved } from "./send-now";
 import { BUYER_FIELDS } from "./buyer-fields";
@@ -57,6 +57,7 @@ async function moveTo(id: string, stage: string, who: string, extra: Record<stri
   else if (!extra.approached_on && data?.approached_on) delete change.approached_on;
   await saveTracking(id, change);
   await note(id, who, `Moved to ${stage}`);
+  await wakeAgentsNow(who, link(id)).catch(() => {});
 }
 
 /** Where a form came from, so a button on the Pipeline keeps the view that was open. Only pages on this site. */
@@ -653,6 +654,7 @@ export async function saveStatusNote(id: string, text: string): Promise<{ ok: bo
     .eq("business_id", id).select("business_id");
   if (error || !data?.length) return { ok: false, problem: error?.message ?? "This business isn't in the pipeline." };
   await note(id, who, note_ ? `Status: ${note_}` : "Cleared the status note");
+  await wakeAgentsNow(who, link(id)).catch(() => {});
   return { ok: true, at, by: who };
 }
 

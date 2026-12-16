@@ -40,19 +40,32 @@ const WAKE_EVERY_MINUTES = 30;
  * last wake, it starts the agents. The time is kept in settings, so two calls a second apart start one run.
  */
 export async function wakeAgentsIfDue(): Promise<void> {
+  await wake("agents_woken_at", WAKE_EVERY_MINUTES, "Heartbeat", "Couldn't wake the agents on their 30-minute heartbeat", "/api/drafts");
+}
+
+/**
+ * Tom changed something the agents react to (a stage, the status note, a task he said wasn't needed): they run now,
+ * not at the next half hour. At most one start a minute; GitHub keeps one run going and one waiting, and a run that
+ * is starting reads the desk after its first minute, so a burst of edits is all seen.
+ */
+export async function wakeAgentsNow(who: string, path: string): Promise<void> {
+  await wake("agents_nudged_at", 1, who, "Couldn't start the agents after Tom's change", path);
+}
+
+async function wake(key: string, minutes: number, who: string, problem: string, path: string): Promise<void> {
   if (!canStartBot()) return;
   const { db } = await import("./db");
-  const { data } = await db().from("settings").select("value").eq("key", "agents_woken_at").maybeSingle();
-  if (data && Date.now() - Date.parse(data.value) < WAKE_EVERY_MINUTES * 60_000) return;
+  const { data } = await db().from("settings").select("value").eq("key", key).maybeSingle();
+  if (data && Date.now() - Date.parse(data.value) < minutes * 60_000) return;
   const now = new Date().toISOString();
   // Claim this wake first: only the call whose update finds the old time starts the run.
   const claim = data
-    ? await db().from("settings").update({ value: now, updated_at: now, updated_by: "Heartbeat" }).eq("key", "agents_woken_at").eq("value", data.value).select("key")
-    : await db().from("settings").insert({ key: "agents_woken_at", value: now, updated_by: "Heartbeat" }).select("key");
+    ? await db().from("settings").update({ value: now, updated_at: now, updated_by: who }).eq("key", key).eq("value", data.value).select("key")
+    : await db().from("settings").insert({ key, value: now, updated_by: who }).select("key");
   if (claim.error || !claim.data?.length) return;
   const woke = await startWorkflow("agent-replies.yml");
   if (woke.problem) {
     const { logEvent } = await import("./log");
-    await logEvent("problem", "Couldn't wake the agents on their 30-minute heartbeat", woke.problem, "Heartbeat", "/api/drafts");
+    await logEvent("problem", problem, woke.problem, who, path);
   }
 }
