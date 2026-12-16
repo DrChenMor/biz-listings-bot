@@ -27,7 +27,10 @@ _NEW_STATUSES = ("Queued", "Sending", "Stopped", "Closed")
 
 def send_queued(db: Database, live: bool, limit: int | None = None) -> int:
     """One pulse: a few enquiries, oldest first, each to a different site, with a short human pause between them."""
-    queued = _spread(db.rows("enquiries", status="eq.Queued", order="requested_at", limit="200"), db, limit or SEND_LIMIT)
+    rows = db.rows("enquiries", status="eq.Queued", order="requested_at", limit="200")
+    # A correction goes before new enquiries: the broker already has the wrong words.
+    rows.sort(key=lambda e: e.get("detail") != OWN_MESSAGE)
+    queued = _spread(rows, db, limit or SEND_LIMIT)
     if not queued:
         return 0
     from playwright.sync_api import sync_playwright
@@ -69,20 +72,34 @@ def _spread(queued: list[dict], db: Database, limit: int) -> list[dict]:
     return picked
 
 
+# An enquiry queued with this detail carries its own words in "message" (a correction Tom or Chen asked for): the
+# Sender adds the sign-off and sends it through the listing's form, broker already in touch or not.
+OWN_MESSAGE = "Own message"
+
+
 def _send(db: Database, page, enquiry: dict, buyer: Buyer, live: bool) -> None:
     business = db.rows("businesses", id=f"eq.{enquiry['business_id']}")[0]
     follow_up = bool(enquiry.get("follow_ups"))
-    if reason := _cannot_approach(business) or (_passed(db, business["id"]) if follow_up else _already_in_touch(db, business["id"])):
+    own = enquiry.get("detail") == OWN_MESSAGE and bool((enquiry.get("message") or "").strip())
+    if reason := _cannot_approach(business) or (None if own else _passed(db, business["id"]) if follow_up else _already_in_touch(db, business["id"])):
         db.set_status(enquiry, "Needs you", reason)
         return
-    message = enquiry_message(business, buyer, follow_up=follow_up)
+    if own:
+        message = "\n\n".join([enquiry["message"].strip(), buyer.sign_off.replace("\\n", "\n") or f"{buyer.name}\n{buyer.phone}"])
+    else:
+        message = enquiry_message(business, buyer, follow_up=follow_up)
     # Never retried from here, so a crash after pressing send can't contact a broker twice.
     db.set_status(enquiry, "Sending", message=message)
     outcome = forms.approach(page, business["url"], {**buyer.form_fields(enquiry["id"]), "message": message}, live,
                              judge=page_judge(db, business["id"]))
     sent = {"sent_at": datetime.now(timezone.utc).isoformat()} if outcome.status == "Sent" else {}
     db.set_status(enquiry, outcome.status, outcome.detail, **sent)
-    if sent:
+    if sent and own:
+        now = datetime.now(ZoneInfo("Australia/Perth"))
+        db.save("tracking", {"business_id": business["id"], "status_note": f"Correction sent by the agent on the site, {now.day} {now:%b}",
+                             "status_note_at": datetime.now(timezone.utc).isoformat(), "status_note_by": "Agent"}, "business_id")
+        db.log(business["id"], "Sent the correction through the listing's form", agent="Sender")
+    elif sent:
         _mark_tracking(db, business["id"], enquiry.get("follow_ups") or 0)
     elif outcome.status in ("Needs you", "Stopped"):
         which = f"Follow-up {enquiry['follow_ups']}" if enquiry.get("follow_ups") else "The first enquiry"

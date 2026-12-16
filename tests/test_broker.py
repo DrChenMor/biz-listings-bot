@@ -504,3 +504,16 @@ def test_a_site_that_keeps_putting_back_an_old_message_is_never_sent(browser):
 def test_a_site_that_puts_back_an_old_message_once_is_filled_again_and_sent(browser):
     page = open_page(browser, FORM.format(extra="") + _PUTS_BACK.format(times=1))
     assert forms.complete(page, ANSWERS, live=True).status == "Sent" and page.evaluate("window.sent")
+
+
+def test_an_enquiry_with_its_own_message_sends_those_words_even_when_already_in_touch(monkeypatch):
+    db = MemoryDatabase()
+    db.tables["tracking"].append({"business_id": BUSINESS["id"], "stage": "Approached"})
+    db.tables["mail"].append({"business_id": BUSINESS["id"], "incoming": False})
+    enquiry = db.add("enquiries", {"business_id": BUSINESS["id"], "status": "Queued", "follow_ups": 2,
+                                   "detail": agent.OWN_MESSAGE, "message": "Hi Jo,\n\nSorry, wrong listing.\n\nCheers,"})
+    typed = {}
+    monkeypatch.setattr(forms, "approach", lambda page, url, fields, *a, **k: typed.update(fields) or forms.Outcome("Sent", "Sent."))
+    agent._send(db, None, enquiry, TEST_BUYER, live=True)
+    assert enquiry["status"] == "Sent" and typed["message"].startswith("Hi Jo,\n\nSorry, wrong listing.\n\nCheers,\n\n")
+    assert db.saved["tracking"]["status_note"].startswith("Correction sent by the agent on the site")
