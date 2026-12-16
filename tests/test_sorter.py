@@ -127,3 +127,18 @@ def test_a_question_about_an_email_since_sorted_under_another_deal_is_closed():
     db.tables["actions"].append({"id": 66, "business_id": "cre:2021381453", "key": "which:m9", "status": "open", "title": 'Is "Updated IM - 847" about it?'})
     sorter.run(db, no_ai)
     assert db.tables["actions"][0]["status"] == "done"
+
+
+def test_a_link_that_redirects_somewhere_broken_is_skipped():
+    # Every cloud run crashed for a day on one broker's link: its redirect pointed at a bad address.
+    import httpx
+
+    class BadRedirects:
+        def get(self, url, **kw):
+            raise httpx.InvalidURL("For absolute URLs, path must be empty or begin with '/'")
+
+        def close(self):
+            pass
+    db = desk()
+    m = mail(db, "A business you might like", "Details here https://links.example.com/track/abc")
+    assert sorter.run(db, lambda *a, **k: {"business": "this", "why": "it is"}, http=BadRedirects()) == 1 and m["checked"]

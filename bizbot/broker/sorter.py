@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from .. import gemini
+from ..budget import BudgetBlocked
 from . import brain, story
 
 log = logging.getLogger(__name__)
@@ -110,7 +111,7 @@ def clues(mail: dict, folder: str | None, drive=None, http: httpx.Client | None 
         for url in links(mail.get("body") or "", mail.get("sender")):
             try:
                 words = page_start(http.get(url, timeout=20))
-            except httpx.HTTPError:
+            except (httpx.HTTPError, httpx.InvalidURL, ValueError):  # a dead or badly redirected link is just skipped
                 continue
             if words:
                 found.append(f"Link {httpx.URL(url).host}: {words}")
@@ -171,7 +172,9 @@ def run(db, ask=gemini.ask, limit: int = 80, drive=None, http: httpx.Client | No
             try:
                 sort(db, mail, deal, deals, ask, drive, http)
                 checked += 1
-            except gemini.GeminiError as e:
+            except BudgetBlocked:
+                raise
+            except Exception as e:  # noqa: BLE001 - one odd email mustn't stop the sorting, or the agents after it
                 log.info("The sorter couldn't read an email: %s", type(e).__name__)
     finally:
         if own:

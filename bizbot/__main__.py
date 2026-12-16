@@ -263,17 +263,32 @@ def agent_replies() -> int:
         except (SheetError, ValueError) as e:  # without Drive the sorter still reads the email and its links
             print(f"The sorter can't read attachments in Drive: {type(e).__name__}")
             drive = None
-        print(f"The mail sorter checked {sorter.run(db, drive=drive)} emails.")
-        print(f"Read {replies.run(db)} new replies.")
-        print(f"The tracker looked again at {tracker.run(db)} deals that changed.")
-        print(f"Proposed {replies.after_done(db)} next steps after Tom's done tasks.")
-        routed = router.run(db)
-        print("Tom's own tasks: " + ", ".join(f"{n} {kind}" for kind, n in routed.items() if n) if any(routed.values()) else "No new tasks from Tom.")
-        queued, handed = followups.run(db)
-        print(f"Queued {queued} follow-up enquiries; {handed} deals with no reply after all the follow-ups went to Tom.")
-        queued, asked = starter.run(db)
-        print(f"Started {queued} Interested businesses with an enquiry; asked Tom to enquire on {asked} the agent can't.")
-        print(f"The coach suggested {brain.coach(db)} rules for Tom to look at.")
+        def routed_words(routed: dict) -> str:
+            return ("Tom's own tasks: " + ", ".join(f"{n} {kind}" for kind, n in routed.items() if n)) if any(routed.values()) else "No new tasks from Tom."
+
+        # Each agent runs on its own: one that breaks is named in the log, and the others still do their job.
+        steps = [
+            ("mail sorter", lambda: f"The mail sorter checked {sorter.run(db, drive=drive)} emails."),
+            ("reply reader", lambda: f"Read {replies.run(db)} new replies."),
+            ("tracker", lambda: f"The tracker looked again at {tracker.run(db)} deals that changed."),
+            ("next steps", lambda: f"Proposed {replies.after_done(db)} next steps after Tom's done tasks."),
+            ("task router", lambda: routed_words(router.run(db))),
+            ("follow-ups", lambda: "Queued {} follow-up enquiries; {} deals with no reply after all the follow-ups went to Tom.".format(*followups.run(db))),
+            ("starter", lambda: "Started {} Interested businesses with an enquiry; asked Tom to enquire on {} the agent can't.".format(*starter.run(db))),
+            ("coach", lambda: f"The coach suggested {brain.coach(db)} rules for Tom to look at."),
+        ]
+        broke = []
+        for name, step in steps:
+            try:
+                print(step())
+            except AgentError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                logging.exception("The %s broke", name)
+                broke.append(f"{name} ({type(e).__name__})")
+        if broke:
+            print("These agents broke this run: " + ", ".join(broke))
+            return 1
     except AgentError as e:
         print(e)
         return 1
