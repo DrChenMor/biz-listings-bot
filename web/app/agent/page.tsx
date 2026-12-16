@@ -36,7 +36,8 @@ export default async function Agent() {
   return (
     <Shell user={user} active="/agent">
       <h1>Agent</h1>
-      <p className="lede">The first approach to each broker: enquiry, reply, NDA, documents, evaluation.</p>
+      <p className="lede">The team that works each deal for you, from the first enquiry to the evaluation, and what each one did last.
+        To see their work step by step, open the Agents panel in the corner or <Link href="/log?only=stories">the Log</Link>.</p>
       <div className="stack">
         <AgentTeam />
         {GROUPS.map((group) => {
@@ -61,7 +62,7 @@ export default async function Agent() {
         })}
         <section>
           <h2>Learning log</h2>
-          <p className="lsub">Every answer and tap on the To do list is kept, for teaching the agent. So far Tom said yes {said("yes")} times, changed the email {said("changed")} times and said no {said("no")} times. The agents read these before they write, including why a task was marked Not needed. When the deal tracker closes a task itself, it says why here too.</p>
+          <p className="lsub">Every answer and tap on the To do list is kept, for teaching the agents, and so is every Right or Not right on an agent&apos;s card. So far Tom said yes {said("yes")} times, changed the email {said("changed")} times and said no {said("no")} times. The agents read these before they write, including why a task was marked Not needed. When the deal tracker closes a task itself, it says why here too.</p>
           {events?.length ? (
             <div className="list">
               {events.map((e, i) => (

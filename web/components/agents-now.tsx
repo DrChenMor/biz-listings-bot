@@ -27,7 +27,7 @@ export async function AgentsNow() {
   const [{ data: woke }, { data: inboxProblem }, stories, { data: enquiries }] = await Promise.all([
     db().from("settings").select("value").eq("key", "agents_woken_at").maybeSingle(),
     db().from("settings").select("value").eq("key", "inbox_agent_problem").maybeSingle(),
-    latestStories(5),
+    latestStories(12),
     db().from("enquiries").select("status, sent_at").in("status", ["Queued", "Sending", "Needs you", "Stopped", "Sent"]),
   ]);
   const ids = [...new Set(stories.map((s) => s.businessId))];
@@ -46,22 +46,43 @@ export async function AgentsNow() {
   const stuck = count(["Needs you", "Stopped"]);
   const sentToday = (enquiries ?? []).filter((e) => e.status === "Sent" && e.sent_at && e.sent_at >= dayStart).length;
 
+  const sender = `${sentToday} sent today · ${waiting} waiting · next ${nextSenderRun(now)}`;
   return (
     <details className="agentsnow noprint">
       <summary>
-        <span className={fresh ? "an-dot" : "an-dot late"} aria-hidden="true" />
-        Agents{last ? ` · checked ${ago(last, now)}` : ""}{waiting ? ` · ${waiting} to send` : ""}
+        <span className="an-pill">
+          <span className={fresh ? "an-dot" : "an-dot late"} aria-hidden="true" />
+          Agents{last ? ` · checked ${ago(last, now)}` : ""}{waiting ? ` · ${waiting} to send` : ""}
+        </span>
+        <span className="an-close">Close ✕</span>
       </summary>
-      <div className="an-panel">
-        <p className="an-line"><b>In the cloud, every 30 minutes:</b> they read new email and documents, track each deal, and queue follow-ups and first enquiries.
-          {last ? ` Last check ${ago(last, now)}.` : ""}</p>
-        <p className="an-line"><b>On the Mac, every 30 minutes from 8am to 8pm:</b> the sender fills in the listing sites&apos; enquiry forms, 2 at a time, each to a different site.
-          {` ${sentToday} sent today, ${waiting} waiting, next around ${nextSenderRun(now)}.`}
-          {stuck ? <> <Link href="/agent">{stuck} need you</Link> (a security check or a form it couldn&apos;t finish).</> : null}</p>
-        <p className="an-line"><b>The inbox agent, every 5 minutes:</b> files each broker email&apos;s attachments into the deal&apos;s Drive folder, hands them to the document reader, and tidies Gmail.
-          {inboxProblem?.value ? <span className="an-problem"> Paused: {/Gmail API/.test(inboxProblem.value)
-            ? "the Gmail API is switched off in the website's Google Cloud project. Chen can switch it on."
-            : inboxProblem.value}</span> : null}</p>
+      <aside className="an-panel" aria-label="What the agents are doing">
+        <header className="an-top">
+          <h2>Agents</h2>
+          <p>What they did last and what&apos;s next. Open any line for more.</p>
+        </header>
+        <div className="an-agents">
+          <details className="an-agent">
+            <summary><span className={fresh ? "an-dot" : "an-dot late"} aria-hidden="true" /><b>In the cloud</b>
+              <span className="an-sum">{last ? `checked ${ago(last, now)}` : "not yet"}</span><span className="sr-arrow" aria-hidden="true">›</span></summary>
+            <p>Every 30 minutes they read new email and documents, track each deal, and queue follow-ups and first enquiries.</p>
+          </details>
+          <details className="an-agent">
+            <summary><span className={stuck ? "an-dot late" : "an-dot"} aria-hidden="true" /><b>Sender, on the Mac</b>
+              <span className="an-sum">{sender}</span><span className="sr-arrow" aria-hidden="true">›</span></summary>
+            <p>Every 30 minutes from 8am to 8pm it fills in the listing sites&apos; enquiry forms, 2 at a time, each to a different site.
+              {stuck ? <> <Link href="/agent">{stuck} need you</Link> (a security check or a form it couldn&apos;t finish).</> : null}</p>
+          </details>
+          <details className="an-agent">
+            <summary><span className={inboxProblem?.value ? "an-dot late" : "an-dot"} aria-hidden="true" /><b>Inbox agent</b>
+              <span className="an-sum">{inboxProblem?.value ? "paused" : "every 5 minutes"}</span><span className="sr-arrow" aria-hidden="true">›</span></summary>
+            <p>Reads each broker email, tells you only what needs you, saves the documents into the deal&apos;s Drive folder for the
+              document reader, and tidies Gmail.
+              {inboxProblem?.value ? <span className="an-problem"> Paused: {/Gmail API/.test(inboxProblem.value)
+                ? "the Gmail API is switched off in the website's Google Cloud project. Chen can switch it on."
+                : inboxProblem.value}</span> : null}</p>
+          </details>
+        </div>
         {stories.length ? (
           <>
             <p className="an-head">What they&apos;re working on</p>
@@ -70,8 +91,8 @@ export async function AgentsNow() {
             </div>
           </>
         ) : null}
-        <p className="an-foot"><Link href="/agent">The agent page</Link> · <Link href="/log">Full log</Link></p>
-      </div>
+        <p className="an-foot"><Link href="/log?only=stories">Everything they did, step by step</Link> · <Link href="/agent">The agent page</Link></p>
+      </aside>
     </details>
   );
 }

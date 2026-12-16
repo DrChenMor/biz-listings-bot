@@ -11,9 +11,9 @@ export type Story = { key: string; businessId: string; title: string; kind: stri
 
 /** Each agent's picture, so a row of steps reads at a glance. */
 export const AGENT_ICON: Record<string, string> = {
-  "Inbox agent": "📥", "Mail sorter": "🗂️", "Reply reader": "📖", "Reply writer": "✍️", "Document reader": "📄",
-  "Deal analyst": "🔎", Sender: "📨", "Follow-ups": "⏰", Starter: "🚀", "Task router": "🔀", Tracker: "🧭",
-  "NDA signer": "🖊️", "After-meeting agent": "🤝",
+  "Inbox agent": "📥", "Mail sorter": "📬", "Reply reader": "👀", "Reply writer": "✍️", "Document reader": "📄",
+  "Deal analyst": "🧠", Sender: "📨", "Follow-ups": "⏰", Starter: "🚀", "Task router": "🔀", Tracker: "🧭", "Deal tracker": "🧭",
+  "NDA signer": "🖊️", "After-meeting agent": "🤝", Coach: "🎓",
 };
 
 const KIND: Record<string, string> = { mail: "Email", task: "Your task", enquiry: "Enquiry", docs: "Documents", start: "Enquiry" };

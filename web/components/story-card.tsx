@@ -10,6 +10,7 @@ import { ago } from "@/lib/todo-meta";
  */
 export function StoryCard({ story, now, name, compact = false }: { story: Story; now: number; name?: string; compact?: boolean }) {
   const last = story.steps.at(-1)!;
+  if (compact) return <StoryRow story={story} now={now} name={name} />;
   return (
     <details className={`story s-${story.state}${compact ? " compact" : ""}`}>
       <summary>
@@ -35,6 +36,44 @@ export function StoryCard({ story, now, name, compact = false }: { story: Story;
         ))}
       </ol>
       <StoryFeedback story={story} />
+    </details>
+  );
+}
+
+/**
+ * The short form, for the agents panel: one line with where it started, the title, the deal and where it stands.
+ * The arrow opens the agents' rail, every step and the Right / Not right buttons.
+ */
+function StoryRow({ story, now, name }: { story: Story; now: number; name?: string }) {
+  const last = story.steps.at(-1)!;
+  return (
+    <details className={`story compact s-${story.state}`}>
+      <summary>
+        <span className="sr-icon" aria-hidden="true">{KIND_ICON[story.kind] ?? "•"}</span>
+        <span className="sr-main">
+          <span className="sr-title">{story.title}</span>
+          <span className="sr-sub">{name ? `${name} · ` : ""}{ago(last.at, now)}</span>
+        </span>
+        <span className={`story-state ${story.state}`}>{STATE_WORDS[story.state]}</span>
+        <span className="sr-arrow" aria-hidden="true">›</span>
+      </summary>
+      <div className="sr-body">
+        {name ? <Link className="story-deal" href={link(story.businessId)}>Open {name}</Link> : null}
+        <span className="story-rail" aria-label={`${story.steps.length} step${story.steps.length === 1 ? "" : "s"}`}>
+          {story.steps.map((s, i) => (
+            <span key={i} className={`story-dot ${s.state}`} title={`${s.agent}: ${s.text}`}>{iconFor(s)}</span>
+          ))}
+        </span>
+        <ol className="story-steps">
+          {story.steps.map((s, i) => (
+            <li key={i} className={s.state}>
+              <span className="story-icon" aria-hidden="true">{iconFor(s)}</span>
+              <span><b>{s.agent}</b> {s.text}<span className="story-when"> · {ago(s.at, now)}</span></span>
+            </li>
+          ))}
+        </ol>
+        <StoryFeedback story={story} />
+      </div>
     </details>
   );
 }
