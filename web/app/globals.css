@@ -885,22 +885,22 @@ select.mark:hover { border-color: var(--accent); }
 .sn-to .input { flex: 1; }
 
 /* The agents' panel: a pill in the corner that opens a panel down the right side. */
-.agentsnow { position: fixed; right: 20px; bottom: 20px; z-index: 45; }
-.agentsnow > summary { list-style: none; cursor: pointer; }
-.agentsnow > summary::-webkit-details-marker { display: none; }
+:is(.agentsnow, .calnow) { position: fixed; right: 20px; bottom: 20px; z-index: 45; }
+:is(.agentsnow, .calnow) > summary { list-style: none; cursor: pointer; }
+:is(.agentsnow, .calnow) > summary::-webkit-details-marker { display: none; }
 .an-pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--sidebar); color: #fff;
   font-size: 13px; font-weight: 600; box-shadow: var(--pop); }
 .an-close { display: none; }
-.agentsnow[open] .an-pill { display: none; }
+:is(.agentsnow, .calnow)[open] .an-pill { display: none; }
 /* Open, the box covers the screen, so the Close button and the dimmed page sit in the same layer as the panel. */
-.agentsnow[open] { top: 0; left: 0; right: 0; bottom: 0; }
-.agentsnow[open] > summary { position: absolute; top: 28px; right: 30px; }
+:is(.agentsnow, .calnow)[open] { top: 0; left: 0; right: 0; bottom: 0; }
+:is(.agentsnow, .calnow)[open] > summary { position: absolute; top: 28px; right: 30px; }
 /* The dimmed page behind the open panel. It belongs to the summary, so a click on it closes the panel. */
-.agentsnow[open] > summary::before { content: ""; position: fixed; inset: 0; z-index: 1; background: rgba(24, 20, 44, .32);
+:is(.agentsnow, .calnow)[open] > summary::before { content: ""; position: fixed; inset: 0; z-index: 1; background: rgba(24, 20, 44, .32);
   backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); cursor: default; }
-.agentsnow[open] .an-close { position: relative; z-index: 47; }
-.agentsnow[open] .an-close { display: inline-block; padding: 5px 11px; border-radius: 999px; background: #f1eff8; color: var(--ink); font-size: 12.5px; font-weight: 600; }
-.agentsnow[open] .an-close:hover { background: #e6e2f2; }
+:is(.agentsnow, .calnow)[open] .an-close { position: relative; z-index: 47; }
+:is(.agentsnow, .calnow)[open] .an-close { display: inline-block; padding: 5px 11px; border-radius: 999px; background: #f1eff8; color: var(--ink); font-size: 12.5px; font-weight: 600; }
+:is(.agentsnow, .calnow)[open] .an-close:hover { background: #e6e2f2; }
 .an-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 3px rgba(61, 220, 132, .25); }
 .an-dot.late { background: #f5a524; box-shadow: 0 0 0 3px rgba(245, 165, 36, .25); }
 .an-panel { position: fixed; top: 14px; right: 14px; bottom: 14px; z-index: 46; width: min(480px, calc(100vw - 28px)); overflow-y: auto; overscroll-behavior: contain;
@@ -931,8 +931,8 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .story.compact .story-state { font-size: 10.5px; padding: 1px 7px; }
 .sr-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .savedtoast { bottom: 72px; }
-@media (max-width: 820px) { .agentsnow { right: 12px; bottom: 76px; } .an-panel { top: 8px; right: 8px; bottom: 8px; width: calc(100vw - 16px); border-radius: 18px; padding-top: 14px; }
-  .agentsnow[open] > summary { top: 20px; right: 20px; } }
+@media (max-width: 820px) { :is(.agentsnow, .calnow) { right: 12px; bottom: 76px; } .an-panel { top: 8px; right: 8px; bottom: 8px; width: calc(100vw - 16px); border-radius: 18px; padding-top: 14px; }
+  :is(.agentsnow, .calnow)[open] > summary { top: 20px; right: 20px; } }
 
 /* Stories: each email, task or enquiry as a row of agent steps (components/story-card.tsx). */
 .stories { display: flex; flex-direction: column; gap: 8px; }
@@ -1012,14 +1012,21 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .mailtext { margin-top: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .story-mail { font-size: 13px; font-weight: 600; }
 
-/* Coming up: the next seven days on Today. */
-.cu-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
-.cu-day { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fff; }
+/* Coming up: the calendar pill sits above the Agents pill; its panel lists the next seven days. */
+.calnow { bottom: 66px; }
+.calnow[open] { bottom: 0; }
+@media (max-width: 820px) { .calnow:not([open]) { bottom: 122px; } }
+.calnow .an-pill { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+:is(.agentsnow, .calnow)[open] { z-index: 48; }
+.calnow .an-panel > .qbtn { display: inline-flex; margin-bottom: 10px; }
+.cu-days { display: grid; gap: 8px; }
+.cu-day { border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; background: #fff; }
 .cu-day.today { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); }
-.cu-day.empty { background: #fbfaff; }
-.cu-day h3 { margin: 0 0 6px; font-size: 14px; }
+.cu-day.empty { display: flex; justify-content: space-between; align-items: baseline; background: #fbfaff; padding: 6px 12px; }
+.cu-day h3 { margin: 0 0 6px; font-size: 13.5px; }
+.cu-day.empty h3 { margin: 0; font-weight: 600; color: var(--quiet); }
 .cu-day ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.cu-day li { display: flex; gap: 6px; font-size: 13px; line-height: 1.35; }
+.cu-day li { display: flex; gap: 7px; font-size: 13px; line-height: 1.35; }
 .cu-day li a { color: var(--ink); }
 .cu-meeting { font-weight: 600; }
 .plan summary { cursor: pointer; }

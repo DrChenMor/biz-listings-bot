@@ -6,6 +6,7 @@ import { SavedToast } from "./saved-toast";
 import { SendNow } from "./send-now";
 import { Celebrate } from "./celebrate";
 import { AgentsNow } from "./agents-now";
+import { ComingUp } from "./coming-up";
 import { signOut } from "@/lib/actions";
 import { brokenSince } from "@/lib/google";
 
@@ -53,6 +54,7 @@ export function Shell({ user, active, children }: { user: string; active: string
         <Suspense fallback={null}><DriveWarning /></Suspense>
         {children}
         <Suspense fallback={null}><SavedToast /><Celebrate /><SendNow /><BusyBar stamp={Date.now()} /></Suspense>
+        <Suspense fallback={null}><ComingUp /></Suspense>
         <Suspense fallback={null}><AgentsNow /></Suspense>
       </main>
     </div>

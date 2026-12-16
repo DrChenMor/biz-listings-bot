@@ -11,7 +11,6 @@ import { type QuickRow, StageTiles } from "@/components/quick-list";
 import { TodoBoard } from "@/components/todo-board";
 import { dailyReview, doneToday, todoItems } from "@/components/todo-items";
 import { AgentStrip } from "@/components/agent-strip";
-import { ComingUp } from "@/components/coming-up";
 import { Suspense } from "react";
 
 export const dynamic = "force-dynamic";
@@ -83,7 +82,6 @@ export default async function Dashboard() {
         <TodoBoard items={cards} doneToday={done} empty="Nothing needs you right now. The agent is on it." />
         {todo.length > TODO_SHOWN ? <Link className="lsub" href="/pipeline">{todo.length - TODO_SHOWN} more: see “waiting” on the Pipeline.</Link> : null}
       </section>
-      <Suspense fallback={<p className="loadingcard">Reading your calendar…</p>}><ComingUp /></Suspense>
       <Suspense fallback={null}><AgentStrip /></Suspense>
     </Shell>
   );
