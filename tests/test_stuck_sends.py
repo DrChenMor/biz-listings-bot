@@ -67,7 +67,7 @@ def test_a_send_stuck_at_sending_for_an_hour_becomes_toms_task_never_a_retry():
 
 
 def test_bonza_enquiries_wait_for_tom_to_read_them_and_go_unchanged():
-    # Tom, 17 Dec: he reads what goes to Bonza first; every other broker's enquiry goes as before.
+    # Tom, 16 Dec: he reads what goes to Bonza first; every other broker's enquiry goes as before.
     db = stuck_desk()
     db.tables["businesses"].append({"id": "bsale:9", "name": "Cafe", "site": "bsale", "url": "https://bsale.example/9", "seller": "Bonza Business Brokers"})
     db.tables["contacts"] = []

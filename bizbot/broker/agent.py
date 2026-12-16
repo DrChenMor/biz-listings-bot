@@ -55,7 +55,7 @@ def send_queued(db: Database, live: bool, limit: int | None = None) -> int:
 
 PAUSE_SECONDS = (25, 90)
 
-# Brokers whose enquiries Tom reads before they go (Tom, 17 Dec: Bonza asked things of him, so he wants to see what the
+# Brokers whose enquiries Tom reads before they go (Tom, 16 Dec: Bonza asked things of him, so he wants to see what the
 # agent says to them). Words matched in the listing's seller, its link and the deal's contacts' emails. Every other
 # broker's enquiry goes as before. Chen can change the list in settings ("read_before_send", a JSON list).
 READ_KEY = "read_before_send"
