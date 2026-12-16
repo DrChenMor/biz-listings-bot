@@ -127,3 +127,10 @@ def test_toms_note_written_after_the_email_stays():
     ask, _ = says(deal_note="EOI form in from Paul")
     secretary.run(db, ask, NOW)
     assert db.tables["tracking"][0]["status_note"] == "Filled the EOI, sending Fri"
+
+
+def test_the_note_never_says_files_were_saved_before_they_are():
+    from bizbot.broker.secretary import no_claims
+    said = no_claims("Fral sent the Drive link and the booklet. Saved them to the deal folder for you to review.")
+    assert "Saved them" not in said and said.endswith("Saving the files to the deal's Drive folder now.")
+    assert no_claims("Fral sent the NDA link. Left it for you to sign.") == "Fral sent the NDA link. Left it for you to sign."

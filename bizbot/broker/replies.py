@@ -26,6 +26,8 @@ log = logging.getLogger(__name__)
 
 KINDS = ("nda", "documents", "meeting", "questions", "info", "not_available", "other_listing", "other")
 # What the enquiry's status becomes after a reply of each kind. A later, smaller reply never takes it back.
+# A read request from the reply reader: documents are on their way, so the reader waits for them instead of failing.
+EXPECTING_FILES = "Reply reader"
 STATUS = {"nda": "NDA to sign", "documents": "Documents in", "not_available": "Closed"}
 RANK = ["Sent", "Replied", "NDA to sign", "NDA returned", "Documents in", "Evaluated", "Closed"]
 EARLY_STAGES = ("Shortlist", "Approached", "NDA signed")
@@ -168,8 +170,12 @@ def handle(db, enquiry: dict, mail: dict, settings: dict, ask) -> None:
 
     tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
     if kind == "documents" and tracking.get("stage") in EARLY_STAGES:
-        db.save("tracking", {"business_id": business_id, "stage": "Documents in"}, "business_id")
-        db.log(business_id, "Moved the deal to Documents in", agent="Reply reader", story=story, title=title)
+        # The email says documents came; the stage waits for the files themselves (Tom's note, 16 Dec: deals moved to
+        # Documents in with nothing in the folder). The reader moves it once it has read real documents in the folder.
+        db.save("read_requests", {"business_id": business_id, "requested_by": EXPECTING_FILES,
+                                  "requested_at": datetime.now(timezone.utc).isoformat(), "story": story}, "business_id")
+        db.log(business_id, "The broker says documents were sent. The deal moves to Documents in once they're in its Drive folder.",
+               agent="Reply reader", story=story, title=title, state="working")
     # Documents are the agents' job, not Tom's: links are saved into the deal's folder, the reader reads them, and the
     # analyst gives Tom one task (meet, ask for more, or pass). Tom gets a task here only for what needs him.
     needs_tom = [l for l in found if l["purpose"] != "documents"] if kind != "documents" else [l for l in found if l["purpose"] in ("nda", "booking")]

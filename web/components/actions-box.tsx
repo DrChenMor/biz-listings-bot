@@ -28,13 +28,15 @@ function Close({ id, w, back, label = "Done", decision = "done", next = false }:
 
 const thread = (name: string, id: string | null) => (id ? followUpLink(name, [], id) : null);
 
-const LINK_WORDS: Record<string, string> = { nda: "Open the confidentiality form", booking: "Book a call", documents: "Open the documents" };
+const LINK_WORDS: Record<string, string> = { form: "Open the listing's form", nda: "Open the confidentiality form", booking: "Book a call", documents: "Open the documents" };
 const SIGN_STATES: Record<string, string> = {
   queued: "The agent will complete the form in a minute or two.", working: "The agent is completing the form now.",
   done: "The agent completed the form.", stopped: "The agent stopped:",
 };
 // Agent items where Tom's "I've done it" lets the agent write the next email straight away.
 const NEXT_AFTER_DONE = new Set(["nda"]);
+/** The done button's words, where "Done" says too little. */
+const DONE_WORDS: Record<string, string> = { send_form: "I've sent it" };
 
 /**
  * One thing waiting for Tom, with what to do about it: on the deal's Waiting box, and on Today's To do list (deal named).
@@ -60,6 +62,12 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
           {w.payload.sign.state === "queued" || w.payload.sign.state === "working" ? <RefreshWhile seconds={15} /> : null}
           {SIGN_STATES[w.payload.sign.state]}{w.payload.sign.note && w.payload.sign.state !== "queued" ? ` ${w.payload.sign.note}` : ""}
         </span>
+      ) : null}
+      {w.kind === "ask" && agentKind === "send_form" && w.payload?.message ? (
+        <label className="pastebox">
+          <span className="lsub">The message ({w.payload.message.length} characters): copy it into the form</span>
+          <textarea className="input" readOnly rows={7} defaultValue={w.payload.message} />
+        </label>
       ) : null}
       {w.kind === "draft" && !w.failed ? <span className="lsub">{templateName(w.template)}. Send it from Gmail, or delete it there if it&apos;s not needed.</span> : null}
       {w.kind === "follow" && followPreview ? <Preview c={followPreview} /> : null}
@@ -132,7 +140,7 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
           {inCard ? null : (
             <>
               {w.kind === "ask" && NEXT_AFTER_DONE.has(agentKind) ? <Close id={id} w={w} back={back} label="I've done it" next /> : null}
-              {w.kind === "reply" || (w.kind === "ask" && !NEXT_AFTER_DONE.has(agentKind)) ? <Close id={id} w={w} back={back} /> : null}
+              {w.kind === "reply" || (w.kind === "ask" && !NEXT_AFTER_DONE.has(agentKind)) ? <Close id={id} w={w} back={back} label={DONE_WORDS[agentKind]} /> : null}
               <Close id={id} w={w} back={back} label={w.kind === "ask" ? "Remove" : "Skip"} decision="skipped" />
               {w.kind === "ask" ? (
                 <details className="plan">

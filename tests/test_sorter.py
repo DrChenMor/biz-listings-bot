@@ -142,3 +142,14 @@ def test_a_link_that_redirects_somewhere_broken_is_skipped():
     db = desk()
     m = mail(db, "A business you might like", "Details here https://links.example.com/track/abc")
     assert sorter.run(db, lambda *a, **k: {"business": "this", "why": "it is"}, http=BadRedirects()) == 1 and m["checked"]
+
+
+def test_files_from_a_broker_who_only_writes_about_this_deal_are_asked_about_not_dropped():
+    # Tom's note, 16 Dec: the IM and Drive link came under the business's real name and were dropped as "another business".
+    db = desk()
+    mail(db, "Confidentiality Agreement", "Please sign.", gid="m1")["checked"] = "this"
+    m = mail(db, "Thank you for signing the NDA", "Here is the folder: https://drive.google.com/drive/folders/abc", gid="m2")
+    m["attachments"] = ["INDI KIDS - Summary Booklet.pdf"]
+    sorter.run(db, lambda *a, **k: {"about": "other", "name": "Indi Kids Photography"})
+    assert m["checked"] == "unsure" and db.tables["actions"][0]["payload"]["kind"] == "which_deal"
+    assert "Indi Kids Photography" in db.tables["actions"][0]["detail"]

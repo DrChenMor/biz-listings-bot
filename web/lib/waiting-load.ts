@@ -1,7 +1,19 @@
 /** Loads what's waiting for Tom on many deals at once (rules in waiting.ts). Server only. */
 import { db, today } from "./db";
+import { followUpsDue } from "./followups";
 import type { FollowUp } from "./steps";
 import { type ActionRow, type DraftRow, type MailRow, type Waiting, waitingItems } from "./waiting";
+
+/**
+ * The follow-ups that are Tom's: deals the agent enquired about are the Sender's job (it follows up by itself, and a
+ * send it can't finish comes back as its own task). Today, the Pipeline and the deal page all use this one rule, so a
+ * deal's tasks are the same everywhere (Tom's note, 16 Dec: "1 waiting" on the Pipeline, nothing on Today).
+ */
+export async function tomsFollowUps(): Promise<Map<string, FollowUp | null>> {
+  const [due, { data: agentDeals }] = await Promise.all([followUpsDue(), db().from("enquiries").select("business_id")]);
+  const agentOnIt = new Set((agentDeals ?? []).map((e) => e.business_id as string));
+  return new Map(due.filter((d) => !agentOnIt.has(d.id)).map((d) => [d.id, d.next]));
+}
 
 export async function waitingFor(ids: string[], follows: Map<string, FollowUp | null> = new Map()): Promise<Map<string, Waiting[]>> {
   const out = new Map<string, Waiting[]>();

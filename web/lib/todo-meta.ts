@@ -29,7 +29,7 @@ const RECOMMEND: Record<string, [string, Tone]> = {
   meet: ["Agent says: meet", "mint"], bundle: ["Agent says: deal bundle", "mint"], more_info: ["Agent says: ask for more", "orange"], pass: ["Agent says: pass", "pink"],
 };
 
-const LINK_WORDS: Record<string, string> = { nda: "Open the form", booking: "Book a call", documents: "Open the documents" };
+const LINK_WORDS: Record<string, string> = { form: "Open the listing's form", nda: "Open the form", booking: "Book a call", documents: "Open the documents" };
 
 export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null = null): TodoMeta {
   const base = { sub: null, verdict: null, quick: null, check: "done" as const, agentKind: null, title: headline(w) };
@@ -66,6 +66,10 @@ export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null
       if (agentKind === "download") {
         return { ...base, group: "read", tone: "orange", tag: "Download needed", title: w.title, sub: w.detail, agentKind,
           quick: links[0] ? { label: "Open the link", href: links[0].url, outside: true } : null };
+      }
+      if (agentKind === "send_form") {
+        return { ...base, group: "reply", tone: "orange", tag: "Send it yourself", title: w.title, sub: w.detail, agentKind,
+          quick: links[0] ? { label: "Open the listing's form", href: links[0].url, outside: true } : null };
       }
       if (agentKind === "read_failed") return { ...base, group: "other", tone: "pink", tag: "The agent is stuck", title: w.title, sub: w.detail, agentKind };
       const read = /^Documents read:\s*(.+?)\.?\s*(Check the summary)?\.?$/i.exec(w.title);

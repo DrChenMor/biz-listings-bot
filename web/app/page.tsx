@@ -4,9 +4,8 @@ import { requireUser } from "@/lib/auth";
 import { Hello } from "@/components/hello";
 import { db, nameOf, PASSED } from "@/lib/db";
 import { spendingAlert } from "@/lib/budget";
-import { followUpsDue } from "@/lib/followups";
 import { ORDER } from "@/lib/waiting";
-import { waitingFor } from "@/lib/waiting-load";
+import { tomsFollowUps, waitingFor } from "@/lib/waiting-load";
 import { type QuickRow, StageTiles } from "@/components/quick-list";
 import { TodoBoard } from "@/components/todo-board";
 import { dailyReview, doneToday, todoItems } from "@/components/todo-items";
@@ -15,7 +14,6 @@ import { Suspense } from "react";
 
 export const dynamic = "force-dynamic";
 
-const TODO_SHOWN = 40;
 
 async function count(filter: (q: any) => any): Promise<number> {
   const { count: total, error } = await filter(db().from("businesses").select("id", { count: "exact", head: true }).eq("on_sheet", true).is("same_as", null));
@@ -27,27 +25,22 @@ export default async function Dashboard() {
   const user = await requireUser();
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   // Everything at once: one round trip's wait instead of several in a row.
-  const [forSale, practices, privateSellers, newThisWeek, due, { data: pipe }, { data: agentDeals }, aiAlert] = await Promise.all([
+  const [forSale, practices, privateSellers, newThisWeek, follows, { data: pipe }, aiAlert] = await Promise.all([
     count((q) => q.eq("kind", "sale").neq("status", "Removed")),
     count((q) => q.eq("kind", "practice")),
     count((q) => q.eq("route", "Private seller").neq("status", "Removed")),
     count((q) => q.eq("kind", "sale").gte("first_seen", weekAgo)),
-    followUpsDue(),
+    tomsFollowUps(),
     db().from("tracking").select("business_id, stage, display_name, businesses(name)").is("archived_at", null),
-    db().from("enquiries").select("business_id"),
     spendingAlert().catch(() => null),
   ]);
   const working = ((pipe ?? []) as unknown as (QuickRow & { businesses: { name: string } })[]).filter((r) => r.stage !== PASSED);
   const nameById = new Map(working.map((r) => [r.business_id, nameOf(r.businesses, r)]));
-  // Follow-ups on deals the agent enquired about are the agent's job (it sends the enquiry again by itself); the rest
-  // are Tom's, on the same list.
-  const agentOnIt = new Set((agentDeals ?? []).map((e) => e.business_id as string));
-  const follows = new Map(due.filter((d) => !agentOnIt.has(d.id)).map((d) => [d.id, d.next]));
   const waitingMap = await waitingFor(working.map((r) => r.business_id), follows);
   const todo = [...waitingMap].flatMap(([id, items]) => items.map((w) => ({ id, w })))
     .sort((a, b) => ORDER.indexOf(a.w.kind) - ORDER.indexOf(b.w.kind) || b.w.at.localeCompare(a.w.at));
   const [tasks, done, daily] = await Promise.all([
-    todoItems(todo.slice(0, TODO_SHOWN).map(({ id, w }) => ({ id, name: nameById.get(id) ?? id, w })), { back: "/#todo", withDeal: true }),
+    todoItems(todo.map(({ id, w }) => ({ id, name: nameById.get(id) ?? id, w })), { back: "/#todo", withDeal: true }),
     doneToday(),
     dailyReview(),
   ]);
@@ -80,7 +73,6 @@ export default async function Dashboard() {
       ) : null}
       <section className="card todo" id="todo">
         <TodoBoard items={cards} doneToday={done} empty="Nothing needs you right now. The agent is on it." />
-        {todo.length > TODO_SHOWN ? <Link className="lsub" href="/pipeline">{todo.length - TODO_SHOWN} more: see “waiting” on the Pipeline.</Link> : null}
       </section>
       <Suspense fallback={null}><AgentStrip /></Suspense>
     </Shell>

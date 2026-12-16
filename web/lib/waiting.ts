@@ -28,6 +28,8 @@ export type AgentPayload = {
   /** What the task is about: nda, documents, decide (the analyst's review), download, read_failed... */
   kind?: string; recommend?: "meet" | "bundle" | "more_info" | "pass"; after_meeting?: boolean; verdict?: string; missing?: string[]; decision?: string;
   links?: { url: string; purpose: string; label: string }[]; nda_url?: string; gmail_id?: string;
+  /** A send Tom does by hand (send_form): the message, already cut to the site's limit. */
+  message?: string; enquiry_id?: number;
   /** The Perth day Tom planned it for (YYYY-MM-DD). */
   due_on?: string;
   sign?: { state: "queued" | "working" | "done" | "stopped"; note?: string; requested_by?: string; requested_at?: string };

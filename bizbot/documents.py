@@ -28,6 +28,8 @@ from .budget import BudgetBlocked
 
 log = logging.getLogger(__name__)
 
+# How long the reader waits for documents an email said were sent before it asks Tom to look.
+EXPECT_DAYS = 2
 # New or changed files in the folder are read by themselves at these stages (only when the files changed, so a quiet
 # deal costs nothing). Any stage: "Read them again" on the deal page.
 AUTO_STAGES = ("Documents in", "First meet", "Deal analysis", "Deal bundle", "Pitch / offer")
@@ -108,10 +110,21 @@ def run(db, drive, ask=gemini.ask, now: datetime | None = None) -> int:
             break
         business_id = tracking["business_id"]
         requested = business_id in asked
+        # Documents an email said were sent: wait for them quietly, up to EXPECT_DAYS, instead of failing on an empty folder.
+        expecting = (asked.get(business_id) or {}).get("requested_by") == "Reply reader"
         # Asked by a story (an email's files, Tom's task): the reading is a step of that story.
         tracking["_story"] = (asked.get(business_id) or {}).get("story") or f"docs:{business_id}:{now.date().isoformat()}"
         try:
-            if read_deal(db, drive, tracking, ask, now, force=requested):
+            if expecting and not read_deal(db, drive, tracking, ask, now, force=False):
+                waited = now - datetime.fromisoformat(str(asked[business_id]["requested_at"]).replace("Z", "+00:00"))
+                if waited.days >= EXPECT_DAYS:
+                    db.save("actions", {"business_id": business_id, "key": "docs_missing", "kind": "ask", "proposed_by": "Agent", "status": "open",
+                                        "title": "The broker said documents were sent, but none reached the deal's folder",
+                                        "detail": "Check the email for a link or a data room login, and put the files in the deal's Drive folder. I'll read them on my next run.",
+                                        "payload": {"kind": "download"}}, "business_id,key")
+                    db.remove("read_requests", business_id=f"eq.{business_id}")
+                continue
+            if expecting or read_deal(db, drive, tracking, ask, now, force=requested):
                 read += 1
                 # It read them now: an old "I couldn't read the documents" task is done.
                 db.patch("actions", {"business_id": f"eq.{business_id}", "key": "like.readfail:*", "status": "eq.open"},

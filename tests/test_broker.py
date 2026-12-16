@@ -517,3 +517,16 @@ def test_an_enquiry_with_its_own_message_sends_those_words_even_when_already_in_
     agent._send(db, None, enquiry, TEST_BUYER, live=True)
     assert enquiry["status"] == "Sent" and typed["message"].startswith("Hi Jo,\n\nSorry, wrong listing.\n\nCheers,\n\n")
     assert db.saved["tracking"]["status_note"].startswith("Correction sent by the agent on the site")
+
+
+def test_business2sell_messages_fit_its_500_characters_and_keep_the_ask_and_sign_off():
+    long_title = "Managed Investment Exclusive Dealership arrangement supplying essential products/service into the essential Transport Industry."
+    business = {"name": long_title, "seller": "", "site": "business2sell"}
+    message = agent.enquiry_message(business, TEST_BUYER, follow_up=True)
+    assert len(agent.fit_message(message, 500)) <= 500 and long_title in agent.fit_message(message, 500)  # the call line goes first
+    huge = agent.enquiry_message({**business, "name": long_title * 3}, TEST_BUYER, follow_up=True)
+    fitted = agent.fit_message(huge, 500)  # the title gets shortened too
+    assert len(fitted) <= 500 and "…" in fitted
+    assert "Information Memorandum" in fitted and fitted.endswith(huge.split("\n")[-1])
+    assert "arrange a call" not in fitted
+    assert agent.fit_message("short", 500) == "short" and agent.fit_message(message, None) == message

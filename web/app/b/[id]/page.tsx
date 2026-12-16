@@ -22,8 +22,7 @@ import { SaveButton } from "@/components/save-button";
 import { Suspense } from "react";
 import { addNote, archiveBusiness, deleteBusiness, restoreBusiness, setNextStep } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
-import { followUpsDue } from "@/lib/followups";
-import { waitingFor } from "@/lib/waiting-load";
+import { tomsFollowUps, waitingFor } from "@/lib/waiting-load";
 import { Business, BY_HAND, db, Fact, link, nameOf, routeClass, Tracking, when } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +57,7 @@ export default async function BusinessPage({ params, searchParams }: {
   const { data: review } = await db().from("reviews").select("mark").eq("business_id", id).maybeSingle();
   const { data: nameData } = await db().from("name_suggestions").select("id, business_id, name, source, evidence").eq("business_id", id).eq("status", "new").order("found_at");
   const followUp = tracking?.stage === "Approached" && !tracking.archived_at
-    ? (await followUpsDue()).find((d) => d.id === id)?.next ?? null : null;
+    ? (await tomsFollowUps()).get(id) ?? null : null;
   const waiting = tracking && !tracking.archived_at ? (await waitingFor([id], new Map([[id, followUp]]))).get(id) ?? [] : null;
   const mark = tracking?.archived_at ? "Archived" : tracking?.stage === "Passed" ? "Passed" : tracking ? "In pipeline" : review?.mark ?? "Not reviewed";
 

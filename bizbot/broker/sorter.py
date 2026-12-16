@@ -240,6 +240,12 @@ def sort(db, mail: dict, deal: dict, deals: dict, ask, drive=None, http: httpx.C
                  max_output=200, business_id=deal["id"])
     about = str(answer.get("about") or "unsure").lower().strip()
     name = gemini.no_dashes(str(answer.get("name") or ""))[:120]
+    carries = bool(mail.get("attachments")) or "drive.google.com" in (mail.get("body") or "") or "dropbox.com" in (mail.get("body") or "")
+    if about == "other" and here and not theirs and carries:
+        # Every other email from this broker is about this deal, so "another business" is most likely its real name (Tom's
+        # note, 16 Dec: Indi Kids Photography's IM and Drive link were dropped as "another business"). With files or a
+        # shared folder at stake, ask instead of dropping it.
+        about = "unsure"
     moved = re.fullmatch(r"deal (\d+)", about)
     if about == "this":
         db.patch("mail", key, {"checked": "this", "checked_at": now})

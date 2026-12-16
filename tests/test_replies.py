@@ -119,12 +119,14 @@ def test_a_reply_is_read_once():
     assert len([c for c in ask.calls if c[0] == "Reply reader"]) == 1
 
 
-def test_documents_move_the_deal_to_documents_in_but_never_back():
+def test_an_email_saying_documents_came_waits_for_the_files_before_the_stage_moves():
+    # Tom's note, 16 Dec: deals moved to Documents in with nothing in the folder. The reader moves it once it has read them.
     db = desk()
     mail(db, body="IM attached.", attachments=["IM.pdf"])
     replies.run(db, gemini_says(kind="documents", needs_reply=False))
-    assert db.tables["tracking"][0]["stage"] == "Documents in"
+    assert db.tables["tracking"][0]["stage"] == "Approached"
     assert db.tables["enquiries"][0]["status"] == "Documents in"
+    assert db.tables["read_requests"][0]["requested_by"] == replies.EXPECTING_FILES
 
     later = desk(stage="First meet")
     mail(later, body="IM attached.")
@@ -360,7 +362,7 @@ def test_a_deal_tom_approached_by_hand_is_read_once_the_broker_writes_and_gets_n
     ask = gemini_says(kind="documents", links=[{"url": "https://www.dropbox.com/scl/fi/x/35484-Profile.pdf", "purpose": "documents", "label": "Business Profile"}])
     db.tables["enquiries"][0]["id"] = 1
     assert replies.run(db, ask) == 1
-    assert db.tables["tracking"][0]["stage"] == "Documents in" and db.tables["link_saves"][0]["business_id"] == "bsale:9"
+    assert db.tables["read_requests"][0]["business_id"] == "bsale:9" and db.tables["link_saves"][0]["business_id"] == "bsale:9"
 
 
 def bonza_desk():

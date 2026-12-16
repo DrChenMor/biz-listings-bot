@@ -88,6 +88,7 @@ def _send(db: Database, page, enquiry: dict, buyer: Buyer, live: bool) -> None:
         message = "\n\n".join([enquiry["message"].strip(), buyer.sign_off.replace("\\n", "\n") or f"{buyer.name}\n{buyer.phone}"])
     else:
         message = enquiry_message(business, buyer, follow_up=follow_up)
+    message = fit_message(message, MAX_MESSAGE.get(business.get("site") or ""))
     # Never retried from here, so a crash after pressing send can't contact a broker twice.
     db.set_status(enquiry, "Sending", message=message)
     outcome = forms.approach(page, business["url"], {**buyer.form_fields(enquiry["id"]), "message": message}, live,
@@ -107,12 +108,12 @@ def _send(db: Database, page, enquiry: dict, buyer: Buyer, live: bool) -> None:
                              "status_note_at": datetime.now(timezone.utc).isoformat(), "status_note_by": "Agent"}, "business_id")
 
 
-def _mark_tracking(db: Database, business_id: str, follow_up: int) -> None:
+def _mark_tracking(db: Database, business_id: str, follow_up: int, by: str = "the agent") -> None:
     """The desk follows what the agent sent: the approach or the last follow-up date, and a status note saying so."""
     now = datetime.now(ZoneInfo("Australia/Perth"))
     day = now.date().isoformat()
     when = f"{now.day} {now.strftime('%b')}"
-    note = f"Follow-up {follow_up} sent by the agent on the site, {when}" if follow_up else f"First enquiry sent by the agent on the site, {when}"
+    note = f"Follow-up {follow_up} sent by {by} on the site, {when}" if follow_up else f"First enquiry sent by {by} on the site, {when}"
     stamp = {"status_note": note, "status_note_at": datetime.now(timezone.utc).isoformat(), "status_note_by": "Agent"}
     tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [None])[0]
     if not tracking:
@@ -180,6 +181,36 @@ def _already_in_touch(db: Database, business_id: str) -> str:
     return ""
 
 
+# The most a site's message box takes. business2sell cuts anything longer at 500 characters (Tom's note, 16 Dec).
+MAX_MESSAGE = {"business2sell": 500}
+_OPTIONAL = (re.compile(r"^I hope that everything is well"), re.compile(r"^I would also love to arrange a call"))
+
+
+def fit_message(message: str, limit: int | None) -> str:
+    """The message cut to the site's limit: the optional lines go first, then the listing's title is shortened, and only
+    then the longest line is cut. The greeting, the ask and the sign-off always stay."""
+    if not limit or len(message) <= limit:
+        return message
+    parts = message.split("\n\n")
+    for pattern in _OPTIONAL:
+        parts = [p for p in parts if not pattern.search(p)] if len("\n\n".join(parts)) > limit else parts
+    text = "\n\n".join(parts)
+    if len(text) > limit:
+        over = len(text) - limit
+        def shorter(m: re.Match) -> str:
+            title = m.group(1)
+            keep = max(20, len(title) - over - 1)
+            return f'"{title[:keep].rstrip(" ,")}…"' if keep < len(title) else m.group(0)
+        text = re.sub(r'"([^"]{25,})"', shorter, text, count=1)
+    if len(text) > limit:
+        parts = text.split("\n\n")
+        i = max(range(len(parts) - 2), key=lambda n: len(parts[n]))  # never the last two (sign-off)
+        cut = len(text) - limit + 1
+        parts[i] = parts[i][: max(0, len(parts[i]) - cut)].rstrip(" ,") + "…"
+        text = "\n\n".join(parts)
+    return text[:limit]
+
+
 def enquiry_message(business: dict, buyer: Buyer, follow_up: bool = False) -> str:
     """The first enquiry, in the buyer's own way of writing: short lines, "Cheers," and no dashes as punctuation. A
     follow-up says it's one, since the broker may have the first."""
@@ -196,7 +227,7 @@ def enquiry_message(business: dict, buyer: Buyer, follow_up: bool = False) -> st
     return "\n\n".join(_no_dashes(line) for line in lines)
 
 
-_FIRM_WORDS = re.compile(r"broker|business|associates|group|pty|ltd|realty|sales|advisory|partners|agency|commercial|&", re.I)
+_FIRM_WORDS = re.compile(r"private|seller|owner|vendor|broker|business|associates|group|pty|ltd|realty|sales|advisory|partners|agency|commercial|&", re.I)
 
 
 def _first_name(seller: str) -> str:
@@ -324,3 +355,57 @@ def _evaluate(db: Database, enquiry: dict, business: dict, claude, signing) -> N
     db.save("evaluations", {"business_id": business["id"], "enquiry_id": enquiry["id"], "summary": summary, "model": reader.EVALUATOR_MODEL}, "business_id")
     db.save("tracking", {"business_id": business["id"], "stage": "Documents in"}, "business_id")
     db.set_status(enquiry, "Evaluated", f"{summary['verdict']}: {summary['headline']}")
+
+
+STUCK = ("Needs you", "Stopped")
+SEND_TASK = "send_form"
+
+
+def stuck_tasks(db: Database) -> tuple[int, int]:
+    """No enquiry stays stuck where Tom can't see it (Tom's note, 16 Dec: "1 waiting" on the Pipeline, nothing on Today).
+    An enquiry the Sender couldn't finish (a check only a person can do, a site rule) becomes one task on Tom's list:
+    open the listing's form, paste the message (already cut to the site's limit), press Send, then "I've sent it". When
+    he has, the desk records the send like the Sender would; if the Sender gets it through first, the task closes itself.
+    Returns (tasks made, sends recorded)."""
+    made = recorded = 0
+    open_tasks = {}
+    for a in db.rows("actions", kind="eq.ask", key="like.send:*"):
+        open_tasks[a["key"]] = a
+    for e in db.rows("enquiries", status=f"in.({','.join(chr(34) + s + chr(34) for s in STUCK)})"):
+        key = f"send:{e['id']}:{e.get('follow_ups') or 0}"
+        if key in open_tasks:
+            continue
+        business = (db.rows("businesses", id=f"eq.{e['business_id']}") or [None])[0]
+        tracking = (db.rows("tracking", business_id=f"eq.{e['business_id']}") or [{}])[0]
+        if not business or tracking.get("archived_at") or tracking.get("stage") == "Passed":
+            continue
+        limit = MAX_MESSAGE.get(business.get("site") or "")
+        message = fit_message((e.get("message") or "").strip(), limit)
+        which = f"follow-up {e['follow_ups']}" if e.get("follow_ups") else "the first enquiry"
+        reason = (e.get("detail") or "the site needs a person").rstrip(".")
+        db.save("actions", {
+            "business_id": e["business_id"], "key": key, "kind": "ask", "proposed_by": "Agent", "status": "open",
+            "title": f"Send {which} yourself on {business.get('site')}",
+            "detail": f"{reason}. Open the form, paste the message below" + (f" (it fits the site's {limit} characters)" if limit else "")
+                      + ", answer the site's check, press Send, then tick it done here.",
+            "payload": {"kind": SEND_TASK, "enquiry_id": e["id"], "message": message, "follow_ups": e.get("follow_ups") or 0,
+                        "links": [{"url": business.get("url") or "", "purpose": "form", "label": "Open the listing's form"}]},
+        }, "business_id,key")
+        db.log(e["business_id"], f"Couldn't send {which} myself ({reason}), so it's on your list with the message ready to paste.",
+               agent="Sender")
+        made += 1
+    for a in open_tasks.values():
+        p = a.get("payload") or {}
+        e = (db.rows("enquiries", id=f"eq.{p.get('enquiry_id')}") or [None])[0]
+        if not e:
+            continue
+        if a["status"] == "open" and e["status"] == "Sent":
+            db.patch("actions", {"id": f"eq.{a['id']}"}, {"status": "done", "decided_by": "Sender",
+                                                            "decided_at": datetime.now(timezone.utc).isoformat()})
+        elif a["status"] == "done" and e["status"] in STUCK and not p.get("recorded"):
+            # Tom sent it by hand: the same record the Sender keeps, so follow-ups count from today.
+            db.set_status(e, "Sent", "Sent by Tom through the listing's form", sent_at=a.get("decided_at") or datetime.now(timezone.utc).isoformat())
+            _mark_tracking(db, e["business_id"], p.get("follow_ups") or 0, by="Tom")
+            db.patch("actions", {"id": f"eq.{a['id']}"}, {"payload": {**p, "recorded": True}})
+            recorded += 1
+    return made, recorded

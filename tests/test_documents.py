@@ -255,3 +255,20 @@ def test_a_server_hiccup_keeps_the_request_and_makes_no_task(monkeypatch):
     documents.run(db, Drive(FOLDER), fake_gemini(), NOW)
     task = db.tables["actions"][0]
     assert not db.tables["read_requests"] and "<" not in task["title"] and "HTTP 522" in task["title"]
+
+
+def test_documents_an_email_promised_are_waited_for_then_read_then_the_stage_moves():
+    db, ask = desk(stage="NDA signed"), fake_gemini()
+    db.tables["read_requests"].append({"business_id": "bsale:1", "requested_by": "Reply reader", "requested_at": "2026-12-10T20:00:00Z"})
+    assert documents.run(db, Drive([]), ask, NOW) == 0  # nothing in the folder yet: no stage move, no "couldn't read" task
+    assert db.tables["tracking"][0]["stage"] == "NDA signed" and db.tables["actions"] == [] and db.tables["read_requests"]
+    assert documents.run(db, Drive(FOLDER), ask, NOW) == 1  # the files landed
+    assert db.tables["tracking"][0]["stage"] == "Documents in" and db.tables["read_requests"] == []
+
+
+def test_promised_documents_that_never_land_become_one_task_after_two_days():
+    db = desk(stage="NDA signed")
+    db.tables["read_requests"].append({"business_id": "bsale:1", "requested_by": "Reply reader", "requested_at": "2026-12-08T20:00:00Z"})
+    documents.run(db, Drive([]), fake_gemini(), NOW)
+    assert db.tables["actions"][0]["key"] == "docs_missing" and db.tables["read_requests"] == []
+    assert db.tables["tracking"][0]["stage"] == "NDA signed"

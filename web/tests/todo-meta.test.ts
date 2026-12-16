@@ -35,3 +35,10 @@ test("times read like a person says them", () => {
   assert.equal(ago("2026-12-13T07:00:00Z", now), "5 h ago");
   assert.equal(ago("2026-12-11T12:00:00Z", now), "2 days ago");
 });
+
+test("a send the agent couldn't finish is Tom's task: one tap opens the listing's form", () => {
+  const m = todoMeta(ask({ title: "Send follow-up 2 yourself on business2sell: a sum only a person can answer",
+    payload: { kind: "send_form", message: "Hi there", links: [{ url: "https://b2s.example/1", purpose: "form", label: "Open" }] } as never }), "/b/x");
+  assert.equal(m.tag, "Send it yourself");
+  assert.deepEqual(m.quick, { label: "Open the listing's form", href: "https://b2s.example/1", outside: true });
+});
