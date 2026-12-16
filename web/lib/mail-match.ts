@@ -73,3 +73,16 @@ export function byListingTitle(mail: Mail, businesses: Map<string, MatchBusiness
   return found.length === 1 ? [found[0].id] : [];
 }
 
+
+/**
+ * One deal for an email that names several of a broker's deals equally (Tom's note, 16 Dec: one Bonza email was filed
+ * under three deals, and its files went into all three folders). The deal already holding the same Gmail thread wins;
+ * else the deal this broker wrote about last. The mail sorter then checks it and moves it if it's wrong.
+ */
+export function pickOne(matched: string[], threadOwners: string[], lastMailAt: Map<string, string>): string[] {
+  if (matched.length < 2) return matched;
+  const inThread = matched.filter((id) => threadOwners.includes(id));
+  if (inThread.length === 1) return inThread;
+  const pool = inThread.length ? inThread : matched;
+  return [pool.reduce((best, id) => ((lastMailAt.get(id) ?? "") > (lastMailAt.get(best) ?? "") ? id : best))];
+}

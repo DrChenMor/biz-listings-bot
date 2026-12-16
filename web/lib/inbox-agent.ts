@@ -13,7 +13,7 @@ import { db, nameOf } from "./db";
 import { acquisitionsId, forgetFolders } from "./drive";
 import { createFolder, renameFile, grantedScopes, labelId, labelThread, mailFiles, namesIn, saveMailFile, threadState, DriveDisconnected } from "./google";
 import { logEvent } from "./log";
-import { gmailMove, InboxPlan, isDocument } from "./inbox-rules";
+import { gmailMove, InboxPlan, isDocument, namesOtherListing } from "./inbox-rules";
 import { startWorkflow } from "./github";
 
 const EVERY_MINUTES = 4;
@@ -99,7 +99,7 @@ export async function runInboxAgent(only?: string): Promise<{ filed: number; tid
   return { filed, tidied };
 }
 
-type Deal = { id: string; name: string; folder: string | null; archived: boolean; tracked: boolean };
+type Deal = { id: string; name: string; listing: string; folder: string | null; archived: boolean; tracked: boolean };
 
 /**
  * The document reader named a deal from its documents but can only read Drive: the folder is renamed here, through
@@ -134,7 +134,7 @@ async function dealsFor(mails: Mail[]): Promise<Map<string, Deal>> {
   const t = new Map((ts ?? []).map((r) => [r.business_id, r]));
   return new Map((bs ?? []).map((b) => {
     const tr = t.get(b.id);
-    return [b.id, { id: b.id, name: nameOf(b, tr), folder: tr?.drive_folder_id ?? null, archived: Boolean(tr?.archived_at), tracked: Boolean(tr) }];
+    return [b.id, { id: b.id, name: nameOf(b, tr), listing: b.name, folder: tr?.drive_folder_id ?? null, archived: Boolean(tr?.archived_at), tracked: Boolean(tr) }];
   }));
 }
 
@@ -148,10 +148,18 @@ async function file(m: Mail, deal: Deal | undefined, wake: Set<string>): Promise
     await done({ files_saved: 0 });
     return false;
   }
+  // Files go in a folder only once the mail sorter is sure the email is this deal's (Tom's note, 16 Dec: one Bonza
+  // email's files went into three deals' folders). Until then it waits; Tom's answer to "which deal?" settles it.
+  if (!m.checked || m.checked === "unsure") return false;
   try {
     // Read the email's files first: if Gmail can't be read, no folder is made for nothing.
     // Only the deal's documents: not calendar invites, and not the small logos in email signatures.
-    const attached = (await mailFiles(m.gmail_id)).filter((f) => isDocument(f.name, f.type, f.size));
+    const all = (await mailFiles(m.gmail_id)).filter((f) => isDocument(f.name, f.type, f.size));
+    const elsewhere = all.filter((f) => namesOtherListing(f.name, `${deal.id} ${deal.listing} ${deal.name}`));
+    const attached = all.filter((f) => !elsewhere.includes(f));
+    if (elsewhere.length) {
+      await step(m, `Left ${elsewhere.map((f) => f.name).join(", ")} out of this deal's folder: ${elsewhere.length === 1 ? "it names" : "they name"} another listing's number`, "done");
+    }
     if (!attached.length) { await done({ files_saved: 0 }); return false; }
     let folder = deal.folder;
     if (!folder) {

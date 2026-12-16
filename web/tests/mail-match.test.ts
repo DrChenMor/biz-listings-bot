@@ -34,3 +34,11 @@ test("a site's confirmation with only the listing's title finds the deal", () =>
   assert.deepEqual(byListingTitle(mail, deals), ["anybusiness:3475860"]);
   assert.deepEqual(byListingTitle({ ...mail, body: "Thanks for your enquiry about an Established Business." }, deals), []);
 });
+
+test("an email that fits several of a broker's deals goes to one: its thread's deal, else the latest", async () => {
+  const { pickOne } = await import("../lib/mail-match.ts");
+  const last = new Map([["a", "2026-12-10"], ["b", "2026-12-15"], ["c", "2026-12-12"]]);
+  assert.deepEqual(pickOne(["a", "b", "c"], ["c"], last), ["c"]);
+  assert.deepEqual(pickOne(["a", "b", "c"], [], last), ["b"]);
+  assert.deepEqual(pickOne(["a"], [], last), ["a"]);
+});

@@ -24,7 +24,8 @@ test("hourly runs ask Gmail only for email since the last run; the daily sweep l
   const s = load();
   const contacts = Array.from({ length: 16 }, (_, i) => `c${i}@x.com`);
   const hourly = s.queries_(contacts, "after:1764800000", 14);
-  assert.equal(hourly.length, 3, "15 contacts a query, plus the inbox query");
+  assert.equal(hourly.length, 4, "15 contacts a query, plus the inbox query and the e-signature one");
+  assert.ok(hourly[3].startsWith("from:{pandadoc.net"), "brokers' NDAs through PandaDoc land in Updates, not Primary");
   assert.ok(hourly[0].includes("from:c0@x.com to:c0@x.com cc:c0@x.com"));
   assert.ok(hourly.every((q: string) => q.includes("after:1764800000")));
   assert.ok(hourly.every((q: string) => q.includes("-in:drafts")), "Tom's unsent drafts aren't emails he sent");
@@ -39,9 +40,9 @@ test("labels in DEAL_DESK_LABELS are searched for new senders, with Gmail's labe
   assert.equal(s.labelSearch_(" Brokers/New leads "), "label:brokers-new-leads");
   assert.equal(s.labelSearch_("  "), "");
   const q = s.queries_(["a@x.com"], "newer_than:120d", 14, ["Deals", ""]);
-  assert.equal(q.length, 3, "contacts, inbox, one label");
-  assert.equal(q[2], "label:deals -from:me -in:drafts newer_than:14d");
-  assert.equal(s.queries_(["a@x.com"], "after:5", 14).length, 2, "no labels set: as before");
+  assert.equal(q.length, 4, "contacts, inbox, e-signature, one label");
+  assert.equal(q[3], "label:deals -from:me -in:drafts newer_than:14d");
+  assert.equal(s.queries_(["a@x.com"], "after:5", 14).length, 3, "no labels set: contacts, inbox, e-signature");
 });
 
 test("a Gmail 'slow down' answer waits and tries again; other errors don't", () => {
@@ -202,4 +203,13 @@ test("broker links: Dropbox downloads the file, Drive links are copied, names co
   assert.equal(s.fileName_({ "Content-Disposition": "attachment; filename=\"Talkabout Tours.pdf\"" }, "u", "l"), "Talkabout Tours.pdf");
   assert.equal(s.fileName_({}, "https://www.dropbox.com/scl/fi/abc/35513-Talkabout-Tours.pdf?dl=1", "l"), "35513-Talkabout-Tours.pdf");
   assert.equal(s.fileName_({}, "https://x.com/download?id=3", "Business Profile"), "Business Profile.pdf");
+});
+
+test("the links behind an email's buttons are kept, so an NDA task opens the real form (Tom's note, 16 Dec)", () => {
+  const s = load();
+  const html = '<p>Hi Tom</p><a href="https://forms.sunset.example/nda?id=9&amp;k=2"><span>Complete the agreement</span></a>'
+    + '<a href="http://sunsetbrokers.com.au">sunsetbrokers.com.au</a><a href="https://facebook.com/x">f</a>';
+  const added = s.buttons_(html, "Hi Tom, sign here: http://sunsetbrokers.com.au");
+  assert.equal(added, "\n\nLinks in the email:\nComplete the agreement: https://forms.sunset.example/nda?id=9&k=2");
+  assert.equal(s.buttons_("", "x"), "");
 });

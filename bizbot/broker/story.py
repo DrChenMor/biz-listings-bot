@@ -47,7 +47,7 @@ def tell(db, business_id: str, emails: int = 14) -> tuple[str, dict]:
     lines = [f"Business: {name} ({business.get('suburb') or 'WA'}, asking {business.get('price_text') or 'not given'})",
              f"Stage on the desk: {tracking.get('stage') or 'none'}"]
     if tracking.get("status_note"):
-        lines.append(f"Tom's status note: {tracking['status_note']}")
+        lines.append(f"Status note on the deal (by {tracking.get('status_note_by') or 'Tom'}, {str(tracking.get('status_note_at') or '')[:10]}): {tracking['status_note']}")
     if tracking.get("meeting_on"):
         lines.append(f"Meeting date on the desk: {tracking['meeting_on']}")
     if people:
@@ -76,15 +76,70 @@ def tell(db, business_id: str, emails: int = 14) -> tuple[str, dict]:
     return "\n".join(lines), {"tracking": tracking, "mail": mail, "tasks": tasks, "name": name}
 
 
+TOMS = re.compile(r" · ((?:Tom|Chen), \d{1,2} [A-Z][a-z]{2}): (.+)$")
+KEEP_TOMS_DAYS = 7
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def _perth_day(iso: str) -> tuple[int, str] | None:
+    from datetime import datetime, timedelta
+    try:
+        at = datetime.fromisoformat(str(iso).replace("Z", "+00:00")) + timedelta(hours=8)
+    except ValueError:
+        return None
+    return at.day, MONTHS[at.month - 1]
+
+
+def compose(note: str, tracking: dict, now: str) -> str:
+    """A new step for the deal's note, keeping the line Tom (or Chen) wrote underneath for a week, so it's never lost
+    (Tom's note, 16 Dec: Como's "spoke to BR" disappeared when the follow-up went out):
+    "Follow-up 2 sent on the site, 16 Dec · Tom, 14 Dec: spoke to BR". Their line is in the History either way."""
+    from datetime import datetime, timedelta
+    old = (tracking.get("status_note") or "").strip()
+    by = tracking.get("status_note_by")
+    keep = ""
+    if old and by not in (None, "", "Agent"):
+        day = _perth_day(tracking.get("status_note_at") or now)
+        line = TOMS.sub(lambda m: f"; {m.group(2)}", old)  # Tom re-saved a note that already had his old line in it
+        keep = f"{by}, {day[0]} {day[1]}: {line}" if day else ""
+        written = tracking.get("status_note_at") or now
+    elif (mine := TOMS.search(old)):
+        keep = f"{mine.group(1)}: {mine.group(2)}"
+        written = None
+        found = re.match(r"\w+, (\d{1,2}) ([A-Z][a-z]{2})$", mine.group(1))
+        if found:
+            today = datetime.fromisoformat(now.replace("Z", "+00:00"))
+            year = today.year if MONTHS.index(found.group(2)) <= today.month - 1 else today.year - 1
+            written = f"{year}-{MONTHS.index(found.group(2)) + 1:02d}-{int(found.group(1)):02d}T00:00:00+08:00"
+    else:
+        return note
+    try:
+        age = datetime.fromisoformat(now.replace("Z", "+00:00")) - datetime.fromisoformat(str(written).replace("Z", "+00:00"))
+        if age > timedelta(days=KEEP_TOMS_DAYS):
+            return note
+    except (TypeError, ValueError):
+        pass
+    room = 200 - len(note) - 3
+    return f"{note} · {keep[:room]}" if keep and room > 20 else note
+
+
+def note_fields(tracking: dict, note: str, now: str) -> dict:
+    """The tracking fields for an agent's new note, Tom's line kept under it."""
+    return {"status_note": compose(note, tracking or {}, now), "status_note_by": "Agent", "status_note_at": now}
+
+
 def set_note(db, business_id: str, tracking: dict, note: str, email_at: str, agent: str, now: str) -> bool:
-    """Write the deal card's status note for an agent. Tom's own note stays when he wrote it after the email the agent
-    goes by: he may be working on the deal at the same moment. True when the note changed."""
+    """Write the deal card's status note for an agent, from an email. Notes only move forward: one written after that
+    email stays (Tom's, or the Sender's "Follow-up 2 sent", which the tracker once turned back into "Enquiry sent").
+    When a newer email moves it on, Tom's own line is kept under the new step. True when the note changed."""
     note = (note or "").strip()[:120]
-    if not note or note.lower() == (tracking.get("status_note") or "").strip().lower():
+    current = (tracking.get("status_note") or "").strip().lower()
+    if not note or current == note.lower() or current.startswith(note.lower() + " · "):
         return False
-    if tracking.get("status_note_by") not in (None, "", "Agent") and str(email_at or "") <= str(tracking.get("status_note_at") or ""):
+    if tracking.get("status_note") and str(email_at or "") <= str(tracking.get("status_note_at") or ""):
         return False
-    db.patch("tracking", {"business_id": f"eq.{business_id}"}, {"status_note": note, "status_note_by": "Agent", "status_note_at": now})
-    tracking.update(status_note=note, status_note_by="Agent", status_note_at=now)
-    db.log(business_id, f"Updated the note: {note}", agent=agent)
+    fields = note_fields(tracking, note, now)
+    db.patch("tracking", {"business_id": f"eq.{business_id}"}, fields)
+    tracking.update(fields)
+    db.log(business_id, f"Updated the note: {fields['status_note']}", agent=agent)
     return True

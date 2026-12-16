@@ -181,7 +181,10 @@ def handle(db, enquiry: dict, mail: dict, settings: dict, ask) -> None:
     needs_tom = [l for l in found if l["purpose"] != "documents"] if kind != "documents" else [l for l in found if l["purpose"] in ("nda", "booking")]
     if kind in ("nda", "not_available") or (kind == "questions" and next_step) or needs_tom:
         nda_url = next((l["url"] for l in found if l["purpose"] == "nda"), None)
-        title = {"nda": "Complete the broker's confidentiality form" if nda_url else "Sign the NDA and send it back",
+        attached_nda = kind == "nda" and any(re.search(r"nda|confidential|non.?disclosure", f, re.I) for f in mail.get("attachments") or [])
+        title = {"nda": "Complete the broker's confidentiality form" if nda_url
+                 else "Sign the NDA and send it back" if attached_nda
+                 else "Complete the broker's confidentiality form: use the button in the email",
                  "not_available": "The broker says it's gone: pass on it?"}.get(kind, next_step or "Open the broker's links")
         payload = {"gmail_id": mail["gmail_id"], "thread_id": mail.get("thread_id"), "kind": kind, "links": needs_tom}
         if nda_url and kind == "nda":
@@ -252,6 +255,13 @@ def lessons(db, limit: int = 25) -> str:
     return "\n".join(lines) or "None yet."
 
 
+def homepage(url: str) -> bool:
+    """Just a website's front page ("http://sunsetbrokers.com.au", "https://x.com/"), with no path to a form or file."""
+    from urllib.parse import urlparse
+    parts = urlparse(url)
+    return parts.path.strip("/") in ("", "index.html", "home") and not parts.query
+
+
 def links(reading: dict, body: str) -> list[dict]:
     """The links Gemini picked out, kept only when they are really in the email (word for word), at most six."""
     written = set(re.findall(r"https?://[^\s<>\"')\]]+", body))
@@ -260,6 +270,8 @@ def links(reading: dict, body: str) -> list[dict]:
         url = str((link or {}).get("url") or "").strip().rstrip(".,;")
         if url in written and url not in [l["url"] for l in out]:
             purpose = link.get("purpose") if link.get("purpose") in ("nda", "booking", "documents", "other") else "other"
+            if purpose in ("nda", "documents") and homepage(url):
+                continue  # a broker's homepage is never the form or the files (Tom's note, 16 Dec: the NDA task opened it)
             label = gemini.no_dashes(str(link.get("label") or "Open the link")).strip()[:60]
             out.append({"url": url, "purpose": purpose, "label": label})
     return out[:6]

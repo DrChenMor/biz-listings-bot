@@ -25,8 +25,8 @@ export const MANIFEST = JSON.stringify({
 
 export const SCRIPT = String.raw`/**
  * Deal desk email copier.
- * Copies emails to and from each business's contacts into the business's Communication doc in Drive, saves their
- * attachments into the business's folder, and sends a copy to the Deal desk website for its Communication timeline.
+ * Copies emails to and from each business's contacts into the business's Communication doc in Drive (Margaret, on
+ * the desk, saves the attachments into the folder once she has checked them), and sends a copy to the Deal desk website for its Communication timeline.
  * It also puts the emails the Deal desk buttons write into Gmail's Drafts, in the right thread, for Tom to check and
  * send himself. It sends only two kinds of email: a reply Tom said yes to on the desk (the agent asked him first), and
  * the Deal desk morning update, to Tom himself. It never deletes, labels or marks any email. Every 5 minutes it also
@@ -68,6 +68,8 @@ function queries_(contacts, window, unmatchedDays, labels) {
   }
   var recent = window.indexOf('after:') === 0 ? window : 'newer_than:' + unmatchedDays + 'd';
   queries.push('in:inbox category:primary -from:me -in:drafts ' + recent);
+  // Brokers' NDAs sent through e-signature services land in Updates, not Primary: looked for in any tab.
+  queries.push('from:{pandadoc.net docusign.net docusign.com echosign.com adobesign.com hellosign.com dropboxsign.com signnow.com esignatures.io signwell.com} -in:drafts ' + recent);
   (labels || []).forEach(function (name) {
     var label = labelSearch_(name);
     if (label) queries.push(label + ' -from:me -in:drafts ' + recent);
@@ -160,7 +162,9 @@ function copy_(full) {
             if (target.folder_id) {
               var folder = DriveApp.getFolderById(target.folder_id);
               appendToDoc_(folder, target.text);
-              saveAttachments_(folder, message);
+              // Documents are Margaret's job on the desk now: she saves them once the email is checked to be this
+              // deal's, and leaves out logos, screenshots and other listings' files. Only when the desk asks:
+              if (target.save_files === true) saveAttachments_(folder, message);
             }
             copied++;
           });
@@ -330,6 +334,7 @@ function read_(id) {
   var body = plain.length ? plain.join('\n') : html.join('\n').replace(/<style[\s\S]*?<\/style>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|tr)>/gi, '\n').replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+  body += buttons_(html.join('\n'), body);
   return {
     id: m.id,
     files: files,
@@ -350,6 +355,24 @@ function walk_(part, plain, html, files) {
     html.push(decode_(part.body.data));
   }
   (part.parts || []).forEach(function (p) { walk_(p, plain, html, files); });
+}
+
+/**
+ * The links behind the email's buttons ("Complete the agreement" pointing at the real form), which the plain text
+ * leaves out. Added under the text so the agents use the real link, not the broker's homepage.
+ */
+function buttons_(html, body) {
+  var seen = {}, out = [];
+  var re = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, m;
+  while ((m = re.exec(html)) && out.length < 12) {
+    var url = m[1].replace(/&amp;/g, '&').trim();
+    var label = m[2].replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!/^https?:\/\//i.test(url) || seen[url] || body.indexOf(url) >= 0) continue;
+    if (/unsubscribe|facebook\.com|instagram\.com|linkedin\.com|twitter\.com|x\.com\/|youtube\.com|wa\.me/i.test(url)) continue;
+    seen[url] = true;
+    out.push((label ? label + ': ' : '') + url);
+  }
+  return out.length ? '\n\nLinks in the email:\n' + out.join('\n') : '';
 }
 
 /** Gmail API content arrives as web-safe base64, sometimes without its padding, or already as a list of bytes. */

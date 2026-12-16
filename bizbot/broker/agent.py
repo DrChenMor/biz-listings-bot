@@ -12,7 +12,7 @@ import time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from . import AgentError, buyer as buyers, forms
+from . import AgentError, buyer as buyers, forms, story
 from .buyer import Buyer
 from .. import gemini
 from ..budget import Budget
@@ -97,15 +97,19 @@ def _send(db: Database, page, enquiry: dict, buyer: Buyer, live: bool) -> None:
     db.set_status(enquiry, outcome.status, outcome.detail, **sent)
     if sent and own:
         now = datetime.now(ZoneInfo("Australia/Perth"))
-        db.save("tracking", {"business_id": business["id"], "status_note": f"Correction sent by the agent on the site, {now.day} {now:%b}",
-                             "status_note_at": datetime.now(timezone.utc).isoformat(), "status_note_by": "Agent"}, "business_id")
+        db.save("tracking", {"business_id": business["id"], **story.note_fields(_tracking(db, business["id"]),
+                             f"Correction sent by the agent on the site, {now.day} {now:%b}", datetime.now(timezone.utc).isoformat())}, "business_id")
         db.log(business["id"], "Sent the correction through the listing's form", agent="Sender")
     elif sent:
         _mark_tracking(db, business["id"], enquiry.get("follow_ups") or 0)
     elif outcome.status in ("Needs you", "Stopped"):
         which = f"Follow-up {enquiry['follow_ups']}" if enquiry.get("follow_ups") else "The first enquiry"
-        db.save("tracking", {"business_id": business["id"], "status_note": f"{which} isn't sent yet: {outcome.detail}"[:200],
-                             "status_note_at": datetime.now(timezone.utc).isoformat(), "status_note_by": "Agent"}, "business_id")
+        db.save("tracking", {"business_id": business["id"], **story.note_fields(_tracking(db, business["id"]),
+                             f"{which} isn't sent yet: {outcome.detail}"[:120], datetime.now(timezone.utc).isoformat())}, "business_id")
+
+
+def _tracking(db: Database, business_id: str) -> dict | None:
+    return (db.rows("tracking", business_id=f"eq.{business_id}") or [None])[0]
 
 
 def _mark_tracking(db: Database, business_id: str, follow_up: int, by: str = "the agent") -> None:
@@ -114,8 +118,8 @@ def _mark_tracking(db: Database, business_id: str, follow_up: int, by: str = "th
     day = now.date().isoformat()
     when = f"{now.day} {now.strftime('%b')}"
     note = f"Follow-up {follow_up} sent by {by} on the site, {when}" if follow_up else f"First enquiry sent by {by} on the site, {when}"
-    stamp = {"status_note": note, "status_note_at": datetime.now(timezone.utc).isoformat(), "status_note_by": "Agent"}
-    tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [None])[0]
+    tracking = _tracking(db, business_id)
+    stamp = story.note_fields(tracking, note, datetime.now(timezone.utc).isoformat())
     if not tracking:
         db.save("tracking", {"business_id": business_id, "stage": "Approached", "approached_on": day, **stamp}, "business_id")
     elif follow_up:

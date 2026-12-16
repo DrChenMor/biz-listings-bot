@@ -116,7 +116,7 @@ def test_a_linked_form_is_queued_for_the_folder_and_the_note_follows_the_email()
     secretary.run(db, ask, NOW)
     assert [l["url"] for l in db.tables["link_saves"]] == [EOI]  # only links really in the email
     t = db.tables["tracking"][0]
-    assert (t["status_note"], t["status_note_by"]) == ("EOI form in from Paul, Tom to fill it", "Agent")
+    assert (t["status_note"], t["status_note_by"]) == ("EOI form in from Paul, Tom to fill it · Tom, 12 Dec: Review everything", "Agent")
     assert "Added EOI - Tom.docx" in calls[0][1]  # it sees what Tom already did
 
 

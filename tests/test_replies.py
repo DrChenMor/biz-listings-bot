@@ -425,3 +425,15 @@ def test_other_brokers_go_straight_to_the_meeting_question():
     mail(db)
     out = analyst.review(db, "bsale:1", {"verdict": "v", "headline": "h"}, ["x"], lambda *a, **k: {"recommend": "meet", "headline": "ok"})
     assert out["recommend"] == "meet" and db.tables["drafts"] == []
+
+
+def test_a_brokers_homepage_is_never_the_nda_link():
+    # Tom's note, 16 Dec: the NDA task opened sunsetbrokers.com.au; the form was behind the email's button.
+    body = "Please complete the agreement: http://sunsetbrokers.com.au\n\nLinks in the email:\nComplete the agreement: https://forms.sunset.example/nda?id=9"
+    reading = {"links": [{"url": "http://sunsetbrokers.com.au", "purpose": "nda"}, {"url": "https://forms.sunset.example/nda?id=9", "purpose": "nda"}]}
+    assert [l["url"] for l in replies.links(reading, body)] == ["https://forms.sunset.example/nda?id=9"]
+    db = desk()
+    mail(db, body="Please complete the agreement: http://sunsetbrokers.com.au", attachments=[])
+    replies.run(db, gemini_says(kind="nda", links=[{"url": "http://sunsetbrokers.com.au", "purpose": "nda"}]))
+    task = db.tables["actions"][0]
+    assert "use the button in the email" in task["title"] and "nda_url" not in task["payload"]

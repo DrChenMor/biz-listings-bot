@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from .. import gemini
 from ..budget import BudgetBlocked
-from . import brain, story
+from . import brain, meetings, story
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +37,11 @@ Answer with JSON only:
  call, or an email filed under other deals too that doesn't name this business, is not that,
  "note": the deal card's status note: the latest real step in at most 10 words, the way Tom writes them (like "Asked
  for a meeting, not booked yet", "Bsale confirmed the follow-up, 15 Dec", "EOI form in, Tom to fill it", "Documents
- in, agents reading them"), or "" if Tom's status note already says it,
+ in, agents reading them"), or "" if the status note already says the latest step. Never an older step than the
+ note: "Follow-up 2 sent" is later than "Enquiry sent", so it stays until something newer happens,
+ "meetings": [{{"day": "YYYY-MM-DD", "time": "HH:MM" (24 hour, Perth) or null, "kind": "first meet" | "pitch" |
+ "call" | "visit" | "meeting", "with": who}}] every meeting set for a day in the story, at any stage: with the owner,
+ the seller or the broker, a pitch or offer meeting too. Only ones booked for a day, never one only asked for. [] if none,
  "latest_needs_answer": true only if the latest email to Tom asks him something he hasn't answered yet (a "no problem,
  talk soon" or "thanks, let us know" needs no answer),
  "stale": [{{"id": task id, "why": short reason}}] for open tasks that no longer fit, such as asking Tom to answer an
@@ -78,7 +82,7 @@ def run(db, ask=gemini.ask, limit: int = 60) -> int:
 def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
     today = datetime.now(ZoneInfo("Australia/Perth")).date()
     answer = ask(db, "Deal tracker", gemini.READ, PROMPT.format(stages=", ".join(story.STAGES), today=today.isoformat()) + brain.rules(db, "Deal tracker") + "\n\n" + text,
-                 max_output=900, business_id=business_id)
+                 max_output=1200, business_id=business_id)
     now = datetime.now(timezone.utc).isoformat()
     tracking = facts["tracking"]
     where = gemini.no_dashes(str(answer.get("where") or ""))[:400]
@@ -96,6 +100,9 @@ def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
     if booked and not tracking.get("meeting_on"):
         fields["meeting_on"] = booked.isoformat()
         db.log(business_id, f"Put the meeting on the desk: {booked.isoformat()}", agent="Tracker")
+    # Every meeting with its time, at any stage (Tom's note, 16 Dec: Pilates Fit's pitch meeting on the 18th was missing).
+    for m in meetings.add(db, business_id, answer.get("meetings") or [], today):
+        db.log(business_id, f"Put the {m['kind']} on the desk: {meetings.label(m)}" + (f" with {m['with']}" if m.get("with") else ""), agent="Tracker")
     # An early stage moves on when the emails show it. Never back, never past First meet: later stages are Tom's call.
     # First meet only once a meeting is booked or held: asking for one isn't enough (Tom's note).
     shown = answer.get("stage")

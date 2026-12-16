@@ -28,3 +28,21 @@ function sellerWords(seller: string | null): string[] {
   return [...new Set((seller ?? "").toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4 && !FIRM_WORDS.has(w)))];
 }
 
+
+/**
+ * E-signature services send a broker's NDA from their own address ("Finn Admin via PandaDoc" <docs@email.pandadoc.net>).
+ * Such an email is the broker's (incoming), never a contact to save, and never dismissed as a sender: each one is a
+ * different deal's form (Tom's note, 16 Dec: the Edtech NDA never reached the desk).
+ */
+export const ESIGN = /@([\w-]+\.)*(pandadoc\.net|docusign\.(net|com)|echosign\.com|adobesign\.com|hellosign\.com|dropboxsign\.com|signnow\.com|esignatures\.io|signwell\.com|zohosign\.com)$/i;
+
+export function isESign(from: string): boolean {
+  return ESIGN.test(address(from));
+}
+
+/** The deal an e-signature email is about: a word of the listing's seller in the sender's name ("Finn Admin" → Steve Finn). */
+export function byESign(mail: { from: string }, candidates: { id: string; seller: string | null }[]): string[] {
+  if (!isESign(mail.from)) return [];
+  const name = nameIn(mail.from).replace(/\s+via\s+.*$/, "");
+  return candidates.filter((c) => sellerWords(c.seller).some((w) => new RegExp(`\\b${w}\\b`).test(name))).map((c) => c.id);
+}

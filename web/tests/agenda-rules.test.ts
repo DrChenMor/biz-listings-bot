@@ -28,3 +28,21 @@ test("days are named plainly", () => {
   assert.equal(dayLabel(today, today), "Today");
   assert.equal(dayLabel("2026-12-19", today), "Sat 19 Dec");
 });
+
+test("a desk meeting that's also on Tom's calendar shows once, linked to the deal (Tom's note, 16 Dec)", async () => {
+  const { deskMeetings, meetingItems, mergeCalendar } = await import("../lib/agenda-rules.ts");
+  const listed = [{ id: "pf", name: "Pilates Fit", day: "2026-12-18", time: "13:00", kind: "pitch", href: "/b/pf" }];
+  const first = [{ id: "pf", name: "Pilates Fit", day: "2026-12-18", href: "/b/pf" }, { id: "kc", name: "KC Direct", day: "2026-12-17", href: "/b/kc" }];
+  const meetings = deskMeetings(listed, first);
+  assert.equal(meetings.length, 2, "the First meet date and the listed meeting are one on the same day");
+  const items = [...meetingItems(meetings, "2026-12-16"),
+    { day: "2026-12-18", time: "13:00", kind: "calendar" as const, title: "Shalee / Tom", href: "https://cal/1", external: true },
+    { day: "2026-12-17", time: "10:00", kind: "calendar" as const, title: "KC Direct catch up", href: "https://cal/2", external: true },
+    { day: "2026-12-17", time: "15:00", kind: "calendar" as const, title: "Dentist", href: "https://cal/3", external: true }];
+  const merged = mergeCalendar(items);
+  assert.equal(merged.filter((it) => it.kind === "meeting").length, 0);
+  assert.equal(merged.find((it) => it.title === "Shalee / Tom")?.dealHref, "/b/pf", "same day and time");
+  assert.equal(merged.find((it) => it.title === "KC Direct catch up")?.dealHref, "/b/kc", "names the deal");
+  assert.equal(merged.find((it) => it.title === "Dentist")?.dealHref, undefined);
+  assert.equal(meetingItems(listed, "2026-12-16")[0].title, "Pitch meeting: Pilates Fit");
+});

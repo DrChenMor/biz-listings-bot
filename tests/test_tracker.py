@@ -129,3 +129,21 @@ def test_the_tracker_writes_the_note_but_never_over_toms_newer_one():
     db.tables["tracking"][0].update(status_note="Meeting Friday, my call", status_note_by="Tom", status_note_at="2026-12-09T00:00:00Z")
     tracker.run(db, lambda *a, **k: answer)
     assert db.tables["tracking"][0]["status_note"] == "Meeting Friday, my call"
+
+
+def test_a_new_step_keeps_toms_line_under_it_and_notes_never_go_back():
+    # Tom's note, 16 Dec: Como's "spoke to BR" was lost, and "Follow-up 2 sent" turned back into "Enquiry sent".
+    from bizbot.broker import story
+    t = {"status_note": "spoke to BR", "status_note_by": "Tom", "status_note_at": "2026-12-14T02:00:00+00:00"}
+    assert story.compose("Follow-up 2 sent on the site, 16 Dec", t, "2026-12-16T03:00:00+00:00") == \
+        "Follow-up 2 sent on the site, 16 Dec · Tom, 14 Dec: spoke to BR"
+    later = {"status_note": "Follow-up 2 sent on the site, 16 Dec · Tom, 14 Dec: spoke to BR", "status_note_by": "Agent",
+             "status_note_at": "2026-12-16T03:00:00+00:00"}
+    assert story.compose("Broker replied, IM attached", later, "2026-12-17T03:00:00+00:00") == \
+        "Broker replied, IM attached · Tom, 14 Dec: spoke to BR"
+    assert story.compose("Meeting booked", later, "2026-12-23T03:00:00+00:00") == "Meeting booked", "a week on, it's only in the History"
+    db = FakeDb()
+    db.tables["tracking"] = [{"business_id": "b", **later}]
+    assert not story.set_note(db, "b", db.tables["tracking"][0], "Enquiry sent, waiting for broker", "2026-12-15T00:00:00+00:00", "Tracker", "2026-12-16T05:00:00+00:00")
+    assert story.set_note(db, "b", db.tables["tracking"][0], "Broker sent the IM", "2026-12-17T00:00:00+00:00", "Tracker", "2026-12-17T01:00:00+00:00")
+    assert db.tables["tracking"][0]["status_note"] == "Broker sent the IM · Tom, 14 Dec: spoke to BR"

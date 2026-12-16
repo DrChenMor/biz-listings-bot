@@ -9,6 +9,11 @@ const ago = (iso: string) => {
   return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
 };
 
+// An agent's new step keeps Tom's own line under it for a week: "Follow-up 2 sent · Tom, 14 Dec: spoke to BR".
+const KEPT = / · ((?:Tom|Chen), \d{1,2} [A-Z][a-z]{2}: .+)$/;
+const latest = (note: string) => note.replace(KEPT, "");
+const kept = (note: string) => KEPT.exec(note)?.[1] ?? null;
+
 /**
  * The status line on a business: where it really stands inside its stage. Click to write or change it; Enter saves,
  * Escape cancels. Every saved note is also kept in the business's History and on the Log, so older notes aren't lost.
@@ -102,7 +107,8 @@ export function StatusNote({ id, note, at, by, compact = false }: { id: string; 
   return (
     <button type="button" className={compact ? "snote compact" : "snote"} onClick={() => { setDraft(shown.note ?? ""); setEditing(true); }}
       title={shown.note ? "Change the status note" : "Add a status note"}>
-      {shown.note ? <><span className="snotetext">{shown.note}</span>
+      {shown.note ? <><span className="snotetext">{latest(shown.note)}</span>
+        {kept(shown.note) ? <span className="lsub snotekept"> · {kept(shown.note)}</span> : null}
         {shown.at ? <span className="lsub"> · {ago(shown.at)}{shown.by ? ` by ${shown.by}` : ""}</span> : null}</>
         : <span className="lsub">+ Status note</span>}
       {state === "saved" ? <span className="ssaved" role="status"> Saved ✓ · added to the History</span> : null}

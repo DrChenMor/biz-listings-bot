@@ -28,7 +28,7 @@ export const TEAM: { name: string; icon: string; job: string; brain: "cheap" | "
   { name: "Deal analyst", when: "After the document reader",  icon: "🧠", helper: "Deal analyst", brain: "strong",
     job: "Says what it thinks of the deal: meet the owner, ask for more, build the bundle or pass.",
     reads: "The summary, the deal's story and your past decisions.", asks: "Always: the decision is yours, and the email for it is ready the moment you choose." },
-  { name: "After-meeting agent", when: "When you add meeting notes",  icon: "🤝", helper: "Meeting analyst", brain: "deep",
+  { name: "After-meeting agent", when: "Half an hour after each meeting, and when you add notes",  icon: "🤝", helper: "Meeting analyst", brain: "deep",
     job: "Turns your meeting notes or transcript into a debrief and fills what it can of the Deal Analysis, with sources.",
     reads: "Your notes, the seller's answers in the emails and the document summary.",
     asks: "For your notes after a meeting. Nothing goes into the worksheet until you press the button." },

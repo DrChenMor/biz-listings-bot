@@ -20,8 +20,23 @@ export function gmailMove(d: { plan: InboxPlan; checked: string | null; asks: nu
   return d.plan.needs_tom || d.asks || d.drafts ? "keep" : "move";
 }
 
-/** A file worth keeping with the deal: not a calendar invite, a vCard, or a signature image under 40 KB. */
+// Pictures that are never the deal's: signatures, logos, social icons, pasted screenshots (Tom's note, 16 Dec: the
+// Rockingham and Talkabout folders filled with logos and screenshots).
+const JUNK_PICTURE = /^(image\d*|outlook|screenshot|screen shot|logo|signature|sig|banner|icon|facebook|instagram|linkedin|twitter|youtube|whatsapp|tiktok|img_\d+)\b|logo|signature|screenshot/i;
+
+/** A file worth keeping with the deal: not a calendar invite or a vCard, and a picture only when it's a real photo. */
 export function isDocument(name: string, type: string, size: number): boolean {
   if (/\.(ics|vcs|vcf)$/i.test(name) || /calendar|vcard/i.test(type)) return false;
-  return !(/^image\//i.test(type) && size < 40_000);
+  if (/^image\//i.test(type) || /\.(png|jpe?g|gif|bmp|webp|heic)$/i.test(name)) return size >= 150_000 && !JUNK_PICTURE.test(name);
+  return true;
+}
+
+/**
+ * A file that names another listing's number ("36635 Price Change 30K.jpg" in a Rockingham email) belongs to that
+ * listing, not this deal. The deal's own numbers come from its listing title and id.
+ */
+export function namesOtherListing(name: string, dealText: string): string | null {
+  const own = new Set(dealText.match(/\b\d{5,8}\b/g) ?? []);
+  const found = (name.match(/\b\d{5,6}\b/g) ?? []).filter((n) => !own.has(n));
+  return found[0] ?? null;
 }

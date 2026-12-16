@@ -21,3 +21,12 @@ test("generic firm words and personal domains match nothing on their own", () =>
 test("two of the seller's words in the sender's name will do, even from Gmail", () => {
   assert.deepEqual(bySeller({ from: "Cameron Seale <cseale.wa@gmail.com>" }, listings), ["commercialrealestate:2021381453"]);
 });
+
+test("a broker's NDA through PandaDoc finds its deal by the broker's name (Tom's note, 16 Dec)", async () => {
+  const { byESign, isESign } = await import("../lib/seller-match.ts");
+  const from = '"Finn Admin via PandaDoc" <docs@email.pandadoc.net>';
+  assert.equal(isESign(from), true);
+  assert.equal(isESign("Jo <jo@pandadoc-fan.com.au>"), false);
+  assert.deepEqual(byESign({ from }, [{ id: "bsale:685846", seller: "Steve Finn" }, { id: "x", seller: "Bonza Broker" }]), ["bsale:685846"]);
+  assert.deepEqual(byESign({ from: "Steve <steve@finn.com.au>" }, [{ id: "bsale:685846", seller: "Steve Finn" }]), []);
+});

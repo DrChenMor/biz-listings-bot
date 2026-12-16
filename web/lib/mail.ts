@@ -4,8 +4,8 @@
  * script adds to that business's Communication doc. No AI: matching is by the contacts Tom adds to each business.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
-import { bySeller } from "./seller-match.ts";
-import { byListingNumber, byListingTitle, matchBusinesses, type MatchBusiness } from "./mail-match.ts";
+import { byESign, bySeller, isESign } from "./seller-match.ts";
+import { byListingNumber, byListingTitle, matchBusinesses, pickOne, type MatchBusiness } from "./mail-match.ts";
 import { db, DEALS_INBOX, nameOf } from "./db";
 import { draftSeen } from "./drafts";
 
@@ -141,9 +141,12 @@ export async function saveMail(batch: IncomingMail[]): Promise<{ id: string; tar
       // it there, and remember the other person as a contact.
       matched = byListingNumber(mail, businesses);
       if (!matched.length) matched = byListingTitle(mail, businesses);
-      if (!matched.length && sender !== DEALS_INBOX && !IGNORED_SENDER.test(sender)) matched = bySeller(mail, enquired.filter((e) => businesses.has(e.id)));
+      const live = enquired.filter((e) => businesses.has(e.id));
+      if (!matched.length && isESign(mail.from)) matched = byESign(mail, live);
+      else if (!matched.length && sender !== DEALS_INBOX && !IGNORED_SENDER.test(sender)) matched = bySeller(mail, live);
       const other = sender !== DEALS_INBOX ? sender : addresses(mail.to).find((a) => a !== DEALS_INBOX) ?? "";
-      for (const id of other && !IGNORED_SENDER.test(other) ? matched : []) {
+      // An e-signature service's address is never a deal's contact: its next email is another deal's form.
+      for (const id of other && !IGNORED_SENDER.test(other) && !isESign(mail.from) ? matched : []) {
         const { error } = await db().from("contacts").upsert({
           business_id: id, email: other, name: sender === other ? displayName(mail.from) : null, role: "Broker", added_by: "Email copier",
         }, { onConflict: "business_id,email", ignoreDuplicates: true });
@@ -154,7 +157,7 @@ export async function saveMail(batch: IncomingMail[]): Promise<{ id: string; tar
       }
     }
     if (!matched.length) {
-      const skip = !sender || IGNORED_SENDER.test(sender) || ignored.has(sender);
+      const skip = !sender || IGNORED_SENDER.test(sender) || (ignored.has(sender) && !isESign(mail.from));
       if (!skip) {
         await db().from("unmatched_mail").upsert({
           gmail_id: mail.id, thread_id: mail.threadId ?? null, sent_at: mail.date, sender, sender_name: displayName(mail.from),
@@ -164,8 +167,18 @@ export async function saveMail(batch: IncomingMail[]): Promise<{ id: string; tar
       results.push({ id: mail.id, targets: [], unmatched: !skip });
       continue;
     }
+    if (matched.length > 1) {
+      // Never several deals at once: one, which the mail sorter checks (and moves if it's another of the broker's deals).
+      const [{ data: thread }, { data: recent }] = await Promise.all([
+        mail.threadId ? db().from("mail").select("business_id").eq("thread_id", mail.threadId).in("business_id", matched) : Promise.resolve({ data: [] }),
+        db().from("mail").select("business_id, sent_at").in("business_id", matched).order("sent_at", { ascending: false }).limit(200),
+      ]);
+      const last = new Map<string, string>();
+      for (const r of recent ?? []) if (!last.has(r.business_id)) last.set(r.business_id, r.sent_at);
+      matched = pickOne(matched, (thread ?? []).map((r) => r.business_id as string), last);
+    }
     // Incoming when a contact wrote it; otherwise Tom wrote to one of them.
-    const incoming = (contacts ?? []).some((c) => matched.includes(c.business_id) && c.email === sender);
+    const incoming = isESign(mail.from) || (contacts ?? []).some((c) => matched.includes(c.business_id) && c.email === sender);
     const targets: Target[] = [];
     for (const id of matched.filter((m) => !already.has(`${mail.id}|${m}`))) {
       const b = businesses.get(id)!;

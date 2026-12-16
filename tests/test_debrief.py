@@ -65,3 +65,34 @@ def test_notes_make_one_debrief_and_the_analyst_follows(monkeypatch):
     assert saved["analysis"] == {"turnover_annual": {"value": "620000", "source": "meeting notes"}}
     assert "—" not in saved["how_it_went"]
     assert db.tables["actions"][0]["status"] == "done" and handed and handed[0][-1].startswith("debrief@")
+
+
+def test_the_ask_comes_half_an_hour_after_the_meeting_not_the_next_day():
+    # Tom's note, 16 Dec: KC Direct met at 13:00 and the ask was due the next day; and its early ask never came back.
+    from datetime import datetime
+    from bizbot.broker import meetings
+    db = FakeDb()
+    db.tables["tracking"] = [{"business_id": "kc", "stage": "First meet", "display_name": "KC Direct"}]
+    meetings.add(db, "kc", [{"day": "2026-12-16", "time": "13:00", "kind": "first meet", "with": "the owner"}], date(2026, 12, 16))
+    db.tables["actions"] = [{"id": 1, "business_id": "kc", "key": "meeting_notes:2026-12-16", "status": "skipped", "decided_by": "Agent",
+                             "title": "How did the meeting with KC Direct go? Add your notes", "payload": {"closed_why": "The meeting is on 2026-12-16: I'll ask after it."}}]
+    no_ai = lambda *a, **k: AssertionError("no AI")
+    debrief.run(db, ask=no_ai, now=datetime(2026, 12, 16, 13, 20, tzinfo=meetings.PERTH))
+    assert db.tables["actions"][0]["status"] == "skipped"
+    debrief.run(db, ask=no_ai, now=datetime(2026, 12, 16, 13, 37, tzinfo=meetings.PERTH))
+    assert db.tables["actions"][0]["status"] == "open" and len(db.tables["actions"]) == 1
+
+
+def test_a_pitch_meeting_at_a_later_stage_is_asked_about_too():
+    from datetime import datetime
+    from bizbot.broker import meetings
+    db = FakeDb()
+    db.tables["tracking"] = [{"business_id": "pf", "stage": "Pitch / offer", "display_name": "Pilates Fit"}]
+    meetings.add(db, "pf", [{"day": "2026-12-18", "time": "1:00", "kind": "pitch"}, {"day": "bad"}], date(2026, 12, 16))
+    assert meetings.load(db)[0]["time"] == "01:00"
+    meetings.add(db, "pf", [{"day": "2026-12-18", "time": "13:00", "kind": "pitch"}], date(2026, 12, 16))
+    assert len(meetings.load(db)) == 1, "one meeting a day for a deal"
+    db.tables["settings"][0]["value"] = '[{"business_id": "pf", "day": "2026-12-18", "time": "13:00", "kind": "pitch", "with": ""}]'
+    debrief.run(db, ask=lambda *a, **k: AssertionError("no AI"), now=datetime(2026, 12, 18, 13, 45, tzinfo=meetings.PERTH))
+    assert db.tables["actions"][0]["key"] == "meeting_notes:2026-12-18"
+    assert db.tables["actions"][0]["title"].endswith("say how to proceed")

@@ -4,7 +4,8 @@ document summary, and writes a debrief: what was learned, with sources, pros, co
 what to ask next, and the Deal Analysis figures it found. Nothing goes into the worksheet until Tom presses the button.
 Then it hands over to the deal analyst, which asks Tom his next decision: build the bundle, ask for more, or pass.
 
-When the meeting date has passed and there are no notes yet, it asks Tom for them (one task per deal).
+Half an hour after a meeting (its time from the meetings list; 5pm when no time is known) and with no notes yet,
+it asks Tom how it went and how to proceed (one task per meeting).
 It uses the strong model with medium thinking: this is where weighing what the owner said against the numbers matters.
 """
 import hashlib
@@ -16,7 +17,7 @@ from datetime import date, datetime, timezone
 
 from .. import gemini
 from ..budget import BudgetBlocked
-from . import analyst, brain, story
+from . import analyst, brain, meetings, story
 
 log = logging.getLogger(__name__)
 
@@ -55,26 +56,35 @@ Answer with JSON only:
    otherwise short text, "source": text}}, the rows: ROWS,
  "deal_notes": two or three sentences for the Deal Analysis notes}"""
 
-ASK_TITLE = "How did the meeting with {name} go? Add your notes"
+ASK_TITLE = "How did the meeting with {name} go? Add your notes and say how to proceed"
 ASK_DETAIL = ("Paste your notes or the meeting transcript on the deal page (After the meeting), or put the transcript in the "
               "deal's Drive folder with \"meeting\" or \"transcript\" in its name. I'll write the debrief and fill what I can "
               "of the Deal Analysis for you to check.")
 
 
-def run(db, drive=None, ask=gemini.ask, today: date | None = None, limit: int = 6) -> int:
+def run(db, drive=None, ask=gemini.ask, today: date | None = None, limit: int = 6, now: datetime | None = None) -> int:
     """Debrief the deals that have new meeting notes. Returns how many it wrote."""
-    today = today or datetime.now(ZoneInfo("Australia/Perth")).date()
+    now = now or (datetime.combine(today, datetime.min.time(), meetings.PERTH) if today else datetime.now(meetings.PERTH))
+    today = now.date()
     written = 0
+    listed = meetings.by_deal(db)
     for tracking in db.rows("tracking", archived_at="is.null", limit="500"):
         at = story.stage_index(tracking.get("stage"))
-        day = str(tracking.get("meeting_on") or "")[:10]
-        # The meeting has happened only once its day is over. No date means it isn't booked yet (Tom's notes: it asked
-        # how a meeting went that was only asked for, and one booked for next week).
-        met = bool(day) and day < today.isoformat()
         business_id = tracking["business_id"]
-        if day and not met:
-            withdraw_early_asks(db, business_id, f"The meeting is on {day}: I'll ask after it.")
-        elif not day and tracking.get("stage") == "First meet":
+        mine = list(listed.get(business_id, []))
+        first = str(tracking.get("meeting_on") or "")[:10]
+        if first and not any(m["day"] == first for m in mine):
+            mine.append({"day": first, "time": None})
+        # A meeting has happened half an hour after it starts (Tom: not the next day). No date means it isn't booked
+        # yet (Tom's notes: it asked how a meeting went that was only asked for, and one booked for next week).
+        past = sorted((m for m in mine if meetings.ends(m) <= now), key=lambda m: (m["day"], m.get("time") or ""))
+        coming = [m for m in mine if meetings.ends(m) > now]
+        last = past[-1] if past else None
+        met = bool(last)
+        day = last["day"] if last else (first or "")
+        if coming and not met:
+            withdraw_early_asks(db, business_id, f"The meeting is on {meetings.label(min(coming, key=lambda m: m['day']))}: I'll ask after it.")
+        elif not mine and tracking.get("stage") == "First meet":
             withdraw_early_asks(db, business_id, "No meeting date yet: I'll ask once it's booked and has happened.")
         if not (AFTER <= at <= UNTIL or (met and at < AFTER and tracking.get("stage") != "Passed")):
             continue
@@ -83,7 +93,7 @@ def run(db, drive=None, ask=gemini.ask, today: date | None = None, limit: int = 
         if not notes and not files:
             # Ask only after the meeting, while it's fresh: within two weeks of its day. Older deals are left be.
             if met and (today - date.fromisoformat(day)).days <= 14:
-                ask_for_notes(db, tracking)
+                ask_for_notes(db, tracking, day)
             continue
         if written >= limit:
             continue
@@ -108,11 +118,19 @@ def transcripts(drive, tracking: dict) -> list[dict]:
         return []
 
 
-def ask_for_notes(db, tracking: dict) -> None:
-    """One task asking Tom how the meeting went, once per meeting, after its day."""
+def ask_for_notes(db, tracking: dict, day: str) -> None:
+    """One task asking Tom how the meeting went, once per meeting, after it. An ask this agent took back because it came
+    too early opens again now (KC Direct's was taken back before its meeting and never came back)."""
     business_id = tracking["business_id"]
-    key = f"meeting_notes:{str(tracking['meeting_on'])[:10]}"
-    if db.rows("actions", business_id=f"eq.{business_id}", key=f"eq.{key}"):
+    key = f"meeting_notes:{day}"
+    found = db.rows("actions", business_id=f"eq.{business_id}", key=f"eq.{key}")
+    if found:
+        old = found[0]
+        early = str((old.get("payload") or {}).get("closed_why") or "")
+        if old.get("status") == "skipped" and old.get("decided_by") == "Agent" and re.match(r"(The meeting is on|No meeting date yet)", early):
+            db.patch("actions", {"id": f"eq.{old['id']}"}, {"status": "open", "decided_by": None, "decided_at": None,
+                                                            "payload": {"kind": "meeting_notes"}})
+            db.log(business_id, f"Asked again: \"{old['title']}\" (the meeting has happened now)", agent="After-meeting agent")
         return
     name = tracking.get("display_name") or (db.rows("businesses", id=f"eq.{business_id}") or [{}])[0].get("name", "the owner")
     db.save("actions", {"business_id": business_id, "key": key, "kind": "ask", "proposed_by": "Agent",
