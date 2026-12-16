@@ -47,15 +47,30 @@ class Database:
     def remove(self, table: str, **filters) -> None:
         _check(self.http.delete(f"/rest/v1/{table}", params=filters))
 
-    def log(self, business_id: str, text: str) -> None:
-        self.add("activity", {"business_id": business_id, "who": "Agent", "text": text})
+    def log(self, business_id: str, text: str, agent: str | None = None, story: str | None = None,
+            title: str | None = None, state: str = "done") -> None:
+        """One step in the business's history. With a story (mail:<id>, task:<id>, enquiry:<id>) the desk shows it as
+        one step of that story: done, working, waiting (for Tom) or stuck."""
+        row = {"business_id": business_id, "who": "Agent", "text": text}
+        if agent or story:
+            row.update(agent=agent, story=story, story_title=title, state=state)
+        self.add("activity", row)
 
-    def set_status(self, enquiry: dict, status: str, detail: str = "", **fields) -> None:
+    def set_status(self, enquiry: dict, status: str, detail: str = "", story: str | None = None, agent: str | None = None,
+                   title: str | None = None, **fields) -> None:
         """Move an enquiry on, and record it in the business's history."""
         now = datetime.now(timezone.utc).isoformat()
         self.change("enquiries", enquiry["id"], status=status, detail=detail, updated_at=now, **fields)
         enquiry.update(status=status, detail=detail)
-        self.log(enquiry["business_id"], f"{status}: {detail}" if detail else status)
+        words = {"Queued": "Waiting for the next send", "Sending": "Filling in the listing's form", "Sent": "Sent",
+                 "Needs you": "Needs you", "Stopped": "Stopped"}.get(status, status)
+        state = {"Queued": "working", "Sending": "working", "Needs you": "waiting", "Stopped": "stuck"}.get(status, "done")
+        which = f"Follow-up {enquiry['follow_ups']}" if enquiry.get("follow_ups") else "First enquiry"
+        if story:  # another agent moved it on, as a step of its own story
+            self.log(enquiry["business_id"], detail or words, agent=agent, story=story, title=title)
+            return
+        self.log(enquiry["business_id"], f"{words}: {detail}" if detail else words, agent="Sender",
+                 story=f"enquiry:{enquiry['id']}:{enquiry.get('follow_ups') or 0}", title=which, state=state)
 
 
 def _check(response: httpx.Response) -> httpx.Response:

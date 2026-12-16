@@ -54,10 +54,12 @@ def run(db, now: datetime | None = None) -> tuple[int, int]:
         detail = f"No reply after {(today - approached).days} days: the agent sends follow-up {sent + 1} on the site."
         if enquiry:
             db.change("enquiries", enquiry["id"], status="Queued", follow_ups=sent + 1, detail=detail, updated_at=now.isoformat())
+            enquiry_id = enquiry["id"]
         else:
-            db.add("enquiries", {"business_id": business_id, "status": "Queued", "asked_by": "Agent", "follow_ups": sent + 1,
-                                 "detail": detail})
-        db.log(business_id, f"No reply, so the agent queued follow-up {sent + 1} as a new enquiry on {business.get('site')}")
+            enquiry_id = db.add("enquiries", {"business_id": business_id, "status": "Queued", "asked_by": "Agent",
+                                              "follow_ups": sent + 1, "detail": detail}).get("id")
+        db.log(business_id, f"No reply in {(today - last_out).days} days, so it queued follow-up {sent + 1} on {business.get('site')}",
+               agent="Follow-ups", story=f"enquiry:{enquiry_id}:{sent + 1}", title=f"Follow-up {sent + 1}", state="working")
         queued += 1
     return queued, handed
 

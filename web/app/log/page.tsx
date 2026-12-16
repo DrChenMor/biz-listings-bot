@@ -5,10 +5,12 @@ import { db, link, STAGES, when } from "@/lib/db";
 import { draftStats } from "@/lib/outcomes";
 import { stageTimes } from "@/lib/steps";
 import { DEFAULT_TEMPLATES } from "@/lib/templates";
+import { StoryCard } from "@/components/story-card";
+import { AGENT_ICON, latestStories } from "@/lib/stories";
 
 export const dynamic = "force-dynamic";
 
-type Entry = { at: string; who: string | null; kind: string; what: string; detail: string | null; business?: string | null; name?: string };
+type Entry = { at: string; who: string | null; kind: string; what: string; detail: string | null; business?: string | null; name?: string; agent?: string | null };
 
 const KINDS: Record<string, string> = { error: "Error", problem: "Problem", "sign-in": "Sign-in", email: "Email copier", action: "Did" };
 
@@ -18,13 +20,24 @@ export default async function Log({ searchParams }: { searchParams: Promise<Reco
   const only = (await searchParams).only;
   const [{ data: events }, { data: actions }] = await Promise.all([
     db().from("app_log").select("at, who, kind, what, detail, path").order("at", { ascending: false }).limit(200),
-    only === "problems" ? Promise.resolve({ data: [] }) : db().from("activity").select("at, who, text, business_id, businesses(name)").order("at", { ascending: false }).limit(200),
+    only === "problems" || only === "stories" ? Promise.resolve({ data: [] }) : db().from("activity").select("at, who, agent, text, business_id, businesses(name)").order("at", { ascending: false }).limit(200),
   ]);
   const entries: Entry[] = [
     ...((events ?? []) as Entry[]).filter((e) => only !== "problems" || e.kind === "error" || e.kind === "problem"),
-    ...((actions ?? []) as unknown as { at: string; who: string; text: string; business_id: string; businesses: { name: string } | null }[])
-      .map((a) => ({ at: a.at, who: a.who, kind: "action", what: a.text, detail: null, business: a.business_id, name: a.businesses?.name })),
-  ].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 250);
+    ...((actions ?? []) as unknown as { at: string; who: string; agent: string | null; text: string; business_id: string; businesses: { name: string } | null }[])
+      .map((a) => ({ at: a.at, who: a.agent ? null : a.who, agent: a.agent, kind: "action", what: a.text, detail: null, business: a.business_id, name: a.businesses?.name })),
+  ].filter((e) => only !== "stories").sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 250);
+  const stories = only === "stories" ? await latestStories(40, 1500) : [];
+  const storyNames = new Map<string, string>();
+  if (stories.length) {
+    const ids = [...new Set(stories.map((st) => st.businessId))];
+    const [{ data: bs }, { data: ts }] = await Promise.all([
+      db().from("businesses").select("id, name").in("id", ids),
+      db().from("tracking").select("business_id, display_name").in("business_id", ids),
+    ]);
+    for (const b of bs ?? []) storyNames.set(b.id, ts?.find((t) => t.business_id === b.id)?.display_name || b.name);
+  }
+  const now = Date.now();
   const problems = (events ?? []).filter((e) => e.kind === "error" || e.kind === "problem").length;
   const [{ data: draftRows }, { data: moves }] = await Promise.all([
     db().from("drafts").select("template, status, outcome, similarity, in_gmail_at, replied_at"),
@@ -57,13 +70,19 @@ export default async function Log({ searchParams }: { searchParams: Promise<Reco
       ) : null}
       <nav className="stagestrip" aria-label="Show">
         <Link href="/log" className={only ? "chip" : "chip on"}>Everything</Link>
+        <Link href="/log?only=stories" className={only === "stories" ? "chip on" : "chip"}>What the agents did, step by step</Link>
         <Link href="/log?only=problems" className={only === "problems" ? "chip on" : "chip"}>Problems {problems}</Link>
       </nav>
+      {only === "stories" ? (
+        <div className="stories wide">
+          {stories.map((st) => <StoryCard key={st.key} story={st} now={now} name={storyNames.get(st.businessId) ?? st.businessId} />)}
+        </div>
+      ) : null}
       <div className="list">
         {entries.map((e, i) => (
           <div className={e.kind === "error" || e.kind === "problem" ? "row logrow bad" : "row logrow"} key={i}>
             <span className="c5 lsub">{when(e.at)} {new Date(e.at).toLocaleTimeString("en-AU", { timeZone: "Australia/Perth", hour: "2-digit", minute: "2-digit" })}</span>
-            <span className="c2"><span className="tag">{KINDS[e.kind] ?? e.kind}</span></span>
+            <span className="c2"><span className="tag">{e.agent ? `${e.agent === e.who ? "🙋" : AGENT_ICON[e.agent] ?? "🤖"} ${e.agent}` : KINDS[e.kind] ?? e.kind}</span></span>
             <span className="c1">
               <span className="ltitle">{e.who ? `${e.who}: ` : ""}{e.what}</span>
               {e.business ? <Link className="lsub" href={link(e.business)}>{e.name ?? e.business}</Link> : null}
@@ -72,7 +91,7 @@ export default async function Log({ searchParams }: { searchParams: Promise<Reco
           </div>
         ))}
       </div>
-      {!entries.length ? <p className="note">Nothing here yet.</p> : null}
+      {!entries.length && !stories.length ? <p className="note">Nothing here yet.</p> : null}
     </Shell>
   );
 }

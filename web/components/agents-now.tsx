@@ -1,17 +1,20 @@
 import Link from "next/link";
 import { db, link } from "@/lib/db";
 import { ago } from "@/lib/todo-meta";
+import { latestStories } from "@/lib/stories";
+import { StoryCard } from "@/components/story-card";
 
-/** When the sender on the Mac runs (com.dealdesk.agent-send.plist), Perth time. */
-const SENDER_HOURS = [10, 14, 18];
-const SENDER_MINUTE = 10;
+/** The sender's pulses on the Mac (com.dealdesk.agent-send.plist): 5 and 35 past each hour, 8am to 7:35pm, Perth. */
+const FIRST_HOUR = 8, LAST_HOUR = 19, MINUTES = [5, 35];
 
 function nextSenderRun(now: number): string {
   const perth = new Date(now + 8 * 3600_000);
-  const minutes = perth.getUTCHours() * 60 + perth.getUTCMinutes();
-  const hour = SENDER_HOURS.find((h) => h * 60 + SENDER_MINUTE > minutes);
-  const label = (h: number) => `${h > 12 ? h - 12 : h}:${String(SENDER_MINUTE).padStart(2, "0")}${h >= 12 ? "pm" : "am"}`;
-  return hour === undefined ? `tomorrow ${label(SENDER_HOURS[0])}` : label(hour);
+  const at = perth.getUTCHours() * 60 + perth.getUTCMinutes();
+  const runs = [];
+  for (let h = FIRST_HOUR; h <= LAST_HOUR; h++) for (const m of MINUTES) runs.push(h * 60 + m);
+  const next = runs.find((r) => r > at);
+  const label = (r: number) => { const h = Math.floor(r / 60); return `${h > 12 ? h - 12 : h}:${String(r % 60).padStart(2, "0")}${h >= 12 ? "pm" : "am"}`; };
+  return next === undefined ? `tomorrow ${label(runs[0])}` : label(next);
 }
 
 /**
@@ -21,12 +24,13 @@ function nextSenderRun(now: number): string {
 export async function AgentsNow() {
   const now = Date.now();
   const dayStart = new Date(new Date(now + 8 * 3600_000).toISOString().slice(0, 10) + "T00:00:00+08:00").toISOString();
-  const [{ data: woke }, { data: done }, { data: enquiries }] = await Promise.all([
+  const [{ data: woke }, { data: inboxProblem }, stories, { data: enquiries }] = await Promise.all([
     db().from("settings").select("value").eq("key", "agents_woken_at").maybeSingle(),
-    db().from("activity").select("business_id, at, text").eq("who", "Agent").order("at", { ascending: false }).limit(8),
+    db().from("settings").select("value").eq("key", "inbox_agent_problem").maybeSingle(),
+    latestStories(5),
     db().from("enquiries").select("status, sent_at").in("status", ["Queued", "Sending", "Needs you", "Stopped", "Sent"]),
   ]);
-  const ids = [...new Set((done ?? []).map((a) => a.business_id).filter(Boolean))];
+  const ids = [...new Set(stories.map((s) => s.businessId))];
   const [{ data: names }, { data: shown }] = ids.length
     ? await Promise.all([
       db().from("businesses").select("id, name").in("id", ids),
@@ -35,7 +39,7 @@ export async function AgentsNow() {
     : [{ data: [] }, { data: [] }];
   const nameOf = (id: string) => shown?.find((t) => t.business_id === id)?.display_name || names?.find((b) => b.id === id)?.name || "a business";
 
-  const last = woke?.value ?? done?.[0]?.at ?? null;
+  const last = woke?.value ?? stories[0]?.at ?? null;
   const fresh = last ? now - Date.parse(last) < 45 * 60_000 : false;
   const count = (s: string[]) => (enquiries ?? []).filter((e) => s.includes(e.status)).length;
   const waiting = count(["Queued", "Sending"]);
@@ -51,21 +55,19 @@ export async function AgentsNow() {
       <div className="an-panel">
         <p className="an-line"><b>In the cloud, every 30 minutes:</b> they read new email and documents, track each deal, and queue follow-ups and first enquiries.
           {last ? ` Last check ${ago(last, now)}.` : ""}</p>
-        <p className="an-line"><b>On the Mac, at 10am, 2pm and 6pm:</b> the sender fills in the listing sites&apos; enquiry forms.
-          {` ${sentToday} sent today, ${waiting} waiting, next at ${nextSenderRun(now)}.`}
+        <p className="an-line"><b>On the Mac, every 30 minutes from 8am to 8pm:</b> the sender fills in the listing sites&apos; enquiry forms, 2 at a time, each to a different site.
+          {` ${sentToday} sent today, ${waiting} waiting, next around ${nextSenderRun(now)}.`}
           {stuck ? <> <Link href="/agent">{stuck} need you</Link> (a security check or a form it couldn&apos;t finish).</> : null}</p>
-        {done?.length ? (
+        <p className="an-line"><b>The inbox agent, every 5 minutes:</b> files each broker email&apos;s attachments into the deal&apos;s Drive folder, hands them to the document reader, and tidies Gmail.
+          {inboxProblem?.value ? <span className="an-problem"> Paused: {/Gmail API/.test(inboxProblem.value)
+            ? "the Gmail API is switched off in the website's Google Cloud project. Chen can switch it on."
+            : inboxProblem.value}</span> : null}</p>
+        {stories.length ? (
           <>
-            <p className="an-head">What they did last</p>
-            <ul className="an-list">
-              {done.map((a, i) => (
-                <li key={i}>
-                  <span className="an-when">{ago(a.at, now)}</span>
-                  {a.business_id ? <Link href={link(a.business_id)}>{nameOf(a.business_id).slice(0, 48)}</Link> : null}
-                  <span className="an-text">{a.text.length > 140 ? `${a.text.slice(0, 140)}…` : a.text}</span>
-                </li>
-              ))}
-            </ul>
+            <p className="an-head">What they&apos;re working on</p>
+            <div className="stories">
+              {stories.map((st) => <StoryCard key={st.key} story={st} now={now} name={nameOf(st.businessId).slice(0, 48)} compact />)}
+            </div>
           </>
         ) : null}
         <p className="an-foot"><Link href="/agent">The agent page</Link> · <Link href="/log">Full log</Link></p>

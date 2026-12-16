@@ -245,7 +245,7 @@ def update(db, action: dict, **sign) -> None:
 
 def stop(db, action: dict, why: str) -> None:
     update(db, action, state="stopped", note=why[:600])
-    db.log(action["business_id"], f"The agent didn't sign the confidentiality form: {why}"[:500])
+    db.log(action["business_id"], f"Didn't sign the confidentiality form: {why}"[:500], agent="NDA signer", state="waiting")
 
 
 def done(db, action: dict, business: dict, plan: dict, copy: bytes, now: datetime) -> None:
@@ -253,7 +253,7 @@ def done(db, action: dict, business: dict, plan: dict, copy: bytes, now: datetim
     notes = "; ".join(plan["notes"])
     update(db, action, state="done", note=f"Signed {now.astimezone().strftime('%d %b %H:%M')}." + (f" Worth knowing: {notes}" if notes else ""))
     db.patch("actions", {"id": f"eq.{action['id']}"}, {"status": "done", "decided_by": "Agent", "decided_at": now.isoformat()})
-    db.log(business_id, "The agent completed and submitted the broker's confidentiality form" + (f". Worth knowing: {notes}" if notes else ""))
+    db.log(business_id, "Signed and sent the broker's confidentiality form" + (f". Worth knowing: {notes}" if notes else ""), agent="NDA signer")
     enquiry = (db.rows("enquiries", business_id=f"eq.{business_id}") or [None])[0]
     if enquiry:
         if copy:
@@ -265,4 +265,4 @@ def done(db, action: dict, business: dict, plan: dict, copy: bytes, now: datetim
     tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
     if tracking.get("stage") in ("Shortlist", "Approached"):
         db.save("tracking", {"business_id": business_id, "stage": "NDA signed"}, "business_id")
-        db.log(business_id, "Moved to NDA signed")
+        db.log(business_id, "Moved to NDA signed", agent="NDA signer")

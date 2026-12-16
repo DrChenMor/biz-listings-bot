@@ -60,12 +60,12 @@ class FakeDb:
     def change(self, table, row_id, **fields):
         self.patch(table, {"id": f"eq.{row_id}"}, fields)
 
-    def log(self, business_id, text):
-        self.add("activity", {"business_id": business_id, "text": text})
+    def log(self, business_id, text, agent=None, story=None, title=None, state="done"):
+        self.add("activity", {"business_id": business_id, "text": text, "agent": agent, "story": story, "state": state})
 
-    def set_status(self, enquiry, status, detail=""):
+    def set_status(self, enquiry, status, detail="", story=None, agent=None, title=None):
         enquiry.update(status=status, detail=detail)
-        self.log(enquiry["business_id"], status)
+        self.log(enquiry["business_id"], status, agent=agent, story=story)
 
 
 def desk(stage="Approached", style="Short and warm. Sign off Cheers,"):

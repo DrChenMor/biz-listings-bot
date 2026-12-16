@@ -84,7 +84,8 @@ def route(db, task: dict, ask, now: datetime) -> str:
     if kind == "read_documents":
         if not tracking.get("drive_folder_id"):
             return _cant(db, task, payload, "there's no Drive folder linked to this deal yet")
-        db.save("read_requests", {"business_id": business_id, "requested_by": "Task router", "requested_at": now.isoformat()}, "business_id")
+        db.save("read_requests", {"business_id": business_id, "requested_by": "Task router", "requested_at": now.isoformat(),
+                                  "story": f"task:{task['id']}"}, "business_id")
         return _did(db, task, payload, kind, "Asked the document reader to read the Drive folder again (on its next run, within 30 minutes)")
 
     if kind == "meeting_date":
@@ -127,7 +128,8 @@ def route(db, task: dict, ask, now: datetime) -> str:
             return _cant(db, task, payload, "no email from the broker yet, so there's no one to write to")
         from .replies import email_for_task
         if email_for_task(db, task, what, ask):
-            db.log(business_id, f"The task router gave \"{task['title']}\" to the writer: the email waits for Tom's yes")
+            db.log(business_id, "Gave it to the reply writer: the email waits for your yes in Send now", agent="Task router",
+                   story=f"task:{task['id']}", title=task["title"][:120], state="waiting")
             db.patch("actions", {"id": f"eq.{task['id']}"}, {"detail": "The agent wrote the email: it's waiting for your yes in Send now.",
                                                              "payload": {**payload, "helped": True}})
             return kind
@@ -146,7 +148,7 @@ def _did(db, task: dict, payload: dict, kind: str, what: str) -> str:
     db.patch("actions", {"id": f"eq.{task['id']}"}, {"status": "done", "decided_by": "Agent",
                                                       "decided_at": datetime.now(timezone.utc).isoformat(),
                                                       "payload": {**payload, "closed_why": what}})
-    db.log(task["business_id"], f"The task router did \"{task['title']}\": {what}")
+    db.log(task["business_id"], what, agent="Task router", story=f"task:{task['id']}", title=task["title"][:120])
     return kind
 
 
@@ -156,7 +158,8 @@ def _cant(db, task: dict, payload: dict, why: str) -> str:
     note = f"The agents can't do this one: {why}."
     db.patch("actions", {"id": f"eq.{task['id']}"}, {"detail": ((task.get("detail") or "") + "\n" + note).strip()[:500],
                                                       "payload": {**payload, "why_not": why}})
-    db.log(task["business_id"], f"The task router left \"{task['title']}\" with Tom: {why}")
+    db.log(task["business_id"], f"Left it with you: {why}", agent="Task router", story=f"task:{task['id']}",
+           title=task["title"][:120], state="waiting")
     return "none"
 
 

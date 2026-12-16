@@ -86,7 +86,7 @@ def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
     booked = _day(answer.get("meeting_on"))
     if booked and not tracking.get("meeting_on"):
         fields["meeting_on"] = booked.isoformat()
-        db.log(business_id, f"The tracker put the meeting on the desk: {booked.isoformat()}")
+        db.log(business_id, f"Put the meeting on the desk: {booked.isoformat()}", agent="Tracker")
     # An early stage moves on when the emails show it. Never back, never past First meet: later stages are Tom's call.
     # First meet only once a meeting is booked or held: asking for one isn't enough (Tom's note).
     shown = answer.get("stage")
@@ -96,7 +96,7 @@ def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
         shown = None
     if shown in AUTO_STAGES and story.stage_index(shown) > story.stage_index(tracking.get("stage")):
         fields["stage"] = shown
-        db.log(business_id, f"The tracker moved this to {shown}: {where}")
+        db.log(business_id, f"Moved the deal to {shown}: {where}", agent="Tracker")
 
     # Tasks that no longer fit close, with the reason, so the logs show what the agent thought.
     open_ids = {a["id"]: a for a in facts["tasks"] if a.get("proposed_by") == "Agent"}
@@ -110,7 +110,7 @@ def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
         db.add("todo_events", {"by": "Agent", "business_id": business_id, "item_key": f"ask:{task['id']}", "item_kind": "ask",
                                "agent_kind": (task.get("payload") or {}).get("kind"), "event": "skipped", "title": task["title"],
                                "detail": {"why": why, "by_agent": "Deal tracker"}})
-        db.log(business_id, f"The tracker closed \"{task['title']}\": {why}")
+        db.log(business_id, f"Closed \"{task['title']}\": {why}", agent="Tracker")
 
     # The website's "they replied" task: gone when the latest email needs no answer from Tom (his next step, if any,
     # is its own task, such as the analyst's decision).

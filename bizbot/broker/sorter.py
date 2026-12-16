@@ -118,6 +118,11 @@ def clues(mail: dict, folder: str | None, drive=None, http: httpx.Client | None 
     return "\n".join(found)
 
 
+def _title(mail: dict) -> str:
+    from .replies import mail_title
+    return mail_title(mail)
+
+
 def words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z0-9]{4,}", (text or "").lower()) if w not in STOP}
 
@@ -244,13 +249,16 @@ def sort(db, mail: dict, deal: dict, deals: dict, ask, drive=None, http: httpx.C
             db.remove("mail", gmail_id=f"eq.{mail['gmail_id']}", business_id=f"eq.{mail['business_id']}")
         else:
             db.patch("mail", key, {"business_id": target["id"], "checked": "moved", "about": name, "checked_at": now})
-        db.log(deal["id"], f"The mail sorter moved \"{mail.get('subject')}\" to {target['name'] or target['listing']}: it's about that business.")
-        db.log(target["id"], f"The mail sorter moved \"{mail.get('subject')}\" here from {deal['name'] or deal['listing']}.")
+        db.log(deal["id"], f"Moved it to {target['name'] or target['listing']}: it's about that business", agent="Mail sorter",
+               story=f"mail:{mail['gmail_id']}", title=_title(mail))
+        db.log(target["id"], f"Filed it here: it was under {deal['name'] or deal['listing']}", agent="Mail sorter",
+               story=f"mail:{mail['gmail_id']}", title=_title(mail))
         about = "moved"
     elif about in ("other", "none"):
         db.patch("mail", key, {"checked": about, "about": name, "checked_at": now})
         if about == "other":
-            db.log(deal["id"], f"The mail sorter: \"{mail.get('subject')}\" is about {name or 'another business'}, not this one. Nothing to do here.")
+            db.log(deal["id"], f"It's about {name or 'another business'}, not this one: nothing to do here", agent="Mail sorter",
+                   story=f"mail:{mail['gmail_id']}", title=_title(mail))
     else:
         db.patch("mail", key, {"checked": "unsure", "about": name, "checked_at": now})
         db.save("actions", {"business_id": deal["id"], "key": f"which:{mail['gmail_id']}", "kind": "ask", "proposed_by": "Agent",

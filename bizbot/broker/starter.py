@@ -45,9 +45,10 @@ def run(db, now: datetime | None = None) -> tuple[int, int]:
             db.save("tracking", {"business_id": business_id, "stage": "Shortlist", "owner": review.get("marked_by"),
                                  "updated_at": now.isoformat()}, "business_id")
         if agent_can_send(business):
-            db.add("enquiries", {"business_id": business_id, "status": "Queued", "asked_by": "Agent",
-                                 "detail": "Tom marked it Interested: the agent sends the first enquiry."})
-            db.log(business_id, f"Tom marked it Interested, so the agent queued the first enquiry on {business.get('site')}")
+            added = db.add("enquiries", {"business_id": business_id, "status": "Queued", "asked_by": "Agent",
+                                         "detail": "Tom marked it Interested: the agent sends the first enquiry."})
+            db.log(business_id, f"You marked it Interested, so it queued the first enquiry on {business.get('site')}",
+                   agent="Starter", story=f"enquiry:{added.get('id')}:0", title="First enquiry", state="working")
             enquired.add(business_id)
             queued += 1
         elif _ask_tom(db, business):
@@ -63,7 +64,8 @@ def _ask_tom(db, business: dict) -> bool:
                         "title": f"Send the enquiry on {business.get('site')}: I can't fill that site's form"[:200],
                         "detail": f"You marked it Interested. Open the listing and enquire: {business.get('url') or ''}"[:500],
                         "payload": {"kind": "start_by_hand", "url": business.get("url")}}, "business_id,key")
-    db.log(business["id"], f"Tom marked it Interested; the agent can't send on {business.get('site')}, so it asked Tom to")
+    db.log(business["id"], f"You marked it Interested. The agent can't use {business.get('site')}'s form, so the enquiry is yours to send",
+           agent="Starter", story=f"start:{business['id']}", title="First enquiry", state="waiting")
     return True
 
 

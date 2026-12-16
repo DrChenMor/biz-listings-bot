@@ -16,6 +16,8 @@ import { ReviewMark } from "@/components/review-mark";
 import { NameSuggestion, NameSuggestions } from "@/components/name-suggestions";
 import { Shell } from "@/components/shell";
 import { StatusNote } from "@/components/status-note";
+import { StoryList } from "@/components/story-card";
+import { storiesFor } from "@/lib/stories";
 import { SaveButton } from "@/components/save-button";
 import { Suspense } from "react";
 import { addNote, archiveBusiness, deleteBusiness, restoreBusiness, setNextStep } from "@/lib/actions";
@@ -45,7 +47,12 @@ export default async function BusinessPage({ params, searchParams }: {
   const b = data as Business;
   const { data: track } = await db().from("tracking").select("*").eq("business_id", id).maybeSingle();
   const tracking = track as Tracking | null;
-  const { data: log } = await db().from("activity").select("*").eq("business_id", id).order("at", { ascending: false }).limit(30);
+  // Agent steps that belong to a story show in "Agents on this deal"; History keeps people's notes and the rest.
+  const [{ data: log }, stories] = await Promise.all([
+    db().from("activity").select("*").eq("business_id", id).is("story", null).order("at", { ascending: false }).limit(30),
+    storiesFor(id),
+  ]);
+  const now = Date.now();
   const broker = b.route === "Via broker";
   const name = nameOf(b, tracking);
   const { data: review } = await db().from("reviews").select("mark").eq("business_id", id).maybeSingle();
@@ -79,6 +86,12 @@ export default async function BusinessPage({ params, searchParams }: {
       ) : null}
       {draftBlocked ? <p className="note warn" role="status">The draft wasn&apos;t made. The Next move card says what&apos;s missing.</p> : null}
       <Suspense fallback={null}><AgentFunnel id={b.id} stage={tracking?.stage ?? null} /></Suspense>
+      {stories.length ? (
+        <section className="card" id="agents"><h2>Agents on this deal</h2>
+          <p className="lsub">Each email, task and enquiry, step by step. Open one to see every step and who did it.</p>
+          <StoryList stories={stories} now={now} />
+        </section>
+      ) : null}
       <NameSuggestions suggestions={(nameData ?? []) as NameSuggestion[]} back={link(b.id)} />
       {tracking?.archived_at ? (
         <div className="note warn archived" role="status">

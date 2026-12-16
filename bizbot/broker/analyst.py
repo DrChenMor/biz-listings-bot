@@ -88,5 +88,6 @@ def review(db, business_id: str, summary: dict, stamp: list[str], ask=gemini.ask
                         "payload": {"kind": "decide", "recommend": out["recommend"], "after_meeting": met, "verdict": summary.get("verdict"),
                                     "missing": out["missing"], "gmail_id": last.get("gmail_id"), "thread_id": last.get("thread_id")}},
             "business_id,key")
-    db.log(business_id, f"The analyst reviewed the documents and recommends: {RECOMMEND_WORDS[out['recommend']]}.")
+    db.log(business_id, f"Reviewed the documents and recommends: {RECOMMEND_WORDS[out['recommend']]}. Your call.", agent="Deal analyst",
+           story=f"docs:{business_id}:review", title="Review of the documents", state="waiting")
     return out

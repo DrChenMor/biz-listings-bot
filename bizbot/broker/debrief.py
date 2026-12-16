@@ -125,7 +125,7 @@ def withdraw_early_asks(db, business_id: str, why: str) -> None:
     for a in db.rows("actions", business_id=f"eq.{business_id}", key="like.meeting_notes*", status="eq.open"):
         db.patch("actions", {"id": f"eq.{a['id']}"}, {"status": "skipped", "decided_by": "Agent",
                                                       "payload": {**(a.get("payload") or {}), "closed_why": why}})
-        db.log(business_id, f"The after-meeting agent took back \"{a['title']}\": {why}")
+        db.log(business_id, f"Took back \"{a['title']}\": {why}", agent="After-meeting agent")
 
 
 def debrief(db, tracking: dict, notes: list[dict], files: list[dict], drive, ask) -> bool:
@@ -161,7 +161,7 @@ def debrief(db, tracking: dict, notes: list[dict], files: list[dict], drive, ask
     db.save("debriefs", {"business_id": business_id, "summary": out, "stamp": stamp, "made_at": datetime.now(timezone.utc).isoformat(),
                          "applied_at": None, "applied_by": None}, "business_id")
     db.patch("actions", {"business_id": f"eq.{business_id}", "key": "like.meeting_notes*", "status": "eq.open"}, {"status": "done", "decided_by": "Agent"})
-    db.log(business_id, f"The after-meeting agent wrote the debrief ({len(out['analysis'])} Deal Analysis figures to check).")
+    db.log(business_id, f"Wrote the debrief ({len(out['analysis'])} Deal Analysis figures to check).", agent="After-meeting agent")
     # The deal analyst reads the debrief in the story and asks Tom: build the bundle, ask for more, or pass.
     try:
         analyst.review(db, business_id, summary, list(evaluation.get("files") or []) + [f"debrief@{stamp}"], ask)

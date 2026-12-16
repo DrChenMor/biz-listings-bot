@@ -12,13 +12,14 @@ import { logEvent } from "./log";
 // mail directly (later, in place of the copier's hourly copy). Calendar: the after-meeting agent sees when Tom met an
 // owner, and the agent can put a meeting Tom agreed to in his calendar.
 const SCOPES = "openid email https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/gmail.send "
-  + "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events";
+  + "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/calendar.events";
 
 /** What each permission is for, in the order the Sources page lists them. */
 export const PERMISSIONS: { scope: string; name: string; why: string }[] = [
   { scope: "auth/drive", name: "Google Drive", why: "Save worksheets, flipbook PDFs and broker files into each deal's folder" },
   { scope: "gmail.send", name: "Send email", why: "The emails you say yes to go from your Gmail the moment you press Send now" },
   { scope: "gmail.readonly", name: "Read email", why: "The agents read a broker's reply straight away, not on the copier's next hourly run" },
+  { scope: "gmail.modify", name: "Tidy email", why: "The inbox agent files each deal's emails under a Deal desk label, and moves the ones that need nothing from you out of the inbox" },
   { scope: "calendar.events", name: "Calendar", why: "The after-meeting agent sees when you met an owner, and can add a meeting you agreed to" },
 ];
 const GOOGLE_DOC = "application/vnd.google-apps.document";
@@ -283,4 +284,85 @@ export async function sendMail(d: { to: string[]; subject: string; body: string;
   const data = await response.json();
   if (!response.ok) throw new Error(`Gmail said no: ${data.error?.message ?? response.status}`);
   return { id: data.id, threadId: data.threadId };
+}
+
+
+/* The inbox agent's Google calls, as Tom (lib/inbox-agent.ts). */
+
+async function google(url: string, init: RequestInit = {}): Promise<Response> {
+  const response = await fetch(url, { cache: "no-store", ...init, headers: { Authorization: `Bearer ${await accessToken()}`, ...(init.headers ?? {}) } });
+  if (!response.ok) {
+    const why = await response.json().then((j) => j?.error?.message as string | undefined).catch(() => undefined);
+    throw new Error(`Google said ${response.status}${why ? ` (${why.slice(0, 160)})` : ""} to ${url.split("?")[0].split("/").slice(-2).join("/")}`);
+  }
+  return response;
+}
+
+/** The names of the files already in a Drive folder. */
+export async function namesIn(folderId: string): Promise<Set<string>> {
+  const q = encodeURIComponent(`'${folderId.replace(/[^\w-]/g, "")}' in parents and trashed = false`);
+  const data = await (await google(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(name)&pageSize=1000`)).json();
+  return new Set(((data.files ?? []) as { name: string }[]).map((f) => f.name));
+}
+
+export type MailFile = { name: string; type: string; size: number; attachmentId: string };
+
+/** The files attached to one email. */
+export async function mailFiles(messageId: string): Promise<MailFile[]> {
+  const m = await (await google(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}?format=full`)).json();
+  const out: MailFile[] = [];
+  const walk = (part: { filename?: string; mimeType?: string; body?: { attachmentId?: string; size?: number }; parts?: unknown[] }) => {
+    if (part.filename && part.body?.attachmentId) {
+      out.push({ name: part.filename, type: part.mimeType ?? "application/octet-stream", size: part.body.size ?? 0, attachmentId: part.body.attachmentId });
+    }
+    for (const p of (part.parts ?? []) as typeof part[]) walk(p);
+  };
+  walk(m.payload ?? {});
+  return out;
+}
+
+/** Copy one email attachment into a Drive folder. */
+export async function saveMailFile(messageId: string, file: MailFile, folderId: string): Promise<void> {
+  const a = await (await google(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(file.attachmentId)}`)).json();
+  const bytes = Buffer.from(String(a.data ?? ""), "base64url");
+  const boundary = `dealdesk${Date.now()}`;
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: file.name, parents: [folderId] })}\r\n`
+      + `--${boundary}\r\nContent-Type: ${file.type}\r\n\r\n`),
+    bytes, Buffer.from(`\r\n--${boundary}--`),
+  ]);
+  await google("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", {
+    method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body,
+  });
+}
+
+const labels = new Map<string, string>();
+
+/** The id of a Gmail label, made if it isn't there yet. */
+export async function labelId(name: string): Promise<string> {
+  if (labels.has(name)) return labels.get(name)!;
+  const all = await (await google("https://gmail.googleapis.com/gmail/v1/users/me/labels")).json();
+  for (const l of (all.labels ?? []) as { id: string; name: string }[]) labels.set(l.name, l.id);
+  if (!labels.has(name)) {
+    const made = await (await google("https://gmail.googleapis.com/gmail/v1/users/me/labels", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, labelListVisibility: "labelShow", messageListVisibility: "show" }),
+    })).json();
+    labels.set(name, made.id);
+  }
+  return labels.get(name)!;
+}
+
+/** Add and take away labels on a whole thread. Taking away INBOX moves it out of the inbox (it comes back on a new email). */
+export async function labelThread(threadId: string, add: string[], remove: string[] = []): Promise<void> {
+  await google(`https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(threadId)}/modify`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ addLabelIds: add, removeLabelIds: remove }),
+  });
+}
+
+/** Whether a thread is in the inbox, and its newest email's id. */
+export async function threadState(threadId: string): Promise<{ inInbox: boolean; lastId: string | null }> {
+  const t = await (await google(`https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(threadId)}?format=minimal`)).json();
+  const msgs = ((t.messages ?? []) as { id: string; labelIds?: string[] }[]).filter((x) => !(x.labelIds ?? []).includes("DRAFT"));
+  return { inInbox: msgs.some((x) => (x.labelIds ?? []).includes("INBOX")), lastId: msgs.at(-1)?.id ?? null };
 }

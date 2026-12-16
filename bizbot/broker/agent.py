@@ -7,6 +7,8 @@ Anything unusual stops at "Needs you", with the reason, for a person to pick up.
 """
 import re
 import logging
+import random
+import time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -24,7 +26,8 @@ _NEW_STATUSES = ("Queued", "Sending", "Stopped", "Closed")
 
 
 def send_queued(db: Database, live: bool, limit: int | None = None) -> int:
-    queued = db.rows("enquiries", status="eq.Queued", order="requested_at", limit=str(limit or SEND_LIMIT))
+    """One pulse: a few enquiries, oldest first, each to a different site, with a short human pause between them."""
+    queued = _spread(db.rows("enquiries", status="eq.Queued", order="requested_at", limit="200"), db, limit or SEND_LIMIT)
     if not queued:
         return 0
     from playwright.sync_api import sync_playwright
@@ -33,10 +36,33 @@ def send_queued(db: Database, live: bool, limit: int | None = None) -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=False)
         page = browser.new_page()
-        for enquiry in queued:
+        for n, enquiry in enumerate(queued):
+            if n:
+                time.sleep(random.uniform(*PAUSE_SECONDS))
             _send(db, page, enquiry, buyer, live)
         browser.close()
     return len(queued)
+
+
+PAUSE_SECONDS = (25, 90)
+
+
+def _spread(queued: list[dict], db: Database, limit: int) -> list[dict]:
+    """The oldest enquiries, at most one per listing site in a pulse: a site sees one enquiry at a time, not a burst."""
+    if not queued:
+        return []
+    ids = ",".join(f'"{e["business_id"]}"' for e in queued)
+    site = {b["id"]: b.get("site") for b in db.rows("businesses", id=f"in.({ids})", select="id,site")}
+    picked, seen = [], set()
+    for e in queued:
+        where = site.get(e["business_id"])
+        if where in seen:
+            continue
+        seen.add(where)
+        picked.append(e)
+        if len(picked) >= limit:
+            break
+    return picked
 
 
 def _send(db: Database, page, enquiry: dict, buyer: Buyer, live: bool) -> None:

@@ -103,6 +103,8 @@ def run(db, drive, ask=gemini.ask, now: datetime | None = None) -> int:
             break
         business_id = tracking["business_id"]
         requested = business_id in asked
+        # Asked by a story (an email's files, Tom's task): the reading is a step of that story.
+        tracking["_story"] = (asked.get(business_id) or {}).get("story") or f"docs:{business_id}:{now.date().isoformat()}"
         try:
             if read_deal(db, drive, tracking, ask, now, force=requested):
                 read += 1
@@ -114,7 +116,8 @@ def run(db, drive, ask=gemini.ask, now: datetime | None = None) -> int:
             break
         except AgentError as e:
             log.info("One deal couldn't be read: %s", type(e).__name__)
-            db.log(business_id, f"Couldn't read the documents: {e}")
+            db.log(business_id, f"Couldn't read the documents: {e}", agent="Document reader", story=tracking.get("_story"),
+                   title="Read the documents", state="stuck")
             # Something stopped the agent: Tom hears why, once per reason, with what would fix it.
             db.save("actions", {"business_id": business_id, "key": f"readfail:{str(e)[:40]}", "kind": "ask", "proposed_by": "Agent",
                                 "title": f"I couldn't read the documents: {e}"[:200],
@@ -200,8 +203,10 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
     overview = [LABELS[k] for k in sorted(filled) if k in LABELS]
     review = sum(k.startswith("review.") for k in filled)
     names = ", ".join(overview + ([f"{review} Deal Review {'field' if review == 1 else 'fields'}"] if review else []))
+    story = tracking.get("_story") or f"docs:{business_id}:{now.date().isoformat()}"
     db.log(business_id, f"Read {used} {'document' if used == 1 else 'documents'}: {summary['verdict']}."
-                        + (f" Filled in {names}." if names else ""))
+                        + (f" Filled in {names}." if names else ""), agent="Document reader", story=story,
+           title=None if ":" in story and not story.startswith("docs:") else "Read the documents")
     # The analyst turns the findings into Tom's one task: read the review, then meet, ask for more, or pass.
     try:
         analyst.review(db, business_id, summary, stamp, ask)
@@ -214,10 +219,10 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
                             "title": f"Documents read: {summary['verdict']}. Check the summary"[:200], "detail": summary["headline"][:500],
                             "payload": {"verdict": summary["verdict"]}}, "business_id,key")
     if enquiry and enquiry.get("status") in ENQUIRY_RANK and ENQUIRY_RANK.index(enquiry["status"]) < ENQUIRY_RANK.index("Evaluated"):
-        db.set_status(enquiry, "Evaluated", f"{summary['verdict']}: {summary['headline']}"[:500])
+        db.set_status(enquiry, "Evaluated", f"{summary['verdict']}: {summary['headline']}"[:500], story=story, agent="Document reader")
     if summary.get("business_documents") and tracking.get("stage") in EARLY_STAGES:
         db.save("tracking", {"business_id": business_id, "stage": "Documents in"}, "business_id")
-        db.log(business_id, "Moved to Documents in: the reader found the business's documents")
+        db.log(business_id, "Moved the deal to Documents in", agent="Document reader", story=story)
     return True
 
 

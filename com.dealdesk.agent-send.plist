@@ -8,13 +8,35 @@
        Nothing queued means it only checks, in a few seconds. -->
   <key>ProgramArguments</key>
   <array><string>/usr/bin/open</string><string>-g</string><string>-a</string><string>Terminal</string>
-    <string>/Users/Chen/Desktop/empire/biz-listings-bot-phase3/agent-send.command</string></array>
-  <!-- At 10am, 2pm and 6pm, up to 4 enquiries each time. If the Mac is asleep then, it runs when the Mac next wakes. -->
+    <string>/Users/Chen/Desktop/empire/biz-listings-bot-phase3/agent-send-pulse.command</string></array>
+  <!-- Pulses: at 5 and 35 past each hour from 8am to 7:35pm, up to 2 enquiries each time. A pulse missed while the Mac
+       sleeps runs once when it wakes. -->
   <key>StartCalendarInterval</key>
   <array>
-    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>10</integer></dict>
-    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>10</integer></dict>
-    <dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>10</integer></dict>
+    <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Hour</key><integer>17</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>17</integer><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Hour</key><integer>19</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>19</integer><key>Minute</key><integer>35</integer></dict>
   </array>
 </dict>
 </plist>

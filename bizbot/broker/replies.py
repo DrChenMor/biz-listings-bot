@@ -119,14 +119,27 @@ def run(db, ask=gemini.ask) -> int:
                 return handled
             except Exception as e:  # one odd email mustn't stop every other reply from being read
                 log.info("A reply couldn't be read: %s", type(e).__name__)
-                db.log(enquiry["business_id"], f"The agent couldn't read a broker reply ({mail.get('subject') or 'no subject'}). It tries again next run.")
+                db.log(enquiry["business_id"], "Couldn't read this email. It tries again on the next run.", agent="Reply reader",
+                       story=mail_story(mail), title=mail_title(mail), state="stuck")
                 continue
             handled += 1
     return handled
 
 
+def mail_story(mail: dict) -> str:
+    """Every step about one email, by any agent, is one story on the desk."""
+    return f"mail:{mail['gmail_id']}"
+
+
+def mail_title(mail: dict) -> str:
+    who = re.sub(r"\s*<.*", "", mail.get("sender") or "").strip('" ') or "the broker"
+    files = len(mail.get("attachments") or [])
+    return f"Email from {who}" + (f", {files} file{'s' if files != 1 else ''}" if files else "")
+
+
 def handle(db, enquiry: dict, mail: dict, settings: dict, ask) -> None:
     business_id = enquiry["business_id"]
+    story, title = mail_story(mail), mail_title(mail)
     files = ", ".join(mail.get("attachments") or []) or "none"
     reading = ask(db, "Reply reader", gemini.READ,
                   f"{READ_PROMPT}\n\nThe buyer's enquiry:\n{enquiry.get('message') or ''}\n\nThe broker's reply\n"
@@ -142,20 +155,20 @@ def handle(db, enquiry: dict, mail: dict, settings: dict, ask) -> None:
 
     if kind == "other_listing":
         # About another business: noted on the deal, and nothing for Tom to do on this one.
-        db.log(business_id, f"The broker wrote about a different business: {summary}")
+        db.log(business_id, f"About a different business: {summary}", agent="Reply reader", story=story, title=title)
         return
 
     status = STATUS.get(kind, "Replied")
     before = RANK.index(enquiry["status"]) if enquiry["status"] in RANK else -1
     if RANK.index(status) > before:
-        db.set_status(enquiry, status, summary)
+        db.set_status(enquiry, status, f"Read it: {summary}", story=story, agent="Reply reader", title=title)
     else:
-        db.log(business_id, f"Broker replied: {summary}")
+        db.log(business_id, f"Read it: {summary}", agent="Reply reader", story=story, title=title)
 
     tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
     if kind == "documents" and tracking.get("stage") in EARLY_STAGES:
         db.save("tracking", {"business_id": business_id, "stage": "Documents in"}, "business_id")
-        db.log(business_id, "Moved to Documents in: the broker sent documents")
+        db.log(business_id, "Moved the deal to Documents in", agent="Reply reader", story=story, title=title)
     # Documents are the agents' job, not Tom's: links are saved into the deal's folder, the reader reads them, and the
     # analyst gives Tom one task (meet, ask for more, or pass). Tom gets a task here only for what needs him.
     needs_tom = [l for l in found if l["purpose"] != "documents"] if kind != "documents" else [l for l in found if l["purpose"] in ("nda", "booking")]
@@ -303,5 +316,7 @@ def draft(db, enquiry: dict, mail: dict, summary: str, settings: dict, ask, step
                       "question": question})
     used = str(answer.get("template") or "none")
     started = f" (from Tom's {DEFAULTS[used]['name']} template)" if used in DEFAULTS else ""
-    db.log(enquiry["business_id"], f"The agent wrote a reply{started} and asks Tom: {question}")
+    db.log(enquiry["business_id"], f"Wrote a reply{started}. Asks you: {question}", agent="Reply writer",
+           story=mail_story(mail) if mail.get("gmail_id") else None, title=mail_title(mail) if mail.get("gmail_id") else None,
+           state="waiting")
 

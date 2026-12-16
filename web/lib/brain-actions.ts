@@ -5,7 +5,7 @@ import { requireUser } from "./auth";
 import { db } from "./db";
 
 /** The agents a rule can be for (the names they use for the AI budget), plus every agent. */
-const AGENTS = ["all", "Mail sorter", "Reply reader", "Reply writer", "NDA check", "Document reader", "Deal analyst", "Deal tracker", "Meeting analyst", "Task router"];
+const AGENTS = ["all", "Mail sorter", "Reply reader", "Reply writer", "NDA check", "Document reader", "Deal analyst", "Deal tracker", "Meeting analyst", "Task router", "Inbox agent"];
 
 const back = (hash = "rules") => redirect(`/lessons?saved=1#${hash}`);
 const clean = (text: FormDataEntryValue | null, max = 300) => String(text ?? "").replace(/\s+/g, " ").replace(/[—–]/g, ",").trim().slice(0, max);
@@ -63,4 +63,27 @@ export async function forgetLesson(form: FormData): Promise<void> {
     .eq("id", Number(form.get("id")));
   if (error) throw new Error(error.message);
   back("learned");
+}
+
+/**
+ * 👍 or "Not right" on an agent's story (components/story-card.tsx). It's a lesson for the agent that did the last
+ * step: the inbox secretary reads its latest ones before every decision, and the weekly coach turns repeats into rules.
+ */
+export async function storyFeedback(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const businessId = String(form.get("business") ?? "");
+  const agent = clean(form.get("agent"), 60) || "all";
+  const good = form.get("answer") === "yes";
+  const why = clean(form.get("why"), 300);
+  const story = clean(form.get("story"), 120);
+  const { error } = await db().from("agent_lessons").insert({ business_id: businessId || null, kind: agent, answer: good ? "yes" : "no",
+    question: clean(form.get("question"), 300), note: why || null, decided_by: who });
+  if (error) throw new Error(error.message);
+  if (businessId && story) {
+    await db().from("activity").insert({ business_id: businessId, who, agent: who, story, state: "done",
+      text: good ? "said this was right 👍" : `said this wasn't right${why ? `: ${why}` : ""}. The agents learn from it.` });
+  }
+  const { headers } = await import("next/headers");
+  const from = (await headers()).get("referer");
+  redirect(from ? new URL(from).pathname + new URL(from).search : "/");
 }
