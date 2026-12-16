@@ -5,6 +5,7 @@
 
 Anything unusual stops at "Needs you", with the reason, for a person to pick up.
 """
+import json
 import re
 import logging
 import random
@@ -28,6 +29,8 @@ _NEW_STATUSES = ("Queued", "Sending", "Stopped", "Closed")
 def send_queued(db: Database, live: bool, limit: int | None = None) -> int:
     """One pulse: a few enquiries, oldest first, each to a different site, with a short human pause between them."""
     rows = db.rows("enquiries", status="eq.Queued", order="requested_at", limit="200")
+    buyer = buyers.load(live)
+    rows = held_for_tom(db, rows, buyer)
     # A correction goes before new enquiries: the broker already has the wrong words.
     rows.sort(key=lambda e: e.get("detail") != OWN_MESSAGE)
     queued = _spread(rows, db, limit or SEND_LIMIT)
@@ -35,7 +38,6 @@ def send_queued(db: Database, live: bool, limit: int | None = None) -> int:
         return 0
     from playwright.sync_api import sync_playwright
 
-    buyer = buyers.load(live)
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=False)
         for n, enquiry in enumerate(queued):
@@ -52,6 +54,56 @@ def send_queued(db: Database, live: bool, limit: int | None = None) -> int:
 
 
 PAUSE_SECONDS = (25, 90)
+
+# Brokers whose enquiries Tom reads before they go (Tom, 17 Dec: Bonza asked things of him, so he wants to see what the
+# agent says to them). Words matched in the listing's seller, its link and the deal's contacts' emails. Every other
+# broker's enquiry goes as before. Chen can change the list in settings ("read_before_send", a JSON list).
+READ_KEY = "read_before_send"
+READ_DEFAULT = ["bonza"]
+READ_TASK = "read_send"
+
+
+def _read_first(db: Database, business: dict) -> bool:
+    row = (db.rows("settings", key=f"eq.{READ_KEY}") or [{}])[0]
+    try:
+        words = [str(w).lower() for w in json.loads(row["value"])] if row.get("value") else READ_DEFAULT
+    except (ValueError, TypeError):
+        words = READ_DEFAULT
+    emails = " ".join(c.get("email") or "" for c in db.rows("contacts", business_id=f"eq.{business['id']}", select="email"))
+    text = f"{business.get('seller') or ''} {business.get('url') or ''} {emails}".lower()
+    return any(w and w in text for w in words)
+
+
+def held_for_tom(db: Database, queued: list[dict], buyer: Buyer) -> list[dict]:
+    """The enquiries free to send now. One to a broker Tom reads first waits for his yes on a task showing the exact
+    words; once he says yes those words go unchanged, and his "Not needed" stops it."""
+    free = []
+    for e in queued:
+        business = (db.rows("businesses", id=f"eq.{e['business_id']}") or [None])[0]
+        if not business or e.get("detail") == OWN_MESSAGE or not _read_first(db, business):
+            free.append(e)
+            continue
+        key = f"{READ_TASK}:{e['id']}:{e.get('follow_ups') or 0}"
+        task = (db.rows("actions", business_id=f"eq.{e['business_id']}", key=f"eq.{key}") or [None])[0]
+        if task is None:
+            message = fit_message(enquiry_message(business, buyer, follow_up=bool(e.get("follow_ups"))), MAX_MESSAGE.get(business.get("site") or ""))
+            which = f"follow-up {e['follow_ups']}" if e.get("follow_ups") else "first enquiry"
+            seller = (business.get("seller") or "the broker").split("/")[0].strip()[:40]
+            db.save("actions", {
+                "business_id": e["business_id"], "key": key, "kind": "ask", "proposed_by": "Agent", "status": "open",
+                "title": f"Read the {which} to {seller} before it goes"[:200],
+                "detail": f"You asked to read what goes to {seller} first. These are the exact words for the listing's form. "
+                          "Tick it and the Sender sends them on its next run (8am to 8pm); Not needed stops it.",
+                "payload": {"kind": READ_TASK, "enquiry_id": e["id"], "message": message, "follow_ups": e.get("follow_ups") or 0,
+                            "links": [{"url": business.get("url"), "purpose": "form", "label": "The listing"}]},
+            }, "business_id,key")
+            db.log(e["business_id"], f"Waiting for Tom to read the {which} before it goes", agent="Sender")
+        elif task.get("status") in ("done", "approved"):
+            e["approved_message"] = (task.get("payload") or {}).get("message")
+            free.append(e)
+        elif task.get("status") == "skipped":
+            db.set_status(e, "Stopped", "Tom read it and said not to send it")
+    return free
 
 
 def _spread(queued: list[dict], db: Database, limit: int) -> list[dict]:
@@ -84,7 +136,9 @@ def _send(db: Database, page, enquiry: dict, buyer: Buyer, live: bool) -> None:
     if reason := _cannot_approach(business) or (None if own else _passed(db, business["id"]) if follow_up else _already_in_touch(db, business["id"])):
         db.set_status(enquiry, "Needs you", reason)
         return
-    if own:
+    if enquiry.get("approved_message"):
+        message = enquiry["approved_message"]  # the words Tom read and said yes to, unchanged
+    elif own:
         message = "\n\n".join([enquiry["message"].strip(), buyer.sign_off.replace("\\n", "\n") or f"{buyer.name}\n{buyer.phone}"])
     else:
         message = enquiry_message(business, buyer, follow_up=follow_up)

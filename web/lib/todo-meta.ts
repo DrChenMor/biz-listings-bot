@@ -19,6 +19,8 @@ export type TodoMeta = {
   /** none: the task has its own answer (an email to approve); done: a tick; next: "I've done it" makes the agent move. */
   check: "none" | "done" | "next";
   agentKind: string | null;
+  /** The exact words for a listing's form, to read (read_send) or copy (send_form). */
+  message?: string;
 };
 
 const VERDICTS: [RegExp, string, Tone][] = [
@@ -68,8 +70,12 @@ export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null
           quick: links[0] ? { label: "Open the link", href: links[0].url, outside: true } : null };
       }
       if (agentKind === "send_form") {
-        return { ...base, group: "reply", tone: "orange", tag: "Send it yourself", title: w.title, sub: w.detail, agentKind,
+        return { ...base, group: "reply", tone: "orange", tag: "Send it yourself", title: w.title, sub: w.detail, agentKind, message: w.payload?.message,
           quick: links[0] ? { label: "Open the listing's form", href: links[0].url, outside: true } : null };
+      }
+      if (agentKind === "read_send") {
+        return { ...base, group: "reply", tone: "violet", tag: "Read before it goes", title: w.title, sub: w.detail, agentKind, message: w.payload?.message,
+          quick: links[0] ? { label: "Open the listing", href: links[0].url, outside: true } : null };
       }
       if (agentKind === "calendar_add") {
         return { ...base, group: "other", tone: "mint", tag: "Calendar", title: w.title, sub: w.detail, agentKind };

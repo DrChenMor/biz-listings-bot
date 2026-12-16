@@ -36,7 +36,7 @@ const SIGN_STATES: Record<string, string> = {
 // Agent items where Tom's "I've done it" lets the agent write the next email straight away.
 const NEXT_AFTER_DONE = new Set(["nda"]);
 /** The done button's words, where "Done" says too little. */
-const DONE_WORDS: Record<string, string> = { send_form: "I've sent it", calendar_add: "Add it to my calendar" };
+const DONE_WORDS: Record<string, string> = { send_form: "I've sent it", calendar_add: "Add it to my calendar", read_send: "Yes, send it" };
 
 /**
  * One thing waiting for Tom, with what to do about it: on the deal's Waiting box, and on Today's To do list (deal named).
@@ -63,9 +63,9 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
           {SIGN_STATES[w.payload.sign.state]}{w.payload.sign.note && w.payload.sign.state !== "queued" ? ` ${w.payload.sign.note}` : ""}
         </span>
       ) : null}
-      {w.kind === "ask" && agentKind === "send_form" && w.payload?.message ? (
+      {w.kind === "ask" && (agentKind === "send_form" || agentKind === "read_send") && w.payload?.message ? (
         <label className="pastebox">
-          <span className="lsub">The message ({w.payload.message.length} characters): copy it into the form</span>
+          <span className="lsub">{agentKind === "read_send" ? `The exact words the Sender will send (${w.payload.message.length} characters)` : `The message (${w.payload.message.length} characters): copy it into the form`}</span>
           <textarea className="input" readOnly rows={7} defaultValue={w.payload.message} />
         </label>
       ) : null}

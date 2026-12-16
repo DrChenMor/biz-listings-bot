@@ -145,8 +145,8 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
                         <svg viewBox="0 0 24 24"><path d={BADGE[m.group] ?? BADGE.email} /></svg>
                       </span>
                     ) : (
-                      <button type="button" className="tb-check" aria-label={m.check === "next" ? "I've done it" : "Done"}
-                        title={m.check === "next" ? "I've done it: the agent takes the next step" : "Done"}
+                      <button type="button" className="tb-check" aria-label={m.agentKind === "read_send" ? "Yes, send it" : m.check === "next" ? "I've done it" : "Done"}
+                        title={m.agentKind === "read_send" ? "Yes, send it: the Sender sends these exact words" : m.check === "next" ? "I've done it: the agent takes the next step" : "Done"}
                         onClick={(e) => { e.stopPropagation(); close(item, "done"); }}>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9" /></svg>
                       </button>
@@ -177,6 +177,12 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
                     <div>
                       <div className="tb-body" onClickCapture={(e) => logLink(item, e)}>
                         {item.detail}
+                        {m.message ? (
+                          <label className="pastebox">
+                            <span className="lsub">{m.agentKind === "read_send" ? "The exact words the Sender will send" : "The message: copy it into the form"} ({m.message.length} characters)</span>
+                            <textarea className="input" readOnly rows={7} defaultValue={m.message} />
+                          </label>
+                        ) : null}
                         {item.deal ? (
                           <Link className="tb-open-deal" href={item.deal.href}>
                             Open {item.deal.name} in the pipeline <span aria-hidden="true">→</span>

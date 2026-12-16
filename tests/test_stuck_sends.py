@@ -64,3 +64,25 @@ def test_a_send_stuck_at_sending_for_an_hour_becomes_toms_task_never_a_retry():
     assert e["status"] == "Needs you" and "may or may not have gone" in e["detail"]
     task = db.tables["actions"][0]
     assert task["key"].startswith("send:") and "Check the listing first" in task["detail"]
+
+
+def test_bonza_enquiries_wait_for_tom_to_read_them_and_go_unchanged():
+    # Tom, 17 Dec: he reads what goes to Bonza first; every other broker's enquiry goes as before.
+    db = stuck_desk()
+    db.tables["businesses"].append({"id": "bsale:9", "name": "Cafe", "site": "bsale", "url": "https://bsale.example/9", "seller": "Bonza Business Brokers"})
+    db.tables["contacts"] = []
+    db.tables.setdefault("settings", [])
+    db.tables.setdefault("actions", [])
+    bonza = db.add("enquiries", {"business_id": "bsale:9", "status": "Queued", "follow_ups": 0})
+    other = db.add("enquiries", {"business_id": "business2sell:1", "status": "Queued", "follow_ups": 0})
+    free = agent.held_for_tom(db, [bonza, other], _buyer())
+    assert [e["business_id"] for e in free] == ["business2sell:1"]
+    task = db.tables["actions"][-1]
+    assert task["title"] == "Read the first enquiry to Bonza Business Brokers before it goes" and task["payload"]["message"]
+    assert agent.held_for_tom(db, [bonza], _buyer()) == [], "still waiting, one task"
+    assert len([a for a in db.tables["actions"] if a["key"].startswith("read_send:")]) == 1
+    task["status"] = "done"
+    assert agent.held_for_tom(db, [bonza], _buyer())[0]["approved_message"] == task["payload"]["message"]
+    task["status"] = "skipped"
+    agent.held_for_tom(db, [bonza], _buyer())
+    assert bonza["status"] == "Stopped"
