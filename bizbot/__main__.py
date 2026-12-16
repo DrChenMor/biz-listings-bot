@@ -66,7 +66,20 @@ def main() -> int:
     sign_cmd = commands.add_parser("agent-sign", help="Completes the broker confidentiality forms Tom asked the agent to sign")
     sign_cmd.add_argument("--check", action="store_true", help="Only say whether any form is waiting (exit 0 if so)")
     commands.add_parser("flipbooks", help="FlipHTML5 reports pasted on the website -> PDFs in the businesses' Drive folders")
+    coder_task = commands.add_parser("coder-task", help="Print a dev task for the coder agent (no deal details)")
+    coder_task.add_argument("task")
+    coder_done = commands.add_parser("coder-done", help="Record what the coder agent did with a dev task")
+    for name in ("task", "outcome", "pr", "run_url"):
+        coder_done.add_argument(name, nargs="?", default="")
     args = parser.parse_args()
+    if args.command in ("coder-task", "coder-done"):
+        from .broker import checkup
+        from .broker.database import Database
+        if args.command == "coder-task":
+            print(checkup.coder_prompt(Database.connect(), args.task))
+            return 0
+        checkup.coder_done(Database.connect(), args.task, args.outcome, args.pr, args.run_url)
+        return 0
     if args.command == "setup":
         return setup()
     if args.command == "tidy-sheet":
@@ -216,7 +229,9 @@ def agent_send(limit: int | None) -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     try:
-        print(f"Worked through {agent.send_queued(Database.connect(), is_live(), limit)} enquiries.")
+        db = Database.connect()
+        if run_steps(db, [("Sender", lambda: f"worked through {agent.send_queued(db, is_live(), limit)} enquiries on the Mac.")]):
+            return 1
     except AgentError as e:
         print(e)
         return 1
@@ -247,7 +262,7 @@ def agent_inbox() -> int:
 def agent_replies() -> int:
     """Read the brokers' replies the email copier filed. Counts only in the log: the repository is public."""
     from . import gemini
-    from .broker import AgentError, agent, brain, followups, manager, replies, router, secretary, sentcheck, sorter, starter, tracker
+    from .broker import AgentError, agent, brain, checkup, followups, manager, replies, router, secretary, sentcheck, sorter, starter, tracker
     from .broker.database import Database
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
@@ -267,29 +282,23 @@ def agent_replies() -> int:
             return ("Tom's own tasks: " + ", ".join(f"{n} {kind}" for kind, n in routed.items() if n)) if any(routed.values()) else "No new tasks from Tom."
 
         # Each agent runs on its own: one that breaks is named in the log, and the others still do their job.
+        # Each agent runs on its own, under its name on the Agents tab.
         steps = [
-            ("mail sorter", lambda: f"The mail sorter checked {sorter.run(db, drive=drive)} emails."),
-            ("reply reader", lambda: f"Read {replies.run(db)} new replies."),
-            ("sent check", lambda: f"The sent check read {sentcheck.run(db)} copies of sent enquiries."),
-            ("stuck sends", lambda: "Put {} stuck enquiries on Tom's list; recorded {} he sent himself.".format(*agent.stuck_tasks(db))),
-            ("tracker", lambda: f"The tracker looked again at {tracker.run(db)} deals that changed."),
-            ("Margaret", lambda: f"Margaret, the inbox secretary, planned {secretary.run(db)} new emails."),
-            ("next steps", lambda: f"Proposed {replies.after_done(db)} next steps after Tom's done tasks."),
-            ("general manager", lambda: "Maia, the general manager, replaced {replaced} repeated tasks, asked for {passes} pass emails, put {next_steps} next steps on Tom's list and answered {answered} of his questions.".format(**manager.run(db))),
-            ("task router", lambda: routed_words(router.run(db))),
-            ("follow-ups", lambda: "Queued {} follow-up enquiries; {} deals with no reply after all the follow-ups went to Tom.".format(*followups.run(db))),
-            ("starter", lambda: "Started {} Interested businesses with an enquiry; asked Tom to enquire on {} the agent can't.".format(*starter.run(db))),
-            ("coach", lambda: f"The coach suggested {brain.coach(db)} rules for Tom to look at."),
+            ("Mail sorter", lambda: f"checked {sorter.run(db, drive=drive)} emails."),
+            ("Reply reader", lambda: f"read {replies.run(db)} new replies."),
+            ("Sent check", lambda: f"read {sentcheck.run(db)} copies of sent enquiries."),
+            ("Sender", lambda: "put {} stuck enquiries on Tom's list; recorded {} he sent himself.".format(*agent.stuck_tasks(db))),
+            ("Deal tracker", lambda: f"looked again at {tracker.run(db)} deals that changed."),
+            ("Margaret", lambda: f"planned {secretary.run(db)} new emails."),
+            ("Reply writer", lambda: f"proposed {replies.after_done(db)} next steps after Tom's done tasks."),
+            ("Maia", lambda: "replaced {replaced} repeated tasks, asked for {passes} pass emails, put {next_steps} next steps on Tom's list and answered {answered} of his questions.".format(**manager.run(db))),
+            ("Task router", lambda: routed_words(router.run(db))),
+            ("Follow-ups", lambda: "queued {} follow-up enquiries; {} deals with no reply after all the follow-ups went to Tom.".format(*followups.run(db))),
+            ("Starter", lambda: "started {} Interested businesses with an enquiry; asked Tom to enquire on {} the agent can't.".format(*starter.run(db))),
+            ("Coach", lambda: f"suggested {brain.coach(db)} rules for Tom to look at."),
+            ("Maia", lambda: checkup.words(checkup.check(db))),
         ]
-        broke = []
-        for name, step in steps:
-            try:
-                print(step())
-            except AgentError:
-                raise
-            except Exception as e:  # noqa: BLE001
-                logging.exception("The %s broke", name)
-                broke.append(f"{name} ({type(e).__name__})")
+        broke = run_steps(db, steps)
         if broke:
             print("These agents broke this run: " + ", ".join(broke))
             return 1
@@ -314,9 +323,10 @@ def read_documents() -> int:
         return 1
     try:
         db, drive = Database.connect(), Drive(_google_credentials())
-        print(f"Read the documents of {documents.run(db, drive)} deals.")
         from .broker import debrief
-        print(f"The after-meeting agent wrote {debrief.run(db, drive)} debriefs.")
+        if run_steps(db, [("Document reader", lambda: f"read the documents of {documents.run(db, drive)} deals."),
+                          ("After-meeting agent", lambda: f"wrote {debrief.run(db, drive)} debriefs.")]):
+            return 1
     except (SheetError, AgentError) as e:
         print(e)
         return 1
@@ -348,7 +358,8 @@ def agent_sign(check: bool) -> int:
         with sync_playwright() as p:
             browser = p.chromium.launch()
             try:
-                print(f"Signed {sign.run(db, browser)} of {waiting} forms.")
+                if run_steps(db, [("NDA checker", lambda: f"signed {sign.run(db, browser)} of {waiting} forms.")]):
+                    return 1
             finally:
                 browser.close()
         from .broker import replies
@@ -374,6 +385,34 @@ def make_flipbooks() -> int:
         print(e)
         return 1
     return 0
+
+
+def where_it_broke(e: BaseException) -> str:
+    """The error's type and the code lines it passed through: no message, which could hold a deal's details. Safe
+    for a public pull request."""
+    import traceback
+    frames = [f"{Path(f.filename).name}:{f.lineno} in {f.name}" for f in traceback.extract_tb(e.__traceback__)
+              if "bizbot" in f.filename][-6:]
+    return type(e).__name__ + (": " + " > ".join(frames) if frames else "")
+
+
+def run_steps(db, steps: list) -> list[str]:
+    """Each agent on its own: one that breaks is named in the log, and the others still do their job. Every run is
+    written to the desk's run log, under the agent's name on the Agents tab."""
+    from .broker import AgentError
+    broke = []
+    for agent_name, step in steps:
+        try:
+            said = step()
+            print(said)
+            db.run_log(agent_name, said)
+        except AgentError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            logging.exception("The %s broke", agent_name)
+            db.run_log(agent_name, "broke this run", ok=False, detail=where_it_broke(e))
+            broke.append(f"{agent_name} ({type(e).__name__})")
+    return broke
 
 
 def load_env_file(path: Path) -> None:

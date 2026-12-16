@@ -973,3 +973,52 @@ export async function askDesk(form: FormData): Promise<void> {
   await startWorkflow("agent-replies.yml");
   redirect("/#tell");
 }
+
+async function devTasks(): Promise<{ id: string; status: string; [k: string]: unknown }[]> {
+  const { data } = await db().from("settings").select("value").eq("key", "dev_tasks").maybeSingle();
+  try { return JSON.parse(data?.value ?? "[]"); } catch { return []; }
+}
+
+async function saveDevTasks(tasks: unknown[], who: string): Promise<void> {
+  await db().from("settings").upsert({ key: "dev_tasks", value: JSON.stringify(tasks), updated_at: new Date().toISOString(), updated_by: who });
+}
+
+/** Chen's button: the coder agent tries a dev task on GitHub and opens a pull request (it never merges). */
+export async function letCoderTry(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id") || "");
+  const tasks = await devTasks();
+  const task = tasks.find((t) => t.id === id);
+  if (!task) redirect("/agent");
+  const started = await startWorkflow("coder.yml", { task: id });
+  if (started.started) {
+    Object.assign(task!, { status: "coding", coder_at: new Date().toISOString(), coder_by: who });
+    await saveDevTasks(tasks, who);
+    await logEvent("action", `Started the coder agent on dev task ${id}`, String(task!.title ?? ""), who, "/agent");
+  } else {
+    await logEvent("problem", "The coder agent couldn't start", started.problem ?? "GITHUB_DISPATCH_TOKEN isn't set on Vercel", who, "/agent");
+  }
+  redirect("/agent#health");
+}
+
+export async function dropDevTask(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id") || "");
+  const tasks = await devTasks();
+  const task = tasks.find((t) => t.id === id);
+  if (task) {
+    task.status = "dropped";
+    await saveDevTasks(tasks, who);
+    await logEvent("action", `Closed dev task ${id}`, String(task.title ?? ""), who, "/agent");
+  }
+  redirect("/agent#health");
+}
+
+/** Whether Maia may start the coder herself on a new dev task (one at a time, at most every 12 hours). */
+export async function setCoder(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const on = form.get("on") === "on" ? "on" : "off";
+  await db().from("settings").upsert({ key: "coder", value: on, updated_at: new Date().toISOString(), updated_by: who });
+  await logEvent("action", on === "on" ? "Let Maia start the coder agent on her own" : "Stopped Maia starting the coder agent", null, who, "/agent");
+  redirect("/agent#health");
+}

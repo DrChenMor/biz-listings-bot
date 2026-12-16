@@ -2,6 +2,12 @@ import { db } from "@/lib/db";
 import { ago } from "@/lib/todo-meta";
 import { TEAM } from "@/lib/agent-team-data";
 import { BrainMap, type Live } from "@/components/brain-map";
+import { agentHealth, STATE_WORDS, type Health, type Run } from "@/lib/agent-health";
+import { LOBES, NODES } from "@/lib/agent-map";
+import { DevTasks, type DevTask } from "@/components/dev-tasks";
+
+type Problem = { key: string; kind: "code" | "ops" | "stuck"; agent: string; what: string };
+const parse = <T,>(value: string | null | undefined, empty: T): T => { try { return (JSON.parse(value ?? "") as T) ?? empty; } catch { return empty; } };
 
 const BRAIN = { cheap: "Cheap AI", strong: "Strong AI", deep: "Strong AI, thinks harder", none: "No AI" };
 
@@ -9,22 +15,71 @@ export async function AgentTeam() {
   const since = new Date();
   since.setUTCDate(1);
   since.setUTCHours(0, 0, 0, 0);
-  const [{ data: runs }, { count: lessons }, { data: steps }, { data: answers }] = await Promise.all([
+  const [{ data: runs }, { count: lessons }, { data: steps }, { data: answers }, { data: agentRuns }, { data: kept }, { data: lastMail }, { data: lastLink }] = await Promise.all([
     db().from("ai_runs").select("helper, cost_usd").gte("at", since.toISOString()).eq("status", "ok").limit(5000),
     db().from("agent_lessons").select("id", { count: "exact", head: true }),
     db().from("activity").select("agent, text, at").not("agent", "is", null).order("at", { ascending: false }).limit(600),
     db().from("agent_lessons").select("kind, answer").limit(5000),
+    db().from("app_log").select("who, kind, what, at").eq("path", "agent").order("at", { ascending: false }).limit(800),
+    db().from("settings").select("key, value").in("key", ["desk_health", "dev_tasks", "coder", "inbox_agent_at"]),
+    db().from("mail").select("saved_at").order("saved_at", { ascending: false }).limit(1),
+    db().from("link_saves").select("done_at").not("done_at", "is", null).order("done_at", { ascending: false }).limit(1),
   ]);
   const now = Date.now();
   const lastStep = (name: string) => (steps ?? []).find((s) => s.agent === name);
+  const setting = (key: string) => (kept ?? []).find((k) => k.key === key)?.value ?? null;
+  const lastRun = new Map<string, Run>();
+  for (const r of agentRuns ?? []) if (r.who && !lastRun.has(r.who)) lastRun.set(r.who, { at: r.at, ok: r.kind === "run", what: r.what });
+  const heartbeat: Record<string, string | null | undefined> = {
+    Margaret: setting("inbox_agent_at"), "Email copier": lastMail?.[0]?.saved_at, "Link fetcher": lastLink?.[0]?.done_at,
+  };
+  const health = new Map<string, Health>(TEAM.map((a) => {
+    // The link fetcher runs in Tom's Gmail script: its sign of life is the last file it saved, not the reader's steps.
+    const step = a.name === "Link fetcher" ? (heartbeat["Link fetcher"] ? { at: heartbeat["Link fetcher"]!, text: "saved a linked file to the deal's Drive folder" } : undefined)
+      : lastStep(a.logs ?? a.name);
+    return [a.name, agentHealth(a.name, lastRun.get(a.name), step ?? undefined, now, heartbeat[a.name])];
+  }));
+  const checkup = parse<{ at?: string; problems?: Problem[] }>(setting("desk_health"), {});
+  const tasks = parse<DevTask[]>(setting("dev_tasks"), []).filter((t) => ["new", "coding", "pr", "failed", "nofix"].includes(t.status)).slice(-8).reverse();
+  const lobeOf = new Map(NODES.map((n) => [n.id, n.lobe]));
+  const counts = { ok: 0, idle: 0, broke: 0, waiting: 0 };
+  for (const h of health.values()) counts[h.state]++;
   const said = (names: (string | undefined)[], answer: string) => (answers ?? []).filter((l) => names.includes(l.kind) && l.answer === answer).length;
   const used = (helper?: string) => (runs ?? []).filter((r) => r.helper === helper);
   const total = (runs ?? []).reduce((sum, r) => sum + Number(r.cost_usd ?? 0), 0);
-  const live: Live = Object.fromEntries([
-    ...TEAM.map((a) => [a.name, lastStep(a.logs ?? a.name)] as const),
-  ].filter(([, s]) => s).map(([name, s]) => [name, { text: s!.text.length > 140 ? `${s!.text.slice(0, 140)}…` : s!.text, ago: ago(s!.at, now), fresh: now - Date.parse(s!.at) < 3600_000 }]));
+  const live: Live = Object.fromEntries(TEAM.map((a) => {
+    const h = health.get(a.name)!;
+    return [a.name, { text: h.text.length > 140 ? `${h.text.slice(0, 140)}…` : h.text, ago: h.ago, fresh: Boolean(h.at && now - Date.parse(h.at) < 3600_000 && h.state === "ok"), state: h.state }];
+  }));
   return (
     <section className="team">
+      <div className="health card" id="health">
+        <div className="health-top">
+          <h2>How the agents are doing</h2>
+          <span className="lsub">{counts.ok} working{counts.broke ? ` · ${counts.broke} broke` : ""}{counts.idle ? ` · ${counts.idle} quiet too long` : ""}{counts.waiting ? ` · ${counts.waiting} waiting for work` : ""}
+            {checkup.at ? ` · Maia checked ${ago(checkup.at, now)}` : " · Maia's first check-up comes with the next cloud run"}</span>
+        </div>
+        <ul className="health-grid">
+          {TEAM.map((a) => {
+            const h = health.get(a.name)!;
+            const lobe = lobeOf.get(a.name) ?? "outside";
+            return (
+              <li key={a.name} className={`hchip ${h.state}`} style={{ borderLeftColor: LOBES[lobe].color }} title={`${a.name}: ${STATE_WORDS[h.state]}. ${h.text}`}>
+                <span className="hchip-icon" aria-hidden="true">{a.icon}</span>
+                <span className="hchip-body"><b>{a.name}</b><span className="hchip-text">{h.text || "nothing to do"}</span></span>
+                <span className="hchip-state"><i aria-hidden="true" /> {h.ago ?? STATE_WORDS[h.state]}</span>
+              </li>
+            );
+          })}
+        </ul>
+        {checkup.problems?.length ? (
+          <div className="health-problems">
+            <h3>Maia found</h3>
+            <ul>{checkup.problems.map((p) => <li key={p.key} className={`hp-${p.kind}`}><b>{p.agent}:</b> {p.what}</li>)}</ul>
+          </div>
+        ) : checkup.at ? <p className="lsub">Maia found nothing stuck on her last check-up.</p> : null}
+        <DevTasks tasks={tasks} coderOn={setting("coder") === "on"} />
+      </div>
       <h2>The agent team: one brain</h2>
       <p className="lsub">
         Like a brain: the senses read what comes in, the thinking part weighs it, the action part writes and sends, and Maia

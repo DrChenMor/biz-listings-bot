@@ -56,6 +56,15 @@ class Database:
             row.update(agent=agent, story=story, story_title=title, state=state)
         self.add("activity", row)
 
+    def run_log(self, agent: str, text: str, ok: bool = True, detail: str | None = None) -> None:
+        """One line a run for each agent, whether or not it changed a deal: what it did, or that it broke and where.
+        Maia reads these to see who's healthy; the Agents tab shows when each one last looked. Never breaks a run."""
+        try:
+            self.add("app_log", {"who": agent, "kind": "run" if ok else "error", "what": f"{agent}: {text}"[:300],
+                                 "detail": (detail or "")[:2000] or None, "path": "agent"})
+        except Exception:  # noqa: BLE001 - the log is for finding problems; it must never become one
+            pass
+
     def set_status(self, enquiry: dict, status: str, detail: str = "", story: str | None = None, agent: str | None = None,
                    title: str | None = None, **fields) -> None:
         """Move an enquiry on, and record it in the business's history."""

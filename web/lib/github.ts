@@ -15,7 +15,7 @@ export async function startFlipbookBot(): Promise<{ started: boolean; problem?: 
 }
 
 /** Ask GitHub to run one of the bot's workflows now (same token, same rules). */
-export async function startWorkflow(file: string): Promise<{ started: boolean; problem?: string }> {
+export async function startWorkflow(file: string, inputs?: Record<string, string>): Promise<{ started: boolean; problem?: string }> {
   if (!canStartBot()) return { started: false };
   try {
     const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${file}/dispatches`, {
@@ -24,7 +24,7 @@ export async function startWorkflow(file: string): Promise<{ started: boolean; p
         Authorization: `Bearer ${process.env.GITHUB_DISPATCH_TOKEN}`, Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json",
       },
-      body: JSON.stringify({ ref: "main" }),
+      body: JSON.stringify(inputs ? { ref: "main", inputs } : { ref: "main" }),
     });
     return response.status === 204 ? { started: true } : { started: false, problem: `GitHub said HTTP ${response.status}: ${(await response.text()).slice(0, 200)}` };
   } catch (e) {

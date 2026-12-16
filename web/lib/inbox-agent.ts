@@ -12,7 +12,7 @@
 import { db, nameOf } from "./db";
 import { acquisitionsId, forgetFolders } from "./drive";
 import { createFolder, renameFile, grantedScopes, labelId, labelThread, mailFiles, namesIn, saveMailFile, threadState, DriveDisconnected } from "./google";
-import { logEvent } from "./log";
+import { logEvent, logRun } from "./log";
 import { gmailMove, InboxPlan, isDocument, namesOtherListing } from "./inbox-rules";
 import { startWorkflow } from "./github";
 
@@ -49,9 +49,14 @@ export async function runInboxAgentIfDue(): Promise<void> {
     : await db().from("settings").insert({ key: "inbox_agent_at", value: now, updated_by: "Margaret" }).select("key");
   if (claim.error || !claim.data?.length) return;
   try {
-    await runInboxAgent();
+    const done = await runInboxAgent();
+    // Her 5-minute heartbeat is inbox_agent_at; a run that did something is in the run log too.
+    if (done.filed || done.tidied) await logRun("Margaret", `filed ${done.filed} emails on their deals and tidied ${done.tidied} in Gmail.`);
   } catch (e) {
-    if (!(e instanceof DriveDisconnected)) await logEvent("problem", "Margaret (the inbox agent) stopped", e instanceof Error ? e.message : String(e), "Margaret");
+    if (!(e instanceof DriveDisconnected)) {
+      await logEvent("problem", "Margaret (the inbox agent) stopped", e instanceof Error ? e.message : String(e), "Margaret");
+      await logRun("Margaret", "broke this run (filing and Gmail)", false, e instanceof Error ? e.name : "Error");
+    }
     // A setup problem (the Gmail API switched off) is the same every run: it pauses an hour and says so in the corner box.
     if (isSetupProblem(e)) {
       const now = new Date().toISOString();

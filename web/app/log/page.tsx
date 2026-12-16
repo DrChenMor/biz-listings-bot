@@ -12,15 +12,17 @@ export const dynamic = "force-dynamic";
 
 type Entry = { at: string; who: string | null; kind: string; what: string; detail: string | null; business?: string | null; name?: string; agent?: string | null };
 
-const KINDS: Record<string, string> = { error: "Error", problem: "Problem", "sign-in": "Sign-in", email: "Email copier", action: "Did" };
+const KINDS: Record<string, string> = { run: "Agent run", error: "Error", problem: "Problem", "sign-in": "Sign-in", email: "Email copier", action: "Did" };
 
 /** Everything that happened on the desk, newest first: what Chen and Tom did, and anything that went wrong. */
 export default async function Log({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireUser();
   const only = (await searchParams).only;
   const [{ data: events }, { data: actions }] = await Promise.all([
-    db().from("app_log").select("at, who, kind, what, detail, path").order("at", { ascending: false }).limit(200),
-    only === "problems" || only === "stories" ? Promise.resolve({ data: [] }) : db().from("activity").select("at, who, agent, text, business_id, businesses(name)").order("at", { ascending: false }).limit(200),
+    only === "runs"
+      ? db().from("app_log").select("at, who, kind, what, detail, path").eq("path", "agent").order("at", { ascending: false }).limit(300)
+      : db().from("app_log").select("at, who, kind, what, detail, path").neq("kind", "run").order("at", { ascending: false }).limit(200),
+    only === "problems" || only === "stories" || only === "runs" ? Promise.resolve({ data: [] }) : db().from("activity").select("at, who, agent, text, business_id, businesses(name)").order("at", { ascending: false }).limit(200),
   ]);
   const entries: Entry[] = [
     ...((events ?? []) as Entry[]).filter((e) => only !== "problems" || e.kind === "error" || e.kind === "problem"),

@@ -36,15 +36,17 @@ export default async function Agent() {
   return (
     <Shell user={user} active="/agent">
       <h1>Agent</h1>
-      <p className="lede">The team that works each deal for you, from the first enquiry to the evaluation, and what each one did last.
-        To see their work step by step, open the Agents panel in the corner or <Link href="/log?only=stories">the Log</Link>.</p>
+      <p className="lede">Who is working, what each agent did last, and anything Maia found wrong. Every run is on <Link href="/log?only=runs">the Log</Link>.</p>
       <div className="stack">
         <AgentTeam />
+        <details className="card more">
+          <summary><h2 style={{ display: "inline" }}>The enquiries</h2> <span className="lsub">
+            {GROUPS.map((g) => `${g.title.toLowerCase()} ${rows.filter((row) => g.has(row.status)).length}`).join(" · ")}</span></summary>
         {GROUPS.map((group) => {
           const items = rows.filter((row) => group.has(row.status));
           return (
             <section key={group.title}>
-              <h2>{group.title}{items.length ? ` (${items.length})` : ""}</h2>
+              <h3>{group.title}{items.length ? ` (${items.length})` : ""}</h3>
               {items.length ? (
                 <div className="list">
                   {items.map((row) => (
@@ -60,8 +62,10 @@ export default async function Agent() {
             </section>
           );
         })}
+        </details>
+        <details className="card more">
+          <summary><h2 style={{ display: "inline" }}>Learning log</h2> <span className="lsub">what Tom answered, for teaching the agents</span></summary>
         <section>
-          <h2>Learning log</h2>
           <p className="lsub">Every answer and tap on the To do list is kept, for teaching the agents, and so is every Right or Not right on an agent&apos;s card. So far Tom said yes {said("yes")} times, changed the email {said("changed")} times and said no {said("no")} times. The agents read these before they write, including why a task was marked Not needed. When the deal tracker closes a task itself, it says why here too.</p>
           {events?.length ? (
             <div className="list">
@@ -75,6 +79,7 @@ export default async function Agent() {
             </div>
           ) : <p className="lsub">Nothing yet. It fills up as Tom uses the To do list.</p>}
         </section>
+        </details>
       </div>
     </Shell>
   );

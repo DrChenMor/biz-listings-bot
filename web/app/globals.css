@@ -1083,3 +1083,34 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 @keyframes bm-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .bm-edge.route, .bm-edge.lit, .bm-desk-ring, .bm-pulse { animation: none; } }
 .bm-flows li button { display: inline; padding: 0; min-height: 0; font: inherit; font-weight: 700; }
+
+/* The Agents tab: how each agent is doing (17 Dec) */
+.health { margin-bottom: 18px; }
+.health-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: 10px; }
+.health-top h2 { margin: 0; }
+.health-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.hchip { display: grid; grid-template-columns: 26px 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center;
+  border: 1px solid var(--line, #e6e3f0); border-left: 4px solid; border-radius: 10px; padding: 7px 10px; background: var(--card, #fff); min-width: 0; }
+.hchip-icon { grid-row: 1 / 3; font-size: 20px; text-align: center; }
+.hchip-body { display: flex; flex-direction: column; min-width: 0; }
+.hchip-body b { font-size: 13.5px; }
+.hchip-text { font-size: 12px; color: var(--muted, #6b6880); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hchip-state { grid-column: 2; font-size: 11.5px; color: var(--muted, #6b6880); display: flex; align-items: center; gap: 5px; }
+.hchip-state i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: #a6a3b8; }
+.hchip.ok .hchip-state i { background: #18a957; }
+.hchip.idle .hchip-state i { background: #e0a100; }
+.hchip.broke { background: #fff3f3; }
+.hchip.broke .hchip-state i { background: #e5484d; }
+.hchip.broke .hchip-state { color: #c22; font-weight: 600; }
+.health-problems { margin-top: 12px; }
+.health-problems h3, .devtasks h3 { margin: 0 0 6px; font-size: 15px; }
+.health-problems ul, .devtasks ul { margin: 0; padding-left: 18px; }
+.health-problems li { margin: 3px 0; font-size: 13.5px; }
+.hp-code { color: #c22; }
+.devtasks { margin-top: 14px; border-top: 1px solid var(--line, #e6e3f0); padding-top: 10px; }
+.devtasks-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; }
+.devtasks li { margin: 8px 0; }
+.devtask-where { display: block; font-size: 11.5px; margin: 4px 0; white-space: pre-wrap; word-break: break-word; }
+.devtask-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.devtask-buttons form { display: inline; }
+.bm-state { stroke: #fff; stroke-width: 2; }

@@ -8,6 +8,11 @@ on:
     - cron: '7,37 * * * *'  # every 30 minutes
   workflow_dispatch:
 
+# Maia may start the coder agent (coder.yml) for a dev task, with this run's own token.
+permissions:
+  contents: read
+  actions: write
+
 concurrency:
   group: agent-replies
   cancel-in-progress: false
@@ -23,6 +28,7 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_VIA: vertex
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
 
@@ -39,5 +45,6 @@ jobs:
         run: python -m bizbot agent-replies
 
       - name: Read the documents
-        if: env.GEMINI_API_KEY != '' && env.SUPABASE_URL != '' && env.GOOGLE_SERVICE_ACCOUNT_JSON != ''
+        # Even when one agent broke above: the document reader is its own agent.
+        if: always() && env.GEMINI_API_KEY != '' && env.SUPABASE_URL != '' && env.GOOGLE_SERVICE_ACCOUNT_JSON != ''
         run: python -m bizbot read-docs

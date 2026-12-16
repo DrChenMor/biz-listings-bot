@@ -4,7 +4,9 @@ import { useState } from "react";
 import { connections, curve, DESK, EDGES, LOBES, NODES, type MapNode } from "@/lib/agent-map";
 import { TEAM } from "@/lib/agent-team-data";
 
-export type Live = Record<string, { text: string; ago: string; fresh: boolean }>;
+export type Live = Record<string, { text: string; ago: string | null; fresh: boolean; state?: "ok" | "idle" | "broke" | "waiting" }>;
+
+const STATE_COLOR = { ok: "#18a957", idle: "#e0a100", broke: "#e5484d", waiting: "#a6a3b8" };
 
 const OUTSIDE: Record<string, string> = {
   Tom: "You. The agents ask you only what needs you, and learn from every answer. Your decisions start the next step.",
@@ -97,6 +99,8 @@ export function BrainMap({ live }: { live: Live }) {
               {state?.fresh ? <circle r={big + 7} className="bm-pulse" style={{ stroke: color }} /> : null}
               <circle r={big} className="bm-dot" style={{ stroke: color }} />
               <text className="bm-icon" textAnchor="middle" dy="0.35em" fontSize={n.id === DESK ? 40 : 24}>{n.icon}</text>
+              {state?.state ? <circle cx={big * 0.72} cy={-big * 0.72} r={7} className="bm-state" style={{ fill: STATE_COLOR[state.state] }}>
+                <title>{state.state === "ok" ? "Working" : state.state === "idle" ? "Quiet too long" : state.state === "broke" ? "Broke on its last run" : "Waiting for work"}</title></circle> : null}
               <text className="bm-label" textAnchor="middle" y={big + 17}>{n.id === DESK ? "The desk · memory" : n.label}</text>
             </g>
           );
@@ -108,6 +112,7 @@ export function BrainMap({ live }: { live: Live }) {
           <span key={l}><i style={{ background: LOBES[l].color }} /> <b>{LOBES[l].name}</b> {LOBES[l].about}</span>
         ))}
         <span><i className="bm-legend-pulse" /> worked in the last hour</span>
+        <span><i style={{ background: STATE_COLOR.ok }} /> working <i style={{ background: STATE_COLOR.idle }} /> quiet too long <i style={{ background: STATE_COLOR.broke }} /> broke</span>
       </div>
 
       <div className="bm-panel" aria-live="polite">
@@ -122,7 +127,7 @@ export function BrainMap({ live }: { live: Live }) {
               {agent ? <span className="lsub">🕒 {agent.when}</span> : null}
             </div>
             <p>{agent?.job ?? OUTSIDE[node.id]}</p>
-            {live[node.id] ? <p className="team-did"><b>Last:</b> {live[node.id].text} <span>· {live[node.id].ago}</span></p> : null}
+            {live[node.id] ? <p className="team-did"><b>Last:</b> {live[node.id].text || "nothing to do"} {live[node.id].ago ? <span>· {live[node.id].ago}</span> : null}</p> : null}
             {links && node.id !== DESK ? (
               <div className="bm-flows">
                 <div><h3>Hears from</h3>{links.from.length ? <ul>{links.from.map((e, i) => <li key={i}><button type="button" className="plain dark" onClick={() => setPicked(e.from)}>{byId.get(e.from)!.icon} {byId.get(e.from)!.label}</button>: {e.what}</li>)}</ul> : <p className="lsub">Starts by itself, on its schedule.</p>}</div>

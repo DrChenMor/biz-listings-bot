@@ -63,6 +63,10 @@ class FakeDb:
     def log(self, business_id, text, agent=None, story=None, title=None, state="done"):
         self.add("activity", {"business_id": business_id, "text": text, "agent": agent, "story": story, "state": state})
 
+    def run_log(self, agent, text, ok=True, detail=None):
+        self.tables.setdefault("app_log", []).append({"who": agent, "kind": "run" if ok else "error", "what": f"{agent}: {text}",
+                                                     "detail": detail, "path": "agent"})
+
     def set_status(self, enquiry, status, detail="", story=None, agent=None, title=None):
         enquiry.update(status=status, detail=detail)
         self.log(enquiry["business_id"], status, agent=agent, story=story)

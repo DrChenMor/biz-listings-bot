@@ -1,0 +1,95 @@
+name: Coder agent
+
+# A small dev task from Maia's check-up (an agent that keeps breaking), tried by Claude Code. It opens a pull request
+# for Chen to review and NEVER merges. Started by Maia (when the coder is switched on) or by Chen's button on the
+# Agents tab. Needs the ANTHROPIC_API_KEY secret, and "Allow GitHub Actions to create pull requests" in the repository's
+# Actions settings. The coder works on the code only: it never gets the database, Gmail or Drive keys, and the task it
+# reads holds an error's type and code lines, never a deal's details (this repository and its logs are public).
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: The dev task's id (from the Agents tab)
+        required: true
+
+concurrency:
+  group: coder
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TZ: Australia/Perth
+      TASK_ID: ${{ inputs.task }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt pytest
+          cd web && npm ci
+
+      - name: Read the task
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python -m bizbot coder-task "$TASK_ID" > "$RUNNER_TEMP/task.md"
+
+      - name: Let Claude Code try a fix
+        id: claude
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          claude -p "$(cat "$RUNNER_TEMP/task.md")" --model claude-opus-5-5 --max-turns 40 --permission-mode acceptEdits \
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(python -m pytest:*),Bash(npm test:*),Bash(npx tsc:*),Bash(git diff:*),Bash(git status:*)" \
+            > "$RUNNER_TEMP/claude.txt" || true
+          tail -c 3000 "$RUNNER_TEMP/claude.txt"
+
+      - name: Run all the tests
+        id: tests
+        run: |
+          python -m pytest -q
+          cd web && npm test && npx tsc --noEmit
+
+      - name: Open a pull request
+        id: pr
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then echo "url=" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git config user.name "Deal desk coder"
+          git config user.email "coder@users.noreply.github.com"
+          git checkout -b "coder/$TASK_ID"
+          git add -A
+          git commit -m "Coder agent: dev task $TASK_ID" -m "$(head -c 1500 "$RUNNER_TEMP/claude.txt")"
+          git push origin "coder/$TASK_ID"
+          url=$(gh pr create --base main --head "coder/$TASK_ID" --title "Coder agent: dev task $TASK_ID" \
+            --body "$(printf 'Maia found this in her check-up and the coder agent tried a fix. All tests pass. Review before merging: the coder never merges.\n\n%s\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)' "$(head -c 3000 "$RUNNER_TEMP/task.md")")")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Tell the desk
+        if: always()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          OUTCOME: ${{ steps.tests.outcome }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python -m bizbot coder-done "$TASK_ID" "$OUTCOME" "$PR_URL" "$RUN_URL"
