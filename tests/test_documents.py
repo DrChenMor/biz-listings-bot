@@ -230,3 +230,20 @@ def test_a_pdf_too_big_to_send_is_read_as_words():
     writer.add_blank_page(width=200, height=200)
     writer.write(out)
     assert documents.pdf_words(out.getvalue()) == ""  # pictures only (here: nothing): no words to read
+
+
+def test_a_server_hiccup_keeps_the_request_and_makes_no_task(monkeypatch):
+    from bizbot.broker import AgentError
+    db = desk()
+    db.tables["read_requests"].append({"business_id": "bsale:1", "requested_by": "Inbox agent", "story": "mail:m1"})
+
+    def blip(*a, **k):
+        raise AgentError("The database refused that (HTTP 522): <!DOCTYPE html><html><body>Connection timed out</body></html>")
+    monkeypatch.setattr(documents, "read_deal", blip)
+    for _ in range(3):
+        documents.run(db, Drive(FOLDER), fake_gemini(), NOW)
+        assert db.tables["read_requests"] and not db.tables["actions"]
+    # The fourth time it isn't passing: Tom hears, in plain words, with no web page in the title.
+    documents.run(db, Drive(FOLDER), fake_gemini(), NOW)
+    task = db.tables["actions"][0]
+    assert not db.tables["read_requests"] and "<" not in task["title"] and "HTTP 522" in task["title"]

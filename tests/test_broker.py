@@ -482,3 +482,25 @@ def test_a_check_after_send_waits_for_a_person_and_never_presses_send_again(brow
     page = open_page(browser, LATE_CHECK)
     outcome = forms.complete(page, ANSWERS, live=True, person_wait=2, judge=lambda p, w: ("not_sent", "Security check waiting"))
     assert outcome.status == "Needs you" and page.evaluate("window.presses") == 1
+
+
+# Bsale put back an earlier listing's message after the agent typed: six enquiries went out about the wrong business.
+_PUTS_BACK = """<script>
+  let times = 0;
+  document.addEventListener("input", (e) => {{
+    if (e.target.tagName !== "TEXTAREA" || times >= {times}) return;
+    times++;
+    setTimeout(() => {{ e.target.value = 'I am interested in your listing "Baby Products"'; }}, 300);
+  }});
+</script>"""
+
+
+def test_a_site_that_keeps_putting_back_an_old_message_is_never_sent(browser):
+    page = open_page(browser, FORM.format(extra="") + _PUTS_BACK.format(times=99))
+    outcome = forms.complete(page, ANSWERS, live=True, person_wait=1)
+    assert outcome.status == "Needs you" and "message" in outcome.detail and not page.evaluate("window.sent")
+
+
+def test_a_site_that_puts_back_an_old_message_once_is_filled_again_and_sent(browser):
+    page = open_page(browser, FORM.format(extra="") + _PUTS_BACK.format(times=1))
+    assert forms.complete(page, ANSWERS, live=True).status == "Sent" and page.evaluate("window.sent")

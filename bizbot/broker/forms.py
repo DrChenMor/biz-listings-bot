@@ -65,11 +65,21 @@ def complete(page, fields: dict, live: bool, person_wait: int = PERSON_WAIT_SECO
     if form is None:
         return Outcome("Needs you", "Couldn't find the enquiry form on the listing.")
     _fill(form, fields)
+    # Some sites put back what was typed before (bsale did: six enquiries went out with an earlier listing's message).
+    # So the form is read back after a moment, filled again once if it changed, and never sent while it's wrong.
+    page.wait_for_timeout(1500)
+    if _changed(form, fields):
+        _fill(form, fields)
+        page.wait_for_timeout(1500)
+        if wrong := _changed(form, fields):
+            return Outcome("Needs you", f"The site changed the {wrong} the agent typed, so it didn't send. Check the form on the listing.")
     gated = _gated(page, form)
     if not live:
         return Outcome("Test only", "Form filled, nothing sent." + (" A person would finish this one." if gated else ""))
     if gated:
-        return _wait_for_person(page, form, person_wait)
+        return _wait_for_person(page, form, person_wait, fields=fields)
+    if wrong := _changed(form, fields):
+        return Outcome("Needs you", f"The site changed the {wrong} the agent typed, so it didn't send. Check the form on the listing.")
     start = page.url
     _submit_button(form).click()
     return _after_send(page, form, start, person_wait, judge)
@@ -180,6 +190,26 @@ def _fill(form, fields: dict) -> None:
                 control.set_checked(True)
 
 
+def _changed(form, fields: dict) -> str:
+    """What in the form no longer says what the agent typed ("message", "email"...), or "" when it all does."""
+    for control in _controls(form):
+        kind = control.evaluate("e => e.tagName === 'TEXTAREA' ? 'textarea' : e.type")
+        hint = _hint(control)
+        if kind == "textarea":
+            field = "message"
+        elif kind in ("text", "email", "tel") and not _ANSWER.search(hint) and not _SKIP.search(hint):
+            field = "email" if kind == "email" else "phone" if kind == "tel" else next((f for p, f in _FIELDS if p.search(hint)), "")
+        else:
+            continue
+        if field and fields.get(field) and _plain(control.input_value()) != _plain(fields[field]):
+            return field
+    return ""
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
 def _gated(page, form) -> bool:
     return any(_needs_person(c) for c in page.locator(_CAPTCHA).all()) or any(_ANSWER.search(_hint(c)) for c in _controls(form))
 
@@ -205,7 +235,7 @@ def _hint(control) -> str:
     return " ".join(filter(None, (control.get_attribute(a) for a in ("name", "id", "placeholder", "aria-label"))))
 
 
-def _wait_for_person(page, form, seconds: int, press: bool = True) -> Outcome:
+def _wait_for_person(page, form, seconds: int, press: bool = True, fields: dict | None = None) -> Outcome:
     """Wait for a person to do the check, then press send. They can also press send themselves. With press=False
     (the check came up after send) the agent only watches: the site sends once the check is done."""
     _alert(page, "The enquiry agent needs you: do the security check in its browser window.")
@@ -221,6 +251,8 @@ def _wait_for_person(page, form, seconds: int, press: bool = True) -> Outcome:
         steady = steady + 1 if done and done == last else 0
         last = done
         if steady >= 2 and press:
+            if fields and (wrong := _changed(form, fields)):
+                return Outcome("Needs you", f"The site changed the {wrong} the agent typed, so it didn't send.")
             _submit_button(form).click()
             if _confirmed(page, form, start, 20):
                 return Outcome("Sent", "A person did the check; the agent pressed send.")

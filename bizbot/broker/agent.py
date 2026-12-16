@@ -35,11 +35,15 @@ def send_queued(db: Database, live: bool, limit: int | None = None) -> int:
     buyer = buyers.load(live)
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=False)
-        page = browser.new_page()
         for n, enquiry in enumerate(queued):
             if n:
                 time.sleep(random.uniform(*PAUSE_SECONDS))
-            _send(db, page, enquiry, buyer, live)
+            # Each enquiry in a clean session: a site can't carry one listing's message into the next (bsale did).
+            context = browser.new_context()
+            try:
+                _send(db, context.new_page(), enquiry, buyer, live)
+            finally:
+                context.close()
         browser.close()
     return len(queued)
 

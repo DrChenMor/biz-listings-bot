@@ -91,6 +91,10 @@ Answer with JSON only:
    Australian dollars for the latest full year, like 452000, "source": "file name and page"}}}"""
 
 
+# A server's passing trouble, not a problem with the files: try again later.
+BLIP = re.compile(r"HTTP (5\d\d|429)|timed? ?out|temporarily|connection (reset|error|refused)|Server disconnected", re.I)
+
+
 def run(db, drive, ask=gemini.ask, now: datetime | None = None) -> int:
     """Read the deals that are due. Returns how many it read."""
     now = now or datetime.now(timezone.utc)
@@ -116,11 +120,24 @@ def run(db, drive, ask=gemini.ask, now: datetime | None = None) -> int:
             break
         except AgentError as e:
             log.info("One deal couldn't be read: %s", type(e).__name__)
-            db.log(business_id, f"Couldn't read the documents: {e}", agent="Document reader", story=tracking.get("_story"),
+            why = re.sub(r"\s+", " ", re.sub(r"<[^>]*>|<!DOCTYPE.*", " ", str(e), flags=re.S)).strip()[:160]
+            if BLIP.search(str(e)):
+                # The database or Google had a moment (a 5xx, a timeout): the request stays and the next run reads them.
+                tries = 1 + len([a for a in db.rows("activity", business_id=f"eq.{business_id}", agent="eq.Document reader",
+                                                    state="eq.working", select="text,story", order="at.desc", limit="6")
+                                 if a.get("story") == tracking.get("_story") and "hiccup" in (a.get("text") or "")])
+                if tries < 4:
+                    db.log(business_id, f"A server had a hiccup ({why[:60]}); I'll read them again on the next run",
+                           agent="Document reader", story=tracking.get("_story"), title="Read the documents", state="working")
+                    if not requested:
+                        db.save("read_requests", {"business_id": business_id, "requested_by": "Document reader",
+                                                  "requested_at": now.isoformat(), "story": tracking.get("_story")}, "business_id")
+                    continue
+            db.log(business_id, f"Couldn't read the documents: {why}", agent="Document reader", story=tracking.get("_story"),
                    title="Read the documents", state="stuck")
             # Something stopped the agent: Tom hears why, once per reason, with what would fix it.
-            db.save("actions", {"business_id": business_id, "key": f"readfail:{str(e)[:40]}", "kind": "ask", "proposed_by": "Agent",
-                                "title": f"I couldn't read the documents: {e}"[:200],
+            db.save("actions", {"business_id": business_id, "key": f"readfail:{why[:40]}", "kind": "ask", "proposed_by": "Agent",
+                                "title": f"I couldn't read the documents: {why}"[:200],
                                 "detail": "Put the broker's files (IM, P&Ls, lease) in the deal's Drive folder and I'll read them on my next run (every 30 minutes).",
                                 "payload": {"kind": "read_failed"}}, "business_id,key")
         if requested:

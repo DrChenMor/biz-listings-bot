@@ -107,3 +107,25 @@ def test_no_task_while_tom_waits_on_their_answer():
     out = analyst.review(db, "seek:1", {"verdict": "Worth a closer look", "headline": "h"}, ["y"],
                          lambda *a, **k: {"recommend": "waiting", "headline": "Tom asked to meet; waiting on Kez."})
     assert out["recommend"] == "waiting" and db.tables["actions"] == []
+
+
+def test_an_email_filed_under_several_deals_is_marked_in_the_story():
+    db = f45()
+    db.tables["mail"].append({**db.tables["mail"][0], "business_id": "seek:2"})  # the newest email, also under another deal
+    text, _ = story.tell(db, "seek:1")
+    assert text.count("also filed under 1 other deal") == 1
+
+
+def test_the_tracker_writes_the_note_but_never_over_toms_newer_one():
+    answer = {"where": "Tom asked for a meeting.", "waiting_on": "broker", "stage": "Documents in", "met_owner": False,
+              "note": "Asked for a meeting, not booked yet", "stale": []}
+    db = f45()
+    db.tables["tracking"][0].update(status_note="Spoke to BR - waiting for docs", status_note_by="Tom", status_note_at="2026-12-01T00:00:00Z")
+    tracker.run(db, lambda *a, **k: answer)
+    t = db.tables["tracking"][0]
+    assert (t["status_note"], t["status_note_by"]) == ("Asked for a meeting, not booked yet", "Agent")
+    # Tom wrote his note after the latest email: his words stay.
+    db = f45()
+    db.tables["tracking"][0].update(status_note="Meeting Friday, my call", status_note_by="Tom", status_note_at="2026-12-09T00:00:00Z")
+    tracker.run(db, lambda *a, **k: answer)
+    assert db.tables["tracking"][0]["status_note"] == "Meeting Friday, my call"

@@ -9,6 +9,7 @@ STAGES = ["Shortlist", "Approached", "NDA signed", "Documents in", "First meet",
 QUOTE = re.compile(r"\n\s*(On .{5,200}wrote:|From: |-----Original Message|_{8,}|>)", re.S)
 AUTOMATIC_SUBJECT = re.compile(r"(copy of enquiry|accepted:|declined:|invitation:|automatic reply|out of office|welcome to|"
                                r"your enquiry has been (sent|received)|thank you for your enquiry)", re.I)
+AUTOMATIC_SENDER = re.compile(r"(no-?reply|do-?not-?reply|notifications?)@", re.I)
 SIGNATURE = re.compile(r"\n\s*\*?Tom Harari\*?.*", re.S)
 
 
@@ -29,9 +30,17 @@ def tell(db, business_id: str, emails: int = 14) -> tuple[str, dict]:
     """The story as text, and the facts it was built from (for the stamp and for acting on the answer)."""
     tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
     business = (db.rows("businesses", id=f"eq.{business_id}") or [{}])[0]
+    # Automatic notices ("Thank you for your enquiry", a site's copy of the enquiry) are kept, marked as notices: they
+    # say the broker got the enquiry or the meeting request, which belongs in the deal's note.
     mail = [m for m in db.rows("mail", business_id=f"eq.{business_id}", order="sent_at.desc", limit=str(emails + 6))
-            if m.get("checked") not in ("other", "none")][:emails]
+            if m.get("checked") != "other" and (m.get("checked") != "none" or AUTOMATIC_SUBJECT.match((m.get("subject") or "").strip())
+                                                or AUTOMATIC_SENDER.search(m.get("sender") or ""))][:emails]
     tasks = [a for a in db.rows("actions", business_id=f"eq.{business_id}", status="eq.open")]
+    # One broker email can be filed under several of the broker's deals (Simon's calendar invite went under three).
+    ids = ",".join(f'"{m["gmail_id"]}"' for m in mail if m.get("gmail_id"))
+    filed = {}
+    for row in (db.rows("mail", gmail_id=f"in.({ids})", select="gmail_id,business_id") if ids else []):
+        filed[row["gmail_id"]] = filed.get(row["gmail_id"], 0) + 1
     people = [a for a in db.rows("activity", business_id=f"eq.{business_id}", order="at.desc", limit="30")
               if a.get("who") not in ("Email copier", "Agent")][:8]
     name = tracking.get("display_name") or business.get("name") or business_id
@@ -47,8 +56,12 @@ def tell(db, business_id: str, emails: int = 14) -> tuple[str, dict]:
     lines.append("Emails (oldest first; OUT = Tom wrote, IN = to Tom):")
     for m in reversed(mail):
         who = re.sub(r"<[^>]*>|\"", "", m.get("sender") or "").strip()
-        lines.append(f"- {str(m.get('sent_at') or '')[:16].replace('T', ' ')} {'IN from ' + who if m.get('incoming') else 'OUT'}: "
-                     f"{m.get('subject') or ''} | {clean(m.get('body') or '')}")
+        others = filed.get(m.get("gmail_id"), 1) - 1
+        shared = f" [also filed under {others} other deal{'s' if others > 1 else ''} of this broker: it counts here only if it names this business]" if others > 0 else ""
+        notice = m.get("checked") == "none"
+        way = "NOTICE (automatic) from " + who if notice else "IN from " + who if m.get("incoming") else "OUT"
+        lines.append(f"- {str(m.get('sent_at') or '')[:16].replace('T', ' ')} {way}{shared}: "
+                     f"{m.get('subject') or ''} | {clean(m.get('body') or '', 200 if notice else 700)}")
     if not mail:
         lines.append("- none yet")
     debrief = (db.rows("debriefs", business_id=f"eq.{business_id}") or [{}])[0].get("summary")
@@ -61,3 +74,17 @@ def tell(db, business_id: str, emails: int = 14) -> tuple[str, dict]:
     lines.append("Tasks open on Tom's list now:")
     lines += [f"- id {a.get('id')}: {a.get('title')}" for a in tasks] or ["- none"]
     return "\n".join(lines), {"tracking": tracking, "mail": mail, "tasks": tasks, "name": name}
+
+
+def set_note(db, business_id: str, tracking: dict, note: str, email_at: str, agent: str, now: str) -> bool:
+    """Write the deal card's status note for an agent. Tom's own note stays when he wrote it after the email the agent
+    goes by: he may be working on the deal at the same moment. True when the note changed."""
+    note = (note or "").strip()[:120]
+    if not note or note.lower() == (tracking.get("status_note") or "").strip().lower():
+        return False
+    if tracking.get("status_note_by") not in (None, "", "Agent") and str(email_at or "") <= str(tracking.get("status_note_at") or ""):
+        return False
+    db.patch("tracking", {"business_id": f"eq.{business_id}"}, {"status_note": note, "status_note_by": "Agent", "status_note_at": now})
+    tracking.update(status_note=note, status_note_by="Agent", status_note_at=now)
+    db.log(business_id, f"Updated the note: {note}", agent=agent)
+    return True

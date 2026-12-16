@@ -5,6 +5,7 @@
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { bySeller } from "./seller-match.ts";
+import { byListingNumber, byListingTitle, matchBusinesses, type MatchBusiness } from "./mail-match.ts";
 import { db, DEALS_INBOX, nameOf } from "./db";
 import { draftSeen } from "./drafts";
 
@@ -81,36 +82,7 @@ export function docText(mail: IncomingMail, incoming: boolean): string {
 }
 
 type ContactRow = { business_id: string; email: string };
-type Business = { id: string; name: string; display_name: string | null; folder_id: string | null };
-
-/** Which businesses an email belongs to. A broker can deal with two of our businesses: then the subject or text decides. */
-export function matchBusinesses(mail: IncomingMail, contacts: ContactRow[], businesses: Map<string, Business>): string[] {
-  const people = new Set([...addresses(mail.from), ...addresses(mail.to), ...addresses(mail.cc)]);
-  const ids = [...new Set(contacts.filter((c) => people.has(c.email)).map((c) => c.business_id))].filter((id) => businesses.has(id));
-  if (ids.length < 2) return ids;
-  const text = `${mail.subject ?? ""}\n${mail.body ?? ""}`.toLowerCase();
-  const named = ids.filter((id) => {
-    const b = businesses.get(id)!;
-    const words = nameOf(b, b).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3);
-    const number = nameOf(b, b).match(/\b\d{5}\b/)?.[0];
-    return (number && text.includes(number)) || (words.length > 0 && words.filter((w) => text.includes(w)).length >= Math.min(2, words.length));
-  });
-  return named.length ? named : ids;
-}
-
-/**
- * Businesses an email names by listing number, like "[Bsale ID: 690959]" or "Ref 37306" in the subject or text.
- * Only numbers that are exactly a pipeline business's listing number count, so a phone number or price can't match.
- */
-export function byListingNumber(mail: IncomingMail, businesses: Map<string, Business>): string[] {
-  const numbers = new Set((`${mail.subject ?? ""}\n${(mail.body ?? "").slice(0, 3000)}`.match(/\b\d{5,8}\b/g) ?? []));
-  if (!numbers.size) return [];
-  return [...businesses.values()].filter((b) => {
-    const own = b.id.split(":")[1] ?? "";
-    const titled = nameOf(b, b).match(/\b\d{5}\b/)?.[0];
-    return (/^\d{5,8}$/.test(own) && numbers.has(own)) || (titled !== undefined && numbers.has(titled));
-  }).map((b) => b.id);
-}
+type Business = MatchBusiness & { folder_id: string | null };
 
 /** Perth calendar day of an email, as the database stores dates: 2026-11-17. */
 export function perthDay(iso: string): string {
@@ -141,16 +113,16 @@ export async function saveMail(batch: IncomingMail[]): Promise<{ id: string; tar
   const since = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
   const [{ data: contacts }, { data: tracked }, { data: asked }] = await Promise.all([
     db().from("contacts").select("business_id, email").not("email", "is", null),
-    db().from("tracking").select("business_id, display_name, drive_folder_id, archived_at, businesses(name)"),
+    db().from("tracking").select("business_id, display_name, drive_folder_id, archived_at, businesses(name, suburb)"),
     db().from("enquiries").select("business_id, businesses(seller)").gte("sent_at", since),
   ]);
   // Businesses the agent wrote to lately: a broker's first reply is matched to them by the seller's name.
   const enquired = ((asked ?? []) as unknown as { business_id: string; businesses: { seller: string | null } | null }[])
     .map((e) => ({ id: e.business_id, seller: e.businesses?.seller ?? null }));
   const businesses = new Map<string, Business>(((tracked ?? []) as unknown as {
-    business_id: string; display_name: string | null; drive_folder_id: string | null; archived_at: string | null; businesses: { name: string };
+    business_id: string; display_name: string | null; drive_folder_id: string | null; archived_at: string | null; businesses: { name: string; suburb: string | null };
   }[]).filter((t) => !t.archived_at).map((t) => [t.business_id, {
-    id: t.business_id, name: t.businesses.name, display_name: t.display_name, folder_id: t.drive_folder_id,
+    id: t.business_id, name: t.businesses.name, display_name: t.display_name, folder_id: t.drive_folder_id, suburb: t.businesses.suburb,
   }]));
   const ids = batch.map((m) => m.id);
   const [{ data: known }, { data: dismissed }] = await Promise.all([
@@ -168,6 +140,7 @@ export async function saveMail(batch: IncomingMail[]): Promise<{ id: string; tar
       // No contact yet, but the email names the listing (or comes from the seller of a listing the agent wrote to): file
       // it there, and remember the other person as a contact.
       matched = byListingNumber(mail, businesses);
+      if (!matched.length) matched = byListingTitle(mail, businesses);
       if (!matched.length && sender !== DEALS_INBOX && !IGNORED_SENDER.test(sender)) matched = bySeller(mail, enquired.filter((e) => businesses.has(e.id)));
       const other = sender !== DEALS_INBOX ? sender : addresses(mail.to).find((a) => a !== DEALS_INBOX) ?? "";
       for (const id of other && !IGNORED_SENDER.test(other) ? matched : []) {

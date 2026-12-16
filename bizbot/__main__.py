@@ -247,7 +247,7 @@ def agent_inbox() -> int:
 def agent_replies() -> int:
     """Read the brokers' replies the email copier filed. Counts only in the log: the repository is public."""
     from . import gemini
-    from .broker import AgentError, brain, followups, replies, router, secretary, sorter, starter, tracker
+    from .broker import AgentError, brain, followups, replies, router, secretary, sentcheck, sorter, starter, tracker
     from .broker.database import Database
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
@@ -270,6 +270,7 @@ def agent_replies() -> int:
         steps = [
             ("mail sorter", lambda: f"The mail sorter checked {sorter.run(db, drive=drive)} emails."),
             ("reply reader", lambda: f"Read {replies.run(db)} new replies."),
+            ("sent check", lambda: f"The sent check read {sentcheck.run(db)} copies of sent enquiries."),
             ("tracker", lambda: f"The tracker looked again at {tracker.run(db)} deals that changed."),
             ("inbox secretary", lambda: f"The inbox secretary planned {secretary.run(db)} new emails."),
             ("next steps", lambda: f"Proposed {replies.after_done(db)} next steps after Tom's done tasks."),

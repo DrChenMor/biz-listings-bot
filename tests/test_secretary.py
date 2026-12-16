@@ -101,3 +101,29 @@ def test_one_email_filed_under_two_deals_is_decided_once():
     ask, calls = says(needs_tom=True, note="Simon sent a calendar invite. Accept it.")
     secretary.run(db, ask, NOW)
     assert len(calls) == 1 and len(db.tables["actions"]) == 1 and second["plan"]["same_as"] == "bsale:1"
+
+
+EOI = "https://docs.google.com/document/d/17LUXCNfuowQALcaZxLS8FdPHKpAqhkt47VX0kBo6rdM/edit?tab=t.0"
+
+
+def test_a_linked_form_is_queued_for_the_folder_and_the_note_follows_the_email():
+    db = desk("Deal bundle")
+    db.tables["tracking"][0].update(status_note="Review everything", status_note_by="Tom", status_note_at="2026-12-12T08:00:00Z")
+    email(db, body=f"Hi Tom, the next step is the Expression Of Interest form: {EOI}\nNegotiation tips: https://vimeo.com/1", attachments=[])
+    db.tables["activity"].append({"business_id": "bsale:1", "who": "Tom", "at": "2026-12-16T01:30:00Z", "text": "Added EOI - Tom.docx to the Drive folder"})
+    ask, calls = says(needs_tom=True, note="Paul sent the EOI form.", deal_note="EOI form in from Paul, Tom to fill it",
+                      keep_links=[EOI, "https://made-up.example/x"])
+    secretary.run(db, ask, NOW)
+    assert [l["url"] for l in db.tables["link_saves"]] == [EOI]  # only links really in the email
+    t = db.tables["tracking"][0]
+    assert (t["status_note"], t["status_note_by"]) == ("EOI form in from Paul, Tom to fill it", "Agent")
+    assert "Added EOI - Tom.docx" in calls[0][1]  # it sees what Tom already did
+
+
+def test_toms_note_written_after_the_email_stays():
+    db = desk("Deal bundle")
+    db.tables["tracking"][0].update(status_note="Filled the EOI, sending Fri", status_note_by="Tom", status_note_at="2026-12-16T01:50:00Z")
+    email(db, attachments=[])
+    ask, _ = says(deal_note="EOI form in from Paul")
+    secretary.run(db, ask, NOW)
+    assert db.tables["tracking"][0]["status_note"] == "Filled the EOI, sending Fri"

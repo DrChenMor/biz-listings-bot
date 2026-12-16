@@ -28,11 +28,16 @@ Answer with JSON only:
 {{"where": one or two short plain sentences: where the deal stands and what happens next,
  "waiting_on": "tom" (Tom needs to do or decide something) | "broker" | "seller" | "nobody",
  "tom_next": what Tom needs to do next in a few words, or "",
- "stage": the stage the story shows the deal has reached (First meet means a meeting with the owner is booked for a set
- day or has happened: asking for a meeting is not enough),
+ "stage": the stage the story shows the deal has reached (First meet means a meeting with the owner or seller, or a
+ visit to the business, is booked for a set day or has happened. Asking for a meeting is not enough, and a call or
+ catch-up with the broker alone is not a meeting with the owner),
  "met_owner": true if Tom has already met the owner or seller,
- "meeting_on": "YYYY-MM-DD" if the story shows a meeting with the owner booked or held on a set day (in Tom's notes or
- the emails; today is {today}, dates are Australian, day first), else null,
+ "meeting_on": "YYYY-MM-DD" if the story shows a meeting with the owner or seller booked or held on a set day (in Tom's
+ notes or the emails; today is {today}, dates are Australian, day first), else null. A broker's calendar invite for a
+ call, or an email filed under other deals too that doesn't name this business, is not that,
+ "note": the deal card's status note: the latest real step in at most 10 words, the way Tom writes them (like "Asked
+ for a meeting, not booked yet", "Bsale confirmed the follow-up, 15 Dec", "EOI form in, Tom to fill it", "Documents
+ in, agents reading them"), or "" if Tom's status note already says it,
  "latest_needs_answer": true only if the latest email to Tom asks him something he hasn't answered yet (a "no problem,
  talk soon" or "thanks, let us know" needs no answer),
  "stale": [{{"id": task id, "why": short reason}}] for open tasks that no longer fit, such as asking Tom to answer an
@@ -81,6 +86,10 @@ def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
     waiting = answer.get("waiting_on") if answer.get("waiting_on") in WAITING else "nobody"
     fields = {"where_now": where + (f" Tom next: {tom_next}." if tom_next and waiting == "tom" else ""),
               "waiting_on": waiting, "where_at": now}
+
+    # The status note on the deal card follows the latest step, unless Tom wrote his after it: his words win.
+    newest = max((str(m.get("sent_at") or "") for m in facts["mail"]), default="")
+    story.set_note(db, business_id, tracking, gemini.no_dashes(str(answer.get("note") or "")), newest, "Tracker", now)
 
     # A booked meeting goes on the desk, so the after-meeting agent asks Tom how it went after that day, not before.
     booked = _day(answer.get("meeting_on"))
