@@ -14,9 +14,9 @@ export type QuickRow = {
 
 /** One colour per stage, so a stage reads at a glance in the list and on Today. */
 const TONES: Record<string, string> = {
-  Shortlist: "#8a84a3", Approached: "#6c47ff", "NDA signed": "#9b4dff", "Documents in": "#2f7bea", "First meet": "#0fa58a",
-  "Deal analysis": "#e67a22", "Deal bundle": "#e0407a", "Pitch / offer": "#c2368f", "Term sheet": "#7a5af8", "Due diligence": "#3459d4",
-  "Deal re-work": "#b7791f", "Deal closed": "#17863f", Completion: "#0d6b35", [PASSED]: "#9a94ad", Archived: "#9a94ad",
+  Shortlist: "#8a84a3", Approached: "#6c47ff", "NDA signed": "#c026d3", "Documents in": "#2f7bea", "First meet": "#0fa58a",
+  "Deal analysis": "#e67a22", "Deal bundle": "#e0407a", "Pitch / offer": "#c99700", "Term sheet": "#0891b2", "Due diligence": "#3459d4",
+  "Deal re-work": "#a0522d", "Deal closed": "#17863f", Completion: "#0d5f30", [PASSED]: "#9a94ad", Archived: "#9a94ad",
 };
 export const tone = (stage: string) => TONES[stage] ?? "#6c47ff";
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import logging
 import re
 import zipfile
@@ -470,6 +471,28 @@ def fill(db, tracking: dict, facts: dict) -> dict:
 
     real = facts.get("real_name")
     if real and not (tracking.get("display_name") or "").strip():
-        db.save("name_suggestions", {"business_id": business_id, "name": real["value"][:120], "source": "Documents",
-                                     "evidence": real["source"] or "the documents"}, "business_id,name")
+        name_from_documents(db, business_id, real["value"], real.get("source") or "the documents")
     return filled
+
+
+def name_from_documents(db, business_id: str, name: str, source: str) -> bool:
+    """The documents say what the business is really called: the deal takes that name at once (Tom can change it on the
+    deal card), and the website renames the Drive folder to match. True when the deal was named."""
+    name = re.sub(r"\s+", " ", name or "").strip(" .,-")[:120]
+    listing = (db.rows("businesses", id=f"eq.{business_id}", select="name") or [{}])[0].get("name") or ""
+    if len(name) < 3 or name.lower() in listing.lower():
+        return False
+    db.patch("tracking", {"business_id": f"eq.{business_id}"}, {"display_name": name})
+    db.save("name_suggestions", {"business_id": business_id, "name": name, "source": "Documents", "evidence": source,
+                                 "status": "accepted"}, "business_id,name")
+    db.log(business_id, f'Named it "{name}": that\'s its name in {source}. Change it on the deal card if it isn\'t right',
+           agent="Document reader")
+    # settings.value is text: the list is kept as JSON.
+    raw = (db.rows("settings", key="eq.folder_renames") or [{}])[0].get("value") or "[]"
+    try:
+        waiting = [x for x in json.loads(raw) if isinstance(x, str) and ":" in x] if isinstance(raw, str) else list(raw)
+    except ValueError:
+        waiting = []
+    if business_id not in waiting:
+        db.save("settings", {"key": "folder_renames", "value": json.dumps([*waiting, business_id])}, "key")
+    return True

@@ -221,6 +221,10 @@ def run(cfg: Config, credentials: dict, guid: str | None) -> int:
             continue
         entity = (details.get("EntityName") or "").strip()
         trading = [n.strip() for n in details.get("BusinessName") or [] if isinstance(n, str) and n.strip()]
+        if len(trading) > 4:
+            # A bank or a big company (one ABN, dozens of brands), printed on a statement: not the business for sale.
+            log.info("ABN %s has %d trading names: a big company, skipped", abn, len(trading))
+            continue
         seller = (listings.get(business) or {}).get("seller") or ""
         # A person's name ("SMITH, JANE") or a trust's ("The Trustee for ...") says who owns it, not what it's called.
         owner_only = not entity or "," in entity or entity.lower().startswith("the trustee for")

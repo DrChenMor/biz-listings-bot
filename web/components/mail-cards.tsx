@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { addContact, linkUnmatched, removeContact } from "@/lib/actions";
 import { suggestBusinesses } from "@/lib/suggest";
 import { db, when } from "@/lib/db";
@@ -69,6 +70,7 @@ export async function CommunicationCard({ id }: { id: string }) {
             <span className="lsub">{when(m.sent_at)}{m.attachments?.length ? ` · ${m.attachments.length} attachment${m.attachments.length > 1 ? "s" : ""}` : ""}</span>
           </summary>
           <div className="writing">{m.body}</div>
+          <p><Link className="qbtn" href={`/mail/${m.gmail_id}`}>Open the whole email</Link></p>
           {m.attachments?.length ? <p className="lsub">Attached: {m.attachments.join(", ")}. Saved in the Drive folder.</p> : null}
         </details>
       ))}

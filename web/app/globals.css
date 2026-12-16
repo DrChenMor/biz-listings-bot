@@ -990,3 +990,37 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .team-did span { color: var(--quiet); }
 @media (prefers-reduced-motion: reduce) { .an-panel { animation: none; } }
 .an-sub { font-weight: 400; font-size: 12px; color: var(--quiet); margin-left: 4px; }
+
+/* A colour per stage, everywhere a stage shows: the chips, the quick list's stripe, the card's top edge. */
+.stagechip { gap: 7px; }
+.stagechip .qdot { width: 7px; height: 7px; box-shadow: none; }
+.stagechip.on { background: var(--tone); border-color: var(--tone); }
+.stagechip.on .qdot { background: #fff; }
+.stagechip:not(.on):hover { border-color: var(--tone); }
+.qrow::before { opacity: .85; }
+.qrow:hover::before { opacity: 1; }
+.dcard.toned { border-top: 4px solid var(--tone); }
+.dstagetag { align-self: flex-start; padding: 1px 9px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 12%, #fff); color: var(--tone); font-size: 12px; font-weight: 600; }
+.psearch { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px; }
+.psearch .input { flex: 1 1 260px; max-width: 460px; }
+.psearchsays { margin: -4px 0 10px; }
+
+/* The whole email, on its own page. */
+.mailhead { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 12px; font-size: 14px; }
+.mailhead dt { color: var(--quiet); }
+.mailhead dd { margin: 0; overflow-wrap: anywhere; }
+.mailtext { margin-top: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.story-mail { font-size: 13px; font-weight: 600; }
+
+/* Coming up: the next seven days on Today. */
+.cu-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.cu-day { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fff; }
+.cu-day.today { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); }
+.cu-day.empty { background: #fbfaff; }
+.cu-day h3 { margin: 0 0 6px; font-size: 14px; }
+.cu-day ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cu-day li { display: flex; gap: 6px; font-size: 13px; line-height: 1.35; }
+.cu-day li a { color: var(--ink); }
+.cu-meeting { font-weight: 600; }
+.plan summary { cursor: pointer; }
+.planform { display: flex; gap: 6px; align-items: center; margin-top: 6px; }

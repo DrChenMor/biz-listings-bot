@@ -19,6 +19,7 @@ export function StoryCard({ story, now, name, compact = false }: { story: Story;
           <span className={`story-state ${story.state}`}>{STATE_WORDS[story.state]}</span>
         </span>
         {name ? <Link className="story-deal" href={link(story.businessId)}>{name}</Link> : null}
+        {story.key.startsWith("mail:") ? <Link className="story-mail" href={`/mail/${story.key.slice(5)}`}>Open the email</Link> : null}
         <span className="story-rail" aria-label={`${story.steps.length} step${story.steps.length === 1 ? "" : "s"}`}>
           {story.steps.map((s, i) => (
             <span key={i} className={`story-dot ${s.state}`} title={`${s.agent}: ${s.text}`}>{iconFor(s)}</span>
@@ -59,6 +60,7 @@ function StoryRow({ story, now, name }: { story: Story; now: number; name?: stri
       </summary>
       <div className="sr-body">
         {name ? <Link className="story-deal" href={link(story.businessId)}>Open {name}</Link> : null}
+        {story.key.startsWith("mail:") ? <Link className="story-mail" href={`/mail/${story.key.slice(5)}`}>Open the email</Link> : null}
         <span className="story-rail" aria-label={`${story.steps.length} step${story.steps.length === 1 ? "" : "s"}`}>
           {story.steps.map((s, i) => (
             <span key={i} className={`story-dot ${s.state}`} title={`${s.agent}: ${s.text}`}>{iconFor(s)}</span>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import {
+import { planTask,
   approveProposal, archiveBusiness, askOnDeal, cancelDraft, closeWaiting, decideDeal, declineProposal, draftFollowUp, pressButton, requestSigning, retryDraft, setStage,
 } from "@/lib/actions";
 import { RefreshWhile } from "./refresh-while";
@@ -115,6 +115,8 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
               <form action={cancelDraft}><input type="hidden" name="draft" value={w.draft} /><button type="submit" className="plain danger">Take back</button></form>
             </>
           ) : null}
+          {w.kind === "ask" && w.payload?.gmail_id ? <Link className="qbtn" href={`/mail/${w.payload.gmail_id}`}>Open the email</Link> : null}
+          {w.kind === "reply" ? <Link className="qbtn" href={`/mail/${w.key.slice(6)}`}>Open the email</Link> : null}
           {w.kind === "ask" && w.title.startsWith("Documents read") ? <Link className="btn primary" href={`${link(id)}#documents`}>Open the summary</Link> : null}
           {w.kind === "ask" ? w.payload?.links?.map((l) => (
             <a key={l.url} className={l.purpose === "nda" ? "btn primary" : "qbtn"} href={l.url} target="_blank" rel="noreferrer">{LINK_WORDS[l.purpose] ?? l.label}</a>
@@ -132,6 +134,16 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
               {w.kind === "ask" && NEXT_AFTER_DONE.has(agentKind) ? <Close id={id} w={w} back={back} label="I've done it" next /> : null}
               {w.kind === "reply" || (w.kind === "ask" && !NEXT_AFTER_DONE.has(agentKind)) ? <Close id={id} w={w} back={back} /> : null}
               <Close id={id} w={w} back={back} label={w.kind === "ask" ? "Remove" : "Skip"} decision="skipped" />
+              {w.kind === "ask" ? (
+                <details className="plan">
+                  <summary className="plain dark">Plan for a day</summary>
+                  <form action={planTask} className="planform">
+                    <input type="hidden" name="id" value={id} /><input type="hidden" name="action" value={w.action} /><input type="hidden" name="back" value={back} />
+                    <input className="input" type="date" name="day" aria-label="The day to do it" defaultValue={w.payload?.due_on ?? ""} required />
+                    <button type="submit" className="btn">Plan it</button>
+                  </form>
+                </details>
+              ) : null}
             </>
           )}
         </div>

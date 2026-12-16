@@ -361,3 +361,65 @@ def test_a_deal_tom_approached_by_hand_is_read_once_the_broker_writes_and_gets_n
     db.tables["enquiries"][0]["id"] = 1
     assert replies.run(db, ask) == 1
     assert db.tables["tracking"][0]["stage"] == "Documents in" and db.tables["link_saves"][0]["business_id"] == "bsale:9"
+
+
+def bonza_desk():
+    db = desk(stage="Documents in")
+    db.tables["businesses"].append({"id": "bsale:1", "name": "Cafe in Perth", "seller": "Bonza Business Brokers"})
+    db.tables["evaluations"].append({"business_id": "bsale:1", "summary": {"verdict": "Worth a closer look", "headline": "h", "lease": "3 years left"},
+                                     "files": ["profile.pdf@1"]})
+    mail(db, sender="Kim <kim@bonzabfs.com.au>", subject="Business profile", body="Please find the business profile attached.",
+         attachments=["Profile.pdf"])
+    return db
+
+
+def test_bonza_gets_specific_questions_first_and_tom_s_yes_sends_them():
+    from bizbot.broker import analyst
+    db = bonza_desk()
+    calls = []
+
+    def ask(db_, helper, model, prompt, **kw):
+        calls.append(prompt)
+        return {"questions": ["The lease has 3 years left: is there an option to renew?", "Who opens on weekends?", "Why sell now?"],
+                "email": "Hi Kim,\n\nThanks for the profile — a few questions:\n1. ...\n\nCheers,",
+                "question": "Can I send Bonza these 3 questions about Cafe in Perth?"}
+    out = analyst.review(db, "bsale:1", db.tables["evaluations"][0]["summary"], ["profile.pdf@1"], ask)
+    assert out["recommend"] == "questions" and len(calls) == 1
+    assert "did his homework" in calls[0] and "3 years left" in calls[0] and "motivation" not in calls[0] or "selling" in calls[0]
+    draft = db.tables["drafts"][0]
+    assert draft["template"] == "Questions" and draft["status"] == "proposed" and draft["recipients"] == ["kim@bonzabfs.com.au"]
+    assert draft["subject"] == "Re: Business profile" and "—" not in draft["body"] and draft["body"].endswith("0400 000 000")
+    assert db.tables["actions"] == []  # Tom's one task is the email, not a decision yet
+    # Read again before Tom says yes: no second email, no task.
+    assert analyst.review(db, "bsale:1", {"verdict": "v"}, ["x"], ask)["recommend"] == "waiting" and len(calls) == 1
+
+
+def test_bonza_s_answers_go_to_the_analyst_who_gives_tom_the_decision():
+    db = bonza_desk()
+    db.add("drafts", {"business_id": "bsale:1", "template": "Questions", "status": "sent", "sent_at": "2026-12-12T01:00:00Z"})
+    db.add("agent_emails", {"enquiry_id": 1, "message_id": "m1", "direction": "in"})  # the profile, read before
+    mail(db, gmail_id="m2", sender="Kim <kim@bonzabfs.com.au>", at="2026-12-13T01:00:00Z", subject="Re: Business profile",
+         body="1. Yes, a 5 year option. 2. The owner. 3. Retiring.", attachments=[])
+    prompts = []
+
+    def ask(db_, helper, model, prompt, **kw):
+        prompts.append((helper, prompt))
+        if helper == "Reply reader":
+            return {"kind": "info", "summary": "Kim answered Tom's questions.", "next_step": "Decide", "needs_reply": True}
+        return {"recommend": "meet", "headline": "Answers fit.", "question": "Do you want to meet the owner of Cafe in Perth?"}
+    replies.run(db, ask)
+    helpers = [h for h, _ in prompts]
+    assert helpers == ["Reply reader", "Deal analyst"]  # no reply drafted: the analyst decides with Tom
+    assert "answered Tom's questions" in prompts[1][1]
+    task = [a for a in db.tables["actions"] if a["payload"].get("kind") == "decide"][0]
+    assert task["title"] == "Do you want to meet the owner of Cafe in Perth?"
+
+
+def test_other_brokers_go_straight_to_the_meeting_question():
+    from bizbot.broker import analyst
+    db = desk(stage="Documents in")
+    db.tables["businesses"].append({"id": "bsale:1", "name": "Cafe", "seller": "Ray White"})
+    db.tables["evaluations"].append({"business_id": "bsale:1"})
+    mail(db)
+    out = analyst.review(db, "bsale:1", {"verdict": "v", "headline": "h"}, ["x"], lambda *a, **k: {"recommend": "meet", "headline": "ok"})
+    assert out["recommend"] == "meet" and db.tables["drafts"] == []

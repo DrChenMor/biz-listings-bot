@@ -4,7 +4,7 @@ import { Shell } from "@/components/shell";
 import { ConfirmButton } from "@/components/confirm-button";
 import { StageSelect } from "@/components/stage-select";
 import { StatusNote } from "@/components/status-note";
-import { QuickList, QuickRow } from "@/components/quick-list";
+import { QuickList, QuickRow, tone } from "@/components/quick-list";
 import { followUpsDue } from "@/lib/followups";
 import { waitingFor } from "@/lib/waiting-load";
 import { SaveButton } from "@/components/save-button";
@@ -79,7 +79,8 @@ function DealCard({ row, here, names, follow }: { row: Row; here: string; names:
   const dates = [row.approached_on ? `Approached ${when(row.approached_on)}` : "", row.followed_up_on ? `followed up ${when(row.followed_up_on)}` : ""]
     .filter(Boolean).join(" · ");
   return (
-    <article className="dcard">
+    <article className="dcard toned" style={{ ["--tone" as string]: tone(row.stage) }}>
+      <span className="dstagetag">{row.stage}</span>
       <Link href={link(b.id)} className="dname" title={name !== b.name ? `Listed as: ${b.name}` : name}>{name}</Link>
       <StatusNote id={b.id} note={row.status_note ?? null} at={row.status_note_at ?? null} by={row.status_note_by ?? null} />
       <NameSuggestions suggestions={names} back={here} compact />
@@ -179,7 +180,17 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as Row[];
   const live = rows.filter((r) => !r.archived_at);
-  const shown = rows.filter((r) => (stage ? !r.archived_at && r.stage === stage : VIEWS[view ?? "active"].shows(r)));
+  // Search: any word Tom remembers (the real name, the listing's, the suburb, the broker, a contact, the note) finds
+  // the deal at any stage, passed and archived ones too.
+  const q = (params.q ?? "").trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const haystack = (r: Row) => [nameOf(r.businesses, r), r.businesses.name, r.businesses.suburb, r.location, r.product, r.status_note,
+    (r.businesses as { seller?: string | null }).seller, r.business_id, r.stage,
+    ...(contactData ?? []).filter((c) => c.business_id === r.business_id).flatMap((c) => [c.name, c.email])]
+    .filter(Boolean).join(" ").toLowerCase();
+  const found = (r: Row) => words.every((w) => haystack(r).includes(w));
+  const shown = words.length ? rows.filter(found)
+    : rows.filter((r) => (stage ? !r.archived_at && r.stage === stage : VIEWS[view ?? "active"].shows(r)));
   const linked = new Set(rows.map((r) => r.drive_folder_id).filter(Boolean) as string[]);
   const working = live.filter((r) => r.stage !== PASSED && !r.drive_folder_id);
   const unmatched = unmatchedData ?? [];
@@ -193,7 +204,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const waitingMap = await waitingFor(inPipeline.map((r) => r.business_id), new Map(due.map((d) => [d.id, d.next])));
   const waiting = new Map([...waitingMap].map(([id, items]) => [id, items.length]));
   const overview = view === "active" || view === "all";
-  const groups = stage ? [stage] : view === "archive" ? ["Archived"] : view === "passed" ? [PASSED] : view === "all" || view === "ended" ? [...STAGES, PASSED] : STAGES;
+  const groups = words.length ? [...STAGES, PASSED] : stage ? [stage] : view === "archive" ? ["Archived"] : view === "passed" ? [PASSED] : view === "all" || view === "ended" ? [...STAGES, PASSED] : STAGES;
 
   return (
     <Shell user={user} active="/pipeline">
@@ -205,6 +216,13 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
           <Link href={cards ? here : flip} className={cards ? "chip on" : "chip"} aria-current={cards ? "page" : undefined}>Cards</Link>
         </nav> : null}
       </div>
+      <form className="psearch" role="search" action="/pipeline">
+        <input className="input" type="search" name="q" defaultValue={params.q ?? ""} placeholder="Search: name, suburb, broker, note…" aria-label="Search the pipeline" />
+        {params.layout === "cards" ? <input type="hidden" name="layout" value="cards" /> : null}
+        <button type="submit" className="btn">Search</button>
+        {words.length ? <Link href="/pipeline" className="plain dark">Clear</Link> : null}
+      </form>
+      {words.length ? <p className="lsub psearchsays">{shown.length ? `${shown.length} found for "${params.q}"` : `Nothing found for "${params.q}"`}{shown.some((r) => r.archived_at) ? `. Archived: ${shown.filter((r) => r.archived_at).map((r) => nameOf(r.businesses, r)).join(", ")}` : ""}</p> : null}
       <nav className="stagestrip" aria-label="Views">
         {Object.entries(VIEWS).map(([key, v]) => {
           const plain = key === "active" ? "/pipeline" : `/pipeline?view=${key}`;
@@ -217,7 +235,8 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
         {STAGES.map((s) => {
           const count = live.filter((r) => r.stage === s).length;
           const on = s === stage;
-          return <Link key={s} href={stageLink(s, params.layout === "cards")} className={on ? "chip on" : count ? "chip" : "chip empty"} aria-current={on ? "page" : undefined}>{s} {count}</Link>;
+          return <Link key={s} href={stageLink(s, params.layout === "cards")} className={`${on ? "chip on" : count ? "chip" : "chip empty"} stagechip`}
+            style={{ ["--tone" as string]: tone(s) }} aria-current={on ? "page" : undefined}><i className="qdot" aria-hidden="true" />{s} {count}</Link>;
         })}
       </nav>
       {!cards && shown.length ? <QuickList rows={shown} here={here} groups={groups} waiting={waiting} follow={(r: QuickRow) => followFor(r as Row)} /> : null}
@@ -230,7 +249,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
           </section>
         ) : null;
       })}
-      {!shown.length ? (
+      {!shown.length && !words.length ? (
         <p className="note">{view === "archive" ? "Nothing archived. Archive a business from its card when it's off the table."
           : stage ? `Nothing at ${stage} right now.` : "Nothing in the pipeline yet. Open a business in Find and give it a stage."}</p>
       ) : null}

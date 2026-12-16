@@ -941,3 +941,19 @@ export async function decideDeal(form: FormData): Promise<void> {
   const [path, hash] = back(form, `${link(id)}#actions`).split("#");
   redirect(`${path}${path.includes("?") ? "&" : "?"}cheer=${choice}${draft ? `&compose=${draft}` : ""}#${hash ?? "actions"}`);
 }
+
+/** Tom plans a task for a day: it leaves today's list and waits on that day under Coming up. A blank day takes it back. */
+export async function planTask(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id") || "");
+  const action = Number(form.get("action"));
+  const day = String(form.get("day") || "");
+  const { data: a } = await db().from("actions").select("payload, title").eq("id", action).eq("business_id", id).maybeSingle();
+  if (!a) redirect(back(form, `${link(id)}#actions`));
+  const payload = { ...((a.payload ?? {}) as Record<string, unknown>) };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day)) payload.due_on = day; else delete payload.due_on;
+  const { error } = await db().from("actions").update({ payload }).eq("id", action);
+  if (error) throw new Error(error.message);
+  await note(id, who, payload.due_on ? `Planned "${a.title}" for ${day}` : `Took "${a.title}" back to today`);
+  redirect(back(form, `${link(id)}#actions`));
+}

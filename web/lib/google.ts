@@ -366,3 +366,58 @@ export async function threadState(threadId: string): Promise<{ inInbox: boolean;
   const msgs = ((t.messages ?? []) as { id: string; labelIds?: string[] }[]).filter((x) => !(x.labelIds ?? []).includes("DRAFT"));
   return { inInbox: msgs.some((x) => (x.labelIds ?? []).includes("INBOX")), lastId: msgs.at(-1)?.id ?? null };
 }
+
+export type FullMail = { from: string; to: string; cc: string; date: string; subject: string; text: string; threadId: string | null; files: string[] };
+
+/**
+ * One email as Gmail has it, whole (with the quoted earlier replies), as plain text: the desk never shows a broker's
+ * HTML as it is. Text part first; an HTML-only email is turned into text.
+ */
+export async function mailWhole(messageId: string): Promise<FullMail> {
+  const m = await (await google(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}?format=full`)).json();
+  type Part = { mimeType?: string; filename?: string; body?: { data?: string }; parts?: Part[]; headers?: { name: string; value: string }[] };
+  const parts: Part[] = [];
+  const walk = (p: Part) => { parts.push(p); (p.parts ?? []).forEach(walk); };
+  walk(m.payload ?? {});
+  const header = (n: string) => ((m.payload?.headers ?? []) as { name: string; value: string }[]).find((h) => h.name.toLowerCase() === n)?.value ?? "";
+  const decode = (p?: Part) => (p?.body?.data ? Buffer.from(p.body.data, "base64url").toString("utf8") : "");
+  const plain = decode(parts.find((p) => p.mimeType === "text/plain" && !p.filename && p.body?.data));
+  const html = decode(parts.find((p) => p.mimeType === "text/html" && !p.filename && p.body?.data));
+  return {
+    from: header("from"), to: header("to"), cc: header("cc"), date: header("date"), subject: header("subject"),
+    text: plain.trim() ? plain : htmlToText(html), threadId: m.threadId ?? null,
+    files: parts.filter((p) => p.filename).map((p) => p.filename as string),
+  };
+}
+
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|tr|li|h\d|blockquote)>/gi, "\n").replace(/<li[^>]*>/gi, "• ")
+    .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_, href: string, label: string) => {
+      const words = label.replace(/<[^>]+>/g, "").trim();
+      return words && words !== href ? `${words} (${href})` : href;
+    })
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;|&#34;/g, '"').replace(/&#39;|&#x27;/g, "'")
+    .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+export type CalendarEvent = { day: string; time?: string; title: string; link: string };
+
+/** Tom's calendar for the days ahead (his primary calendar), in Perth time. */
+export async function calendarEvents(fromDay: string, days: number): Promise<CalendarEvent[]> {
+  const start = new Date(`${fromDay}T00:00:00+08:00`);
+  const end = new Date(start.getTime() + days * 86_400_000);
+  const q = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "60" });
+  const data = await (await google(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${q}`)).json();
+  type Ev = { summary?: string; status?: string; htmlLink?: string; start?: { dateTime?: string; date?: string } };
+  return ((data.items ?? []) as Ev[]).filter((e) => e.status !== "cancelled" && (e.start?.dateTime || e.start?.date)).map((e) => {
+    const at = e.start?.dateTime ? new Date(e.start.dateTime) : null;
+    return {
+      day: at ? at.toLocaleDateString("en-CA", { timeZone: "Australia/Perth" }) : String(e.start?.date),
+      time: at ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Australia/Perth" }) : undefined,
+      title: e.summary || "(no title)", link: e.htmlLink ?? "https://calendar.google.com/",
+    };
+  });
+}

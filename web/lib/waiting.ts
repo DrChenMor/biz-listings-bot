@@ -27,7 +27,9 @@ export type ActionRow = {
 export type AgentPayload = {
   /** What the task is about: nda, documents, decide (the analyst's review), download, read_failed... */
   kind?: string; recommend?: "meet" | "bundle" | "more_info" | "pass"; after_meeting?: boolean; verdict?: string; missing?: string[]; decision?: string;
-  links?: { url: string; purpose: string; label: string }[]; nda_url?: string;
+  links?: { url: string; purpose: string; label: string }[]; nda_url?: string; gmail_id?: string;
+  /** The Perth day Tom planned it for (YYYY-MM-DD). */
+  due_on?: string;
   sign?: { state: "queued" | "working" | "done" | "stopped"; note?: string; requested_by?: string; requested_at?: string };
 };
 
@@ -117,7 +119,9 @@ export function waitingItems(p: {
 
   for (const a of p.actions) {
     // Asks typed by Tom or Chen have no key; the agent's items have one (so it never adds the same twice) and show too.
-    if (a.status === "open" && (!a.key || a.proposed_by === "Agent")) {
+    // A task Tom planned for a later day waits there (the Coming up card on Today) and comes back on the day.
+    const later = a.payload?.due_on && a.payload.due_on > new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Perth" });
+    if (a.status === "open" && (!a.key || a.proposed_by === "Agent") && !later) {
       items.push({ kind: "ask", key: `ask:${a.id}`, at: a.created_at, action: a.id, title: a.title, detail: a.detail, by: a.proposed_by, payload: a.payload ?? null });
     }
   }

@@ -11,7 +11,7 @@
  */
 import { db, nameOf } from "./db";
 import { acquisitionsId, forgetFolders } from "./drive";
-import { createFolder, grantedScopes, labelId, labelThread, mailFiles, namesIn, saveMailFile, threadState, DriveDisconnected } from "./google";
+import { createFolder, renameFile, grantedScopes, labelId, labelThread, mailFiles, namesIn, saveMailFile, threadState, DriveDisconnected } from "./google";
 import { logEvent } from "./log";
 import { gmailMove, InboxPlan, isDocument } from "./inbox-rules";
 import { startWorkflow } from "./github";
@@ -94,11 +94,35 @@ export async function runInboxAgent(only?: string): Promise<{ filed: number; tid
     if (await tidy(m, deals.get(m.business_id))) tidied++;
   }
   if (canTidy && !only) await noticeReturns();
+  if (!only) await renameFolders();
   if (wake.size && !only) await startWorkflow("agent-replies.yml"); // the document reader runs in the same workflow
   return { filed, tidied };
 }
 
 type Deal = { id: string; name: string; folder: string | null; archived: boolean; tracked: boolean };
+
+/**
+ * The document reader named a deal from its documents but can only read Drive: the folder is renamed here, through
+ * Tom's Google connection, so the Drive folder and the desk say the same name.
+ */
+async function renameFolders(): Promise<void> {
+  const { data } = await db().from("settings").select("value").eq("key", "folder_renames").maybeSingle();
+  let ids: string[] = [];
+  try { ids = (JSON.parse(String(data?.value ?? "[]")) as unknown[]).filter((x): x is string => typeof x === "string" && x.includes(":")); } catch { ids = []; }
+  if (!ids.length) return;
+  const { data: rows } = await db().from("tracking").select("business_id, display_name, drive_folder_id").in("business_id", ids);
+  for (const t of rows ?? []) {
+    if (!t.drive_folder_id || !t.display_name) continue;
+    try {
+      await renameFile(t.drive_folder_id, t.display_name.replace(/[\\/]+/g, "-").slice(0, 100).trim());
+      await db().from("activity").insert({ business_id: t.business_id, who: "Agent", agent: "Margaret", text: `Renamed the Drive folder to "${t.display_name}"` });
+    } catch (e) {
+      if (e instanceof DriveDisconnected || isSetupProblem(e)) throw e;
+    }
+  }
+  await db().from("settings").update({ value: "[]" }).eq("key", "folder_renames");
+  forgetFolders();
+}
 
 async function dealsFor(mails: Mail[]): Promise<Map<string, Deal>> {
   const ids = [...new Set(mails.map((m) => m.business_id))];

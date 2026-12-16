@@ -18,7 +18,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .. import gemini
-from . import brain, story
+from . import analyst, brain, story
+from .story import stage_index as story_stage
 from ..budget import BudgetBlocked
 
 log = logging.getLogger(__name__)
@@ -185,6 +186,14 @@ def handle(db, enquiry: dict, mail: dict, settings: dict, ask) -> None:
     for link in found:
         if link["purpose"] == "documents":
             db.save("link_saves", {"business_id": business_id, "url": link["url"], "label": link["label"]}, "business_id,url")
+    # Answers to the analyst's questions (brokers like Bonza): the analyst reads them and gives Tom one task (meet, ask
+    # more, or pass) instead of a reply. Files go through the document reader, which calls the analyst itself.
+    if kind not in ("documents", "nda", "not_available") and analyst.is_answer(db, business_id, mail) \
+            and story_stage(tracking.get("stage")) < story_stage("First meet"):
+        evaluation = (db.rows("evaluations", business_id=f"eq.{business_id}") or [{}])[0]
+        if evaluation.get("summary"):
+            analyst.review(db, business_id, evaluation["summary"], [*(evaluation.get("files") or []), mail["gmail_id"]], ask)
+            return
     # An NDA is Tom's move first: the reply comes once he marks it done (after_done), so it never claims too early.
     # Documents get their answer after Tom's decision on the analyst's review (after_done), not before he's read them.
     if reading.get("needs_reply") and kind not in ("not_available", "nda", "documents") and settings.get("agent_style"):

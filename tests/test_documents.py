@@ -124,7 +124,15 @@ def test_fills_only_blank_fields_and_keeps_where_each_came_from():
     assert review["monthly_turnover"] == "37667"
     filled = db.tables["evaluations"][0]["filled"]
     assert filled["overview.turnover"]["source"] == "P&L FY25.xlsx"
-    assert db.tables["name_suggestions"][0]["name"] == "Core Pilates Applecross"
+    # The documents name the business: the deal takes that name at once, and the folder is queued to be renamed.
+    assert t["display_name"] == "Core Pilates Applecross" and db.tables["name_suggestions"][0]["status"] == "accepted"
+    assert db.tables["settings"][0]["value"] == '["bsale:1"]'
+
+
+def test_toms_own_name_for_the_deal_is_kept():
+    db = desk(display_name="Core Pilates")
+    documents.run(db, Drive(FOLDER), fake_gemini(), NOW)
+    assert db.tables["tracking"][0]["display_name"] == "Core Pilates" and not db.tables["name_suggestions"]
 
 
 def test_the_same_files_are_never_paid_for_twice():

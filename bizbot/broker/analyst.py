@@ -6,8 +6,14 @@ and read before the next review, so the analyst learns what Tom goes for.
 
 It reads the reader's findings and the deal's story (stage, emails, the tracker's note), not the files again, so a
 review costs a fraction of a cent and never asks Tom to meet an owner he already met.
+
+Some brokers (Bonza) want the buyer's questions before any meeting: NDA, then the business profile, then 3 to 7 questions
+about that business, then a meeting if it fits. For their deals the analyst first writes those questions (from the
+profile and Tom's Deal Review: what he needs to know before he meets an owner) as an email for Tom's yes. When the broker
+answers, the reply reader hands the answers back here, and the analyst recommends: meet, ask more, or pass.
 """
 import hashlib
+import re
 
 from .. import gemini
 from . import brain, story
@@ -37,6 +43,33 @@ AFTER = ("Tom HAS already met the owner. Don't suggest meeting them. The choices
          '"bundle" | "more_info" (get what\'s missing before deciding) | "pass"',
          '"You met Kez at F45 Booragoon: build the deal bundle, or pass?"')
 
+# Brokers who want specific questions before a meeting, matched on the deal's broker name or the sender of its emails.
+# Only Bonza for now.
+QUESTIONS_FIRST = ("bonza",)
+QUESTIONS_TEMPLATE = "Questions"
+
+# Tom's Deal Review (the desk's worksheet): what he needs to know before and at the first meeting.
+DEAL_REVIEW = ("why the owner is selling and the time frame to sell; the owner's personal story and the business's story; "
+               "years in business; whether the owner is the business (1), works in it (2) or just owns it (3); the team and "
+               "who runs it day to day; whether it is a going concern; what's great and what's challenging; average monthly "
+               "turnover and expenses; the industry and timing; any leverage points (lease, stock, equipment, debts)")
+
+QUESTIONS_PROMPT = """You are the deal analyst on Tom's team. Tom buys small businesses in Western Australia to own and grow.
+This deal's broker wants the buyer to send specific questions about the business before any meeting. Tom has the
+business profile: the document reader's findings are below. Write 3 to 7 questions that only this business could be
+asked, so the broker sees Tom did his homework: each one starts from something specific in the profile (a figure, the
+lease, the staff, a product, a year) and asks what it leaves out or unclear, or what worries you in it. Never ask what
+the profile already answers, and no generic questions.
+Use Tom's Deal Review as the guide to what matters to him before he meets an owner: {review}.
+Then write the email to the broker in Tom's style (style guide below): short, warm, thanks for the profile, the questions
+as a numbered list, a line that he'd like to meet the owner if it fits. The body only, from the greeting to the sign-off
+line, no signature. Plain words, no long dashes, no filler, never mention a price or an offer, never say AI wrote it.
+Answer with JSON only: {{"questions": [the questions], "email": the email body, "question": one short question to Tom
+naming the broker and the business, like "Can I send Bonza these 5 questions about Talkabout Tours?"}}"""
+
+ANSWERS = ("\nThe broker has now answered Tom's questions (the last emails in the story). Judge the answers: recommend "
+           '"meet" if it still fits, "more_info" if something important is still unclear (put it in "missing"), or "pass".')
+
 RECOMMEND_WORDS = {"meet": "meet the owner", "bundle": "build the deal bundle", "more_info": "ask for more first", "pass": "pass",
                    "waiting": "wait: Tom already asked them for the next step"}
 
@@ -49,6 +82,66 @@ def lessons(db, limit: int = 15) -> str:
     return "\n".join(lines) or "None yet."
 
 
+def questions_first(db, business: dict, mail: list[dict]) -> bool:
+    """True when this deal's broker wants the buyer's questions before a meeting (Bonza)."""
+    seen = " ".join([business.get("seller") or ""] + [m.get("sender") or "" for m in mail if m.get("incoming")]).lower()
+    return any(n in seen for n in QUESTIONS_FIRST)
+
+
+def questions_state(db, business_id: str) -> str:
+    """Where the questions step stands: "none" (not written yet), "proposed" (waiting for Tom's yes), "sent" (waiting for
+    the broker), or "answered" (the broker wrote after the questions went)."""
+    rows = [d for d in db.rows("drafts", business_id=f"eq.{business_id}", template=f"eq.{QUESTIONS_TEMPLATE}")
+            if d.get("status") not in ("cancelled", "not_sent", "failed")]
+    if not rows:
+        return "none"
+    sent = [d for d in rows if d.get("status") == "sent"]
+    if not sent:
+        return "proposed"
+    went = max(d.get("sent_at") or d.get("created_at") or "" for d in sent)
+    later = db.rows("mail", business_id=f"eq.{business_id}", incoming="eq.true", sent_at=f"gt.{went}", limit="1") if went else []
+    return "answered" if later else "sent"
+
+
+def is_answer(db, business_id: str, mail: dict) -> bool:
+    """True when this email came from the broker after Tom's questions went: the answers."""
+    sent = [d.get("sent_at") or d.get("created_at") or "" for d in db.rows("drafts", business_id=f"eq.{business_id}",
+                                                                           template=f"eq.{QUESTIONS_TEMPLATE}", status="eq.sent")]
+    return bool(sent) and bool(mail.get("incoming", True)) and (mail.get("sent_at") or "") > max(sent)
+
+
+def ask_questions(db, business_id: str, summary: dict, name: str, ask=gemini.ask) -> bool:
+    """The questions email to the broker, proposed for Tom's yes. True when it proposed one."""
+    settings = {r["key"]: r["value"] for r in db.rows("settings", key="in.(agent_style,agent_signature)")}
+    mail = (db.rows("mail", business_id=f"eq.{business_id}", incoming="eq.true", order="sent_at.desc", limit="1") or [None])[0]
+    to = (re.findall(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+", (mail or {}).get("sender") or "") or [""])[0].lower()
+    if not mail or not to:
+        return False
+    findings = {k: summary.get(k) for k in ("verdict", "headline", "asking_price", "years", "adjusted_profit", "lease", "staff",
+                                            "owner_involvement", "strengths", "risks", "missing")}
+    answer = ask(db, "Deal analyst", gemini.WRITE,
+                 f"{QUESTIONS_PROMPT.format(review=DEAL_REVIEW)}{brain.rules(db, 'Deal analyst')}\n\nTom's style guide:\n"
+                 f"{settings.get('agent_style') or 'Short, friendly, plain Australian English. Signs off Cheers.'}"
+                 f"\n\nThe business: {name}\nThe broker's last email (from {mail.get('sender')}, subject {mail.get('subject')}):\n"
+                 f"{(mail.get('body') or '')[:1200]}\n\nThe reader's findings from the profile:\n{findings}",
+                 max_output=900, thinking="low", business_id=business_id)
+    questions = [gemini.no_dashes(str(q)).strip() for q in (answer.get("questions") or []) if str(q).strip()][:7]
+    body = gemini.no_dashes(str(answer.get("email") or "")).strip()
+    if len(questions) < 3 or not body:
+        return False
+    if settings.get("agent_signature"):
+        body = f"{body}\n\n{settings['agent_signature']}"
+    subject = mail.get("subject") or name
+    question = gemini.no_dashes(str(answer.get("question") or f"Can I send the broker these {len(questions)} questions about {name}?"))[:200]
+    db.add("drafts", {"business_id": business_id, "template": QUESTIONS_TEMPLATE, "recipients": [to],
+                      "subject": subject if subject.lower().startswith("re:") else f"Re: {subject}",
+                      "body": body, "thread_id": mail.get("thread_id"), "made_by": "Agent", "status": "proposed", "question": question})
+    db.log(business_id, f"This broker wants questions before a meeting, so I wrote {len(questions)} about {name} from the profile. "
+                        f"Asks you: {question}", agent="Deal analyst", story=f"docs:{business_id}:review", title="Questions for the broker",
+           state="waiting")
+    return True
+
+
 def review(db, business_id: str, summary: dict, stamp: list[str], ask=gemini.ask) -> dict:
     """Write the review, keep it with the evaluation, and give Tom his one task. Returns the review."""
     business = (db.rows("businesses", id=f"eq.{business_id}") or [{}])[0]
@@ -56,7 +149,17 @@ def review(db, business_id: str, summary: dict, stamp: list[str], ask=gemini.ask
     tracking = facts["tracking"]
     name = tracking.get("display_name") or (summary.get("facts") or {}).get("real_name", {}).get("value") or business.get("name") or "this business"
     met = story.stage_index(tracking.get("stage")) >= story.stage_index("First meet")
+    asking = None if met or tracking.get("stage") == "Passed" or tracking.get("archived_at") or not questions_first(db, business, facts["mail"]) \
+        else questions_state(db, business_id)
+    if asking == "none" and ask_questions(db, business_id, summary, name, ask):
+        return {"recommend": "questions", "after_meeting": False}
+    if asking in ("proposed", "sent"):
+        db.log(business_id, "Read the profile again. The questions to the broker are " + ("waiting for your yes" if asking == "proposed"
+               else "with the broker") + ", so no task until they answer.", agent="Deal analyst")
+        return {"recommend": "waiting", "after_meeting": False}
     situation, choices, example = AFTER if met else BEFORE
+    if asking == "answered":
+        situation += ANSWERS
     findings = {k: summary.get(k) for k in ("verdict", "headline", "asking_price", "years", "adjusted_profit", "price_to_profit",
                                             "lease", "staff", "owner_involvement", "strengths", "risks", "missing")}
     where = f"\nThe tracker's note: {tracking['where_now']}" if tracking.get("where_now") else ""
