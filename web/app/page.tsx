@@ -6,6 +6,7 @@ import { db, nameOf, PASSED } from "@/lib/db";
 import { spendingAlert } from "@/lib/budget";
 import { ORDER } from "@/lib/waiting";
 import { tomsFollowUps, waitingFor } from "@/lib/waiting-load";
+import { DeskBox, Heartbeat } from "@/components/desk-box";
 import { type QuickRow, StageTiles } from "@/components/quick-list";
 import { TodoBoard } from "@/components/todo-board";
 import { dailyReview, doneToday, todoItems } from "@/components/todo-items";
@@ -72,8 +73,10 @@ export default async function Dashboard() {
         </section>
       ) : null}
       <section className="card todo" id="todo">
+        <Suspense fallback={null}><Heartbeat /></Suspense>
         <TodoBoard items={cards} doneToday={done} empty="Nothing needs you right now. The agent is on it." />
       </section>
+      <Suspense fallback={null}><DeskBox /></Suspense>
       <Suspense fallback={null}><AgentStrip /></Suspense>
     </Shell>
   );

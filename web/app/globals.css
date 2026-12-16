@@ -1033,3 +1033,53 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .cu-meeting { font-weight: 600; }
 .plan summary { cursor: pointer; }
 .planform { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+
+/* Today: the agents' heartbeat and "Tell the agents" (desk-box.tsx). */
+.heartbeat { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; color: var(--muted, #6b6680); }
+.deskbox .deskasks { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+.deskask { display: grid; gap: 3px; padding: 10px 12px; border-radius: 12px; background: #f7f5ff; border-left: 3px solid #6c47ff; }
+.deskask.new { background: #fff8ec; border-left-color: #e67a22; }
+.deskask.rule { border-left-color: #0fa58a; }
+.deskask .deskanswer { white-space: pre-wrap; font-size: 14px; line-height: 1.45; }
+.deskask .qbtn { justify-self: start; }
+.deskdeallinks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+/* The Agents tab: the team as one brain (brain-map.tsx). */
+.brainmap { display: grid; gap: 12px; }
+.brainmap svg { width: 100%; height: auto; background: radial-gradient(ellipse at 50% 45%, #fbfaff 0%, #f4f1fd 70%); border-radius: 24px; border: 1px solid var(--line, #ece8f6); }
+.bm-brain path { fill: none; stroke: #d9d2f3; stroke-width: 3; }
+.bm-brain path:first-child { fill: #fdfcff; }
+.bm-brain .bm-fold { stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; }
+.bm-desk { fill: #e7f8f3; stroke: #0fa58a; stroke-width: 2; }
+.bm-desk-ring { fill: none; stroke: #0fa58a; stroke-opacity: .35; stroke-width: 1.5; stroke-dasharray: 3 7; animation: bm-spin 40s linear infinite; transform-origin: 500px 320px; }
+.bm-edge { fill: none; stroke: currentColor; color: #b9b2d3; stroke-width: 1.4; opacity: .55; transition: opacity .2s, stroke-width .2s; }
+.bm-edge.route { color: #6c47ff; opacity: .9; stroke-width: 2.4; stroke-dasharray: 7 7; animation: bm-flow 1.2s linear infinite; }
+.bm-edge.lit { opacity: 1; stroke-width: 2.8; stroke-dasharray: 7 6; animation: bm-flow 1s linear infinite; }
+.bm-edge.dim { opacity: .08; }
+.bm-edge-label { font-size: 12.5px; font-weight: 600; fill: #2a2540; paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; pointer-events: none; }
+.bm-node { cursor: pointer; transition: opacity .2s; outline: none; }
+.bm-node.dim { opacity: .25; }
+.bm-dot { fill: #fff; stroke-width: 3; filter: drop-shadow(0 6px 10px rgba(40, 30, 90, .16)); transition: transform .2s; }
+.bm-node:hover .bm-dot, .bm-node:focus-visible .bm-dot, .bm-node.picked .bm-dot { transform: scale(1.12); stroke-width: 4; }
+.bm-node.memory .bm-dot { fill: #e7f8f3; }
+.bm-icon { pointer-events: none; }
+.bm-label { font-size: 13px; font-weight: 700; fill: #2a2540; paint-order: stroke; stroke: #fbfaff; stroke-width: 4px; pointer-events: none; }
+.bm-pulse { fill: none; stroke-width: 2; opacity: .6; animation: bm-pulse 2s ease-out infinite; }
+.bm-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted, #6b6680); }
+.bm-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; }
+.bm-legend-pulse { background: #fff; box-shadow: 0 0 0 2px #3ddc84; }
+.bm-panel { padding: 14px 18px; border-radius: 18px; background: #fff; border: 1px solid var(--line, #ece8f6); display: grid; gap: 8px; min-height: 64px; }
+.bm-panel-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bm-panel-icon { font-size: 24px; }
+.bm-lobe { color: #fff; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.bm-flows { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.bm-flows h3 { font-size: 13px; margin: 0 0 4px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, #6b6680); }
+.bm-flows ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 14px; }
+.bm-panel dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
+.bm-panel dt { font-weight: 700; }
+.bm-panel dd { margin: 0; }
+@keyframes bm-flow { to { stroke-dashoffset: -28; } }
+@keyframes bm-pulse { from { r: 30; opacity: .7; } to { r: 44; opacity: 0; } }
+@keyframes bm-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .bm-edge.route, .bm-edge.lit, .bm-desk-ring, .bm-pulse { animation: none; } }
+.bm-flows li button { display: inline; padding: 0; min-height: 0; font: inherit; font-weight: 700; }

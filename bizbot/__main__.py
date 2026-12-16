@@ -247,7 +247,7 @@ def agent_inbox() -> int:
 def agent_replies() -> int:
     """Read the brokers' replies the email copier filed. Counts only in the log: the repository is public."""
     from . import gemini
-    from .broker import AgentError, agent, brain, followups, replies, router, secretary, sentcheck, sorter, starter, tracker
+    from .broker import AgentError, agent, brain, followups, manager, replies, router, secretary, sentcheck, sorter, starter, tracker
     from .broker.database import Database
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
@@ -275,6 +275,7 @@ def agent_replies() -> int:
             ("tracker", lambda: f"The tracker looked again at {tracker.run(db)} deals that changed."),
             ("Margaret", lambda: f"Margaret, the inbox secretary, planned {secretary.run(db)} new emails."),
             ("next steps", lambda: f"Proposed {replies.after_done(db)} next steps after Tom's done tasks."),
+            ("general manager", lambda: "Maia, the general manager, replaced {replaced} repeated tasks, asked for {passes} pass emails, put {next_steps} next steps on Tom's list and answered {answered} of his questions.".format(**manager.run(db))),
             ("task router", lambda: routed_words(router.run(db))),
             ("follow-ups", lambda: "Queued {} follow-up enquiries; {} deals with no reply after all the follow-ups went to Tom.".format(*followups.run(db))),
             ("starter", lambda: "Started {} Interested businesses with an enquiry; asked Tom to enquire on {} the agent can't.".format(*starter.run(db))),

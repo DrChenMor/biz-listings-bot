@@ -87,7 +87,7 @@ export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null
       if (w.by === "Agent") return { ...base, group: "reply", tone: "orange", tag: "Your move", title: w.title, sub: w.detail, agentKind, quick };
       // The task router's answer on Tom's own task: the agents have it, or it's his (its note says why).
       const routed = (w.payload ?? {}) as Record<string, unknown>;
-      const tag = routed.why_not ? `Added by ${w.by} · yours to do` : routed.routed ? `Added by ${w.by} · with the agents` : `Added by ${w.by}`;
+      const tag = routed.why_not ? `Added by ${w.by} · yours to do` : routed.routed ? `Added by ${w.by} · with the agents` : `Added by ${w.by} · the agents pick it up in a few minutes`;
       return { ...base, group: "other", tone: "grey", tag, title: w.title, sub: w.detail, agentKind, quick };
     }
   }

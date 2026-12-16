@@ -17,6 +17,7 @@ import { sendApproved } from "./send-now";
 import { BUYER_FIELDS } from "./buyer-fields";
 import { buttonTemplate, compose, queueDraft } from "./drafts";
 import { buttonFor } from "./steps";
+import { addAsk, parseAsks } from "./desk-asks";
 import { DEFAULT_TEMPLATES, tidyPlaceholders, unknownPlaceholders } from "./templates";
 
 export async function signIn(form: FormData): Promise<void> {
@@ -956,4 +957,19 @@ export async function planTask(form: FormData): Promise<void> {
   if (error) throw new Error(error.message);
   await note(id, who, payload.due_on ? `Planned "${a.title}" for ${day}` : `Took "${a.title}" back to today`);
   redirect(back(form, `${link(id)}#actions`));
+}
+
+/**
+ * "Tell the agents" on Today: a question about the desk, a standing order, or a task for one deal. Maia, the
+ * general manager, answers it on the run this starts (bizbot/broker/manager.py); the receipt shows on Today straight away.
+ */
+export async function askDesk(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const text = String(form.get("text") || "");
+  const { data } = await db().from("settings").select("value").eq("key", "desk_asks").maybeSingle();
+  const list = addAsk(parseAsks(data?.value), text, who, new Date());
+  const { error } = await db().from("settings").upsert({ key: "desk_asks", value: JSON.stringify(list), updated_by: who, updated_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
+  await startWorkflow("agent-replies.yml");
+  redirect("/#tell");
 }
