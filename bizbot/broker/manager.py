@@ -134,7 +134,8 @@ def after_toms_changes(db, now: datetime) -> int:
         tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
         if tracking.get("stage") != "Passed" or not db.rows("mail", business_id=f"eq.{business_id}", incoming="eq.true", limit="1"):
             continue  # moved back since, or no broker to write to
-        if any(d.get("template") == "pass" for d in db.rows("drafts", business_id=f"eq.{business_id}")):
+        # Tom's own email went with it ("Not for us", or "It's gone" from the broker-says-it's-gone task): no second one.
+        if any(d.get("template") in ("pass", "gone") for d in db.rows("drafts", business_id=f"eq.{business_id}")):
             continue
         # A task in Tom's name for the task router, which hands it to the writer: one path for every email.
         db.save("actions", {"business_id": business_id, "key": PASS_KEY, "kind": "ask", "status": "open", "proposed_by": row["who"],

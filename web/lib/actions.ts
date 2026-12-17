@@ -7,7 +7,7 @@ import { endSession, passwordIsRight, requireUser, startSession } from "./auth";
 import { BY_HAND, db, link, nameOf, NEXT_STAGE, PASSED, STAGES, today } from "./db";
 import { MARKS } from "./marks";
 import { acquisitionsId, businessFolders, folderName, forgetFolders, passedId } from "./drive";
-import { binFile, connection, createFolder, createGoogleFile, disconnect, DriveDisconnected, moveFile, renameFile, saveDoc, startUpload } from "./google";
+import { addCalendarEvent, binFile, connection, createFolder, createGoogleFile, disconnect, DriveDisconnected, moveFile, renameFile, saveDoc, startUpload } from "./google";
 import { isKind, SHEETS, worksheetHtml } from "./worksheets";
 import { logEvent } from "./log";
 import { queueFlipbook } from "./flipbook-queue";
@@ -762,11 +762,15 @@ export async function closeWaiting(form: FormData): Promise<void> {
     );
   if (error) throw new Error(error.message);
   await note(id, who, `${decision === "done" ? "Done" : "Skipped"}: ${title || key}`);
+  const compose = ask && decision === "done" ? await afterAgentDone(id, Number(ask[1])) : null;
   if (ask && decision === "done" && form.get("agent_next") === "yes") {
     const started = await startWorkflow("agent-replies.yml");
     if (started.problem) await logEvent("error", `Couldn't start the agent's next step: ${started.problem}`, id, who, link(id));
+  } else if (decision !== "done") {
+    await wakeAgentsNow(who, link(id)).catch(() => {});
   }
-  redirect(saved(back(form, `${link(id)}#actions`)));
+  const [path, hash] = saved(back(form, `${link(id)}#actions`)).split("#");
+  redirect(`${path}${compose ? `&compose=${compose}` : ""}${hash ? `#${hash}` : ""}`);
 }
 
 /**
@@ -867,9 +871,10 @@ export async function declineProposal(form: FormData): Promise<void> {
   redirect(saved(back(form, `${link(id)}#actions`)));
 }
 
-const DECISION_TEMPLATE: Record<string, string> = { meet: "meet_times", more: "more_info", pass: "pass" };
+const DECISION_TEMPLATE: Record<string, string> = { meet: "meet_times", more: "more_info", pass: "pass", gone: "gone" };
 const DECISION_QUESTION: Record<string, string> = {
   meet: "Send this to ask for a meeting?", more: "Send this to ask for what's missing?", pass: "Send this to let them know you're passing?",
+  gone: "Send this to thank the broker and ask to hear if it falls through?",
   bundle: "Send your next questions, to get to an offer?",
 };
 
@@ -881,13 +886,29 @@ async function decisionEmail(id: string, choice: string, missing: string[] = [])
 }
 
 /**
- * "The broker says it's gone: pass on it?" answered yes (Tom, 17 Dec: there was no button to pass and write back): the
- * deal moves to Passed and the Not for us email from his template waits on his list for his yes, ready to change.
+ * What an agent's task does when Tom says yes, from Today or the deal page alike. Returns an email to open in the send
+ * window, if there is one.
+ * - "Pass and email the broker" on a listing the broker says is gone (Tom, 17 Dec: there was no button to pass and write
+ *   back, and the email should be one click): the deal moves to Passed and the Not for us email opens, ready to send.
+ * - "Add it to my calendar": the meeting goes into Tom's Google Calendar (unless it's there already).
  */
-export async function passAndEmail(id: string): Promise<void> {
+export async function afterAgentDone(id: string, actionId: number): Promise<number | null> {
   const who = await requireUser();
-  await moveTo(id, PASSED, who);
-  await decisionEmail(id, "pass");
+  const { data: act } = await db().from("actions").select("payload").eq("id", actionId).eq("business_id", id).maybeSingle();
+  const p = (act?.payload ?? {}) as { kind?: string; day?: string; time?: string | null; event_title?: string; deal?: string };
+  if (p.kind === "not_available") {
+    await moveTo(id, PASSED, who);
+    return decisionEmail(id, "gone");
+  }
+  if (p.kind === "calendar_add" && p.day && p.event_title) {
+    try {
+      const made = await addCalendarEvent({ day: p.day, time: p.time, title: p.event_title, deal: p.deal ?? "", details: `From the Deal desk: ${link(id)}` });
+      await note(id, who, made.existed ? `The meeting was already in the calendar: ${made.link}` : `Added the meeting to the calendar: ${made.link}`);
+    } catch (e) {
+      await logEvent("problem", "Couldn't add the meeting to the calendar", e instanceof Error ? e.message : String(e), who, link(id));
+    }
+  }
+  return null;
 }
 
 /** An email from Tom's template, saved for the Send now window (nothing goes until Tom presses Send). Its id, or null. */

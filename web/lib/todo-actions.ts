@@ -3,11 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "./auth";
 import { db, link } from "./db";
-import { addCalendarEvent } from "./google";
 import { startWorkflow, wakeAgentsNow } from "./github";
 import { logEvent } from "./log";
 import { logTodo } from "./todo-log";
-import { passAndEmail } from "./actions";
+import { afterAgentDone } from "./actions";
 
 /** What the To do list knows about a task when Tom taps it. */
 export type TodoRef = { id: string; key: string; kind: string; agentKind?: string | null; title: string; at: string };
@@ -26,7 +25,7 @@ function refresh(id: string): void {
  * Done or Not needed, from the To do list's tick. Kept by key so the task doesn't come back. "I've done it" on a
  * confidentiality form (next) starts the agent's run, which proposes the next email.
  */
-export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next = false, why: string | null = null): Promise<void> {
+export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next = false, why: string | null = null): Promise<{ compose: number | null }> {
   const reason = why?.trim().slice(0, 300) || null;
   const who = await requireUser();
   const decided = { status: decision, decided_by: who, decided_at: new Date().toISOString() };
@@ -45,21 +44,8 @@ export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next
     if (gmail) await db().from("mail").update({ checked: decision === "done" ? "this" : "other", checked_at: new Date().toISOString() })
       .eq("gmail_id", gmail).eq("business_id", ref.id);
   }
-  // "Pass and email the broker" on a listing the broker says is gone.
-  if (ask && ref.agentKind === "not_available" && decision === "done") await passAndEmail(ref.id);
-  // "Add it to my calendar": the meeting goes into Tom's Google Calendar (unless it's there already).
-  if (ask && ref.agentKind === "calendar_add" && decision === "done") {
-    const { data: act } = await db().from("actions").select("payload").eq("id", Number(ask[1])).maybeSingle();
-    const p = (act?.payload ?? {}) as { day?: string; time?: string | null; event_title?: string; deal?: string; with?: string };
-    if (p.day && p.event_title) {
-      try {
-        const made = await addCalendarEvent({ day: p.day, time: p.time, title: p.event_title, deal: p.deal ?? "", details: `From the Deal desk: ${link(ref.id)}` });
-        await note(ref.id, who, made.existed ? `The meeting was already in the calendar: ${made.link}` : `Added the meeting to the calendar: ${made.link}`);
-      } catch (e) {
-        await logEvent("problem", "Couldn't add the meeting to the calendar", e instanceof Error ? e.message : String(e), who, link(ref.id));
-      }
-    }
-  }
+  // The task's own step on Tom's yes (pass and email, add to the calendar): an email to open, if there is one.
+  const compose = ask && decision === "done" ? await afterAgentDone(ref.id, Number(ask[1])) : null;
   await note(ref.id, who, `${decision === "done" ? "Done" : "Not needed"}: ${ref.title}${reason ? `. Why: ${reason}` : ""}`);
   // The reason goes in the learning log with the task's name, so the agents (and we) see what went wrong.
   const detail = { ...(next ? { agent_next: true } : {}), ...(reason ? { why: reason } : {}) };
@@ -72,6 +58,7 @@ export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next
     await wakeAgentsNow(who, link(ref.id)).catch(() => {});
   }
   refresh(ref.id);
+  return { compose };
 }
 
 /** Undo on the To do list: the task comes back as it was. */

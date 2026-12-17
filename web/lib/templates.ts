@@ -119,6 +119,12 @@ export const DEFAULT_TEMPLATES: Record<string, Template> = {
       + "the right fit for me at the moment, so I'll pass on this one.\n\nI appreciate your help, and please keep me in mind "
       + "if something similar comes up." + sign,
   },
+  gone: {
+    name: "It's gone", when: "The broker says the business is sold or under contract, and Tom passes",
+    subject: "{{business}}",
+    body: "Hi {{first_name}},\n\nThanks for letting me know about {{business}}, all good. If it falls through, I'd be keen "
+      + "to hear about it.\n\nPlease keep me in mind if something similar comes up." + sign,
+  },
   pitch: {
     name: "Pitch", when: "Deal bundle agreed: put the offer to the seller",
     subject: "{{listing_name}}: our offer",

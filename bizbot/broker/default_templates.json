@@ -53,6 +53,12 @@
     "subject": "{{business}}",
     "body": "Hi {{first_name}},\n\nThanks for sending through the information on {{business}}. I've gone through it, and it's not the right fit for me at the moment, so I'll pass on this one.\n\nI appreciate your help, and please keep me in mind if something similar comes up.\n\nThanks,\n{{my_name}}"
   },
+  "gone": {
+    "name": "It's gone",
+    "when": "The broker says the business is sold or under contract, and Tom passes",
+    "subject": "{{business}}",
+    "body": "Hi {{first_name}},\n\nThanks for letting me know about {{business}}, all good. If it falls through, I'd be keen to hear about it.\n\nPlease keep me in mind if something similar comes up.\n\nThanks,\n{{my_name}}"
+  },
   "pitch": {
     "name": "Pitch",
     "when": "Deal bundle agreed: put the offer to the seller",

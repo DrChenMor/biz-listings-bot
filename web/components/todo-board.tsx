@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { todoClose, todoReopen, todoSeen, type TodoRef } from "@/lib/todo-actions";
 import { GROUPS, type Group, type TodoMeta } from "@/lib/todo-meta";
@@ -67,6 +68,7 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
     }
   }
 
+  const router = useRouter();
   const [asking, setAsking] = useState<string | null>(null);
   const [why, setWhy] = useState("");
 
@@ -77,7 +79,11 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
     setTimeout(() => setLeaving((l) => add(l, item.uid)), decision === "done" ? CHECK_MS : 0);
     setTimeout(() => setGone((g) => add(g, item.uid)), (decision === "done" ? CHECK_MS : 0) + LEAVE_MS);
     if (decision === "done") setDoneHere((n) => n + 1);
-    startTransition(() => { void todoClose(item.ref, decision, item.meta.check === "next" && decision === "done", reason); });
+    startTransition(() => {
+      // An email that goes with it (Pass and email the broker) opens in the send window, ready to send.
+      void todoClose(item.ref, decision, item.meta.check === "next" && decision === "done", reason)
+        .then((r) => { if (r?.compose) router.replace(`${window.location.pathname}?compose=${r.compose}${window.location.hash}`, { scroll: false }); });
+    });
     if (toastTimer.current) clearTimeout(toastTimer.current);
     setToast({ item, decision });
     toastTimer.current = setTimeout(() => setToast(null), 6000);
@@ -230,7 +236,7 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
 
       {toast ? (
         <div className="tb-toast" role="status" key={toast.item.uid}>
-          <span>{toast.decision === "done" ? (toast.item.meta.agentKind === "not_available" ? "Passed. The email to the broker waits on your list." : toast.item.meta.check === "next" ? "Done. The agent takes the next step." : "Done") : "Removed"}</span>
+          <span>{toast.decision === "done" ? (toast.item.meta.agentKind === "not_available" ? "Passed. The email to the broker is open to send." : toast.item.meta.check === "next" ? "Done. The agent takes the next step." : "Done") : "Removed"}</span>
           <button type="button" onClick={undo}>Undo</button>
         </div>
       ) : null}
