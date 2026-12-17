@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { askDesk } from "@/lib/actions";
 import { ChatText } from "@/lib/chat-text";
+import { NotRight } from "./not-right";
 import { Orb } from "./orb";
 
 export type ChatMessage = {
@@ -63,6 +64,8 @@ export function MaiaChat({ messages }: { messages: ChatMessage[] }) {
                     </details>
                   ) : null}
                   {m.link ? <Link className="qbtn" href={m.link.href}>{m.link.label}</Link> : null}
+                  {m.pending ? null : <NotRight business="" agent="Maia" item={`Maia's answer to "${m.text.slice(0, 120)}": ${m.answer.slice(0, 150)}`}
+                    label="Not right?" hint="What's wrong in her answer?" />}
                 </div></div>
               </div>
             ))}

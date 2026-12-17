@@ -17,6 +17,31 @@ type Section = { title: string; note?: string; items: Item[]; more?: { label: st
 
 export type Digest = { subject: string; html: string; text: string; send: boolean };
 
+/** Maia's morning note (bizbot/broker/morning.py): her opening, the day's counts, and on Mondays the Not right list. */
+export type MorningNote = {
+  day: string; back?: boolean;
+  opening: { quote: string; by: string; line: string };
+  tom: { tasks: number; emails: number; moved: string[] };
+  agents: { replies: number; enquiries: number; read: number };
+  needs: { tasks: number; emails: number; deals: { id: string; name: string; tasks: number }[] };
+  learnt: { not_right: number; rules: number };
+  review: { agent: string; what: string; why: string; deal: string | null; business_id: string | null }[] | null;
+};
+
+const perthDay = () => new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Perth" });
+
+async function setting<T>(key: string): Promise<T | null> {
+  const { data } = await db().from("settings").select("value").eq("key", key).maybeSingle();
+  try { return data?.value ? JSON.parse(String(data.value)) as T : null; } catch { return null; }
+}
+
+/** Tom away today (Perth): the morning email waits until he's back, and the first one covers the time away. */
+export async function tomAway(): Promise<{ until: string } | null> {
+  const day = perthDay();
+  const spells = (await setting<{ who: string; from: string; until: string }[]>("away")) ?? [];
+  return (Array.isArray(spells) ? spells : []).find((s) => s.who === "Tom" && s.from <= day && day <= s.until) ?? null;
+}
+
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const dayOfYear = () => Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 0)) / 864e5);
@@ -46,6 +71,8 @@ export function encouragement(stats: { moved: string[]; emailed: number; filed: 
 }
 
 export async function buildDigest(site: string): Promise<Digest> {
+  const [note, away] = await Promise.all([setting<MorningNote>("morning_note"), tomAway()]);
+  const maia = note?.day === perthDay() && note.opening ? note : null;
   const since = new Date(Date.now() - 24 * 3600e3).toISOString();
   const page = (id: string) => `${site}/b/${encodeURIComponent(id)}`;
   const [due, mailRes, ruleRes, newRes, dropRes, endedRes, actRes, outRes, aiAlert, liveRes] = await Promise.all([
@@ -153,52 +180,120 @@ export async function buildDigest(site: string): Promise<Digest> {
   }
 
   const counts = [due.length && plural(due.length, "follow-up"), mail.length && plural(mail.length, "new email"), fresh.length && plural(fresh.length, "new match", "new matches")].filter(Boolean);
-  const subject = counts.length ? `Deal desk: ${counts.join(", ")}` : "Deal desk: your morning update";
-  return { subject, html: html(line, sections, site), text: text(line, sections, site), send: sections.length > 0 };
+  const subject = maia?.back ? "Welcome back, Tom: here's what happened while you were away"
+    : counts.length ? `Deal desk: ${counts.join(", ")}` : "Deal desk: your morning update";
+  // Away: nothing goes until he's back. Maia's note alone is worth sending: it says where things stand.
+  const send = !away && (sections.length > 0 || Boolean(maia));
+  return { subject, html: html(line, sections, site, maia), text: text(line, sections, site, maia), send };
 }
 
-function html(line: string, sections: Section[], site: string): string {
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const INK = "#1b1530", SOFT = "#5d5874", FAINT = "#9a95ad", VIOLET = "#6c47ff";
+
+/** A rounded tile with a number and what it counts. */
+function tile(label: string, lines: string[], tint: string, ink: string): string {
+  return `<td width="33%" valign="top" style="padding:0 5px">
+    <div style="background:${tint};border-radius:18px;padding:14px 14px 12px">
+      <div style="font:700 11px/1 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${ink}">${esc(label)}</div>
+      ${lines.map((l) => `<div style="font:500 13px/1.45 ${FONT};color:${INK};margin-top:6px">${esc(l)}</div>`).join("")}
+    </div></td>`;
+}
+
+function maiaBlock(m: MorningNote | null, line: string, site: string): string {
+  const opening = m ? `
+      <div style="font:italic 400 19px/1.45 Georgia,'Times New Roman',serif;color:${INK}">&ldquo;${esc(m.opening.quote.replace(/^["“]|["”]$/g, ""))}&rdquo;</div>
+      ${m.opening.by ? `<div style="font:600 12px/1 ${FONT};color:${FAINT};margin-top:8px;letter-spacing:.04em">${esc(m.opening.by.toUpperCase())}</div>` : ""}
+      <div style="font:500 15px/1.55 ${FONT};color:${INK};margin-top:16px">${esc(m.opening.line)}</div>`
+    : `<div style="font:500 15px/1.55 ${FONT};color:${INK}">${esc(line)}</div>`;
+  const tiles = m ? `
+    <tr><td style="padding:16px 23px 0">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        ${tile(m.back ? "While away" : "You", [`${plural(m.tom.tasks, "task")} done`, ...(m.tom.emails ? [`${plural(m.tom.emails, "email")} sent`] : []),
+          ...(m.tom.moved.length ? [`${plural(m.tom.moved.length, "deal")} moved`] : [])], "#efeaff", VIOLET)}
+        ${tile("Agents", [`${plural(m.agents.replies, "reply", "replies")} read`, `${plural(m.agents.enquiries, "enquiry", "enquiries")} sent`,
+          ...(m.agents.read ? [`${plural(m.agents.read, "deal")}' files read`] : [])], "#e6f7f1", "#13895f")}
+        ${tile("Needs you", [plural(m.needs.tasks, "task"), ...(m.needs.emails ? [`${plural(m.needs.emails, "email")} to approve`] : [])], "#fff1e6", "#c2620e")}
+      </tr></table>
+    </td></tr>` : "";
+  const busiest = m?.needs.deals.length ? `
+    <tr><td style="padding:16px 28px 0">
+      <div style="font:700 11px/1 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${FAINT};margin-bottom:9px">Where your tasks are</div>
+      ${m.needs.deals.map((d) => `<a href="${esc(site)}/b/${encodeURIComponent(d.id)}#actions" style="display:inline-block;margin:0 6px 8px 0;padding:7px 13px;border-radius:999px;background:#f6f4fc;border:1px solid #ebe6fa;font:600 13px/1.2 ${FONT};color:${INK};text-decoration:none">${esc(d.name)} <span style="color:${VIOLET}">${d.tasks}</span></a>`).join("")}
+    </td></tr>` : "";
+  const learnt = m && (m.learnt.not_right || m.learnt.rules) ? `
+    <tr><td style="padding:6px 28px 0"><div style="font:13px/1.5 ${FONT};color:${SOFT}">
+      The agents learnt from ${plural(m.learnt.not_right, "correction")} of yours${m.learnt.rules ? `, and ${plural(m.learnt.rules, "new rule")} wait${m.learnt.rules === 1 ? "s" : ""} for your OK on the <a href="${esc(site)}/agent" style="color:${VIOLET}">Agents tab</a>` : ""}.
+    </div></td></tr>` : "";
+  return `
+      <tr><td style="padding:26px 28px 0">${opening}</td></tr>${tiles}${busiest}${learnt}`;
+}
+
+function reviewBlock(m: MorningNote | null, site: string): string {
+  if (!m?.review?.length) return "";
+  return `
+    <tr><td style="padding:30px 28px 6px">
+      <div style="font:700 18px/1.3 ${FONT};color:${INK}">This week's &ldquo;Not right&rdquo; list</div>
+      <div style="font:13px/1.45 ${FONT};color:${SOFT};margin-top:3px">For your weekly 15 minutes with Chen: close each one with a rule, a fix, or &ldquo;working as meant&rdquo;.</div>
+    </td></tr>
+    ${m.review.slice(0, 12).map((r) => `
+    <tr><td style="padding:5px 28px">
+      <div style="border-radius:16px;background:#fff6f6;border:1px solid #f8dcdc;padding:12px 15px">
+        <div style="font:700 11px/1 ${FONT};letter-spacing:.06em;text-transform:uppercase;color:#c43d3d">${esc(r.agent)}${r.deal ? ` · <a href="${esc(site)}/b/${encodeURIComponent(r.business_id ?? "")}" style="color:#c43d3d">${esc(r.deal)}</a>` : ""}</div>
+        <div style="font:500 14px/1.45 ${FONT};color:${INK};margin-top:6px">${esc(r.what)}</div>
+        ${r.why ? `<div style="font:13px/1.45 ${FONT};color:${SOFT};margin-top:3px">Why: ${esc(r.why)}</div>` : ""}
+      </div>
+    </td></tr>`).join("")}`;
+}
+
+function html(line: string, sections: Section[], site: string, m: MorningNote | null = null): string {
   const date = new Date().toLocaleDateString("en-AU", { timeZone: "Australia/Perth", weekday: "long", day: "numeric", month: "long" });
   const block = (s: Section) => `
-    <tr><td style="padding:22px 28px 4px">
-      <div style="font:700 17px/1.3 Arial,Helvetica,sans-serif;color:#1b1530">${esc(s.title)}</div>
-      ${s.note ? `<div style="font:13px/1.4 Arial,Helvetica,sans-serif;color:#6b6780;margin-top:2px">${esc(s.note)}</div>` : ""}
+    <tr><td style="padding:30px 28px 4px">
+      <div style="font:700 18px/1.3 ${FONT};color:${INK}">${esc(s.title)}</div>
+      ${s.note ? `<div style="font:13px/1.45 ${FONT};color:${SOFT};margin-top:3px">${esc(s.note)}</div>` : ""}
     </td></tr>
     ${s.items.map((i) => `
-    <tr><td style="padding:8px 28px">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #ece8f8;border-radius:12px">
-        <tr><td style="padding:12px 14px">
-          <a href="${esc(i.href)}" style="font:600 15px/1.35 Arial,Helvetica,sans-serif;color:#1b1530;text-decoration:none">${esc(i.title)}</a>
-          <div style="font:13px/1.45 Arial,Helvetica,sans-serif;color:#57536a;margin-top:3px">${esc(i.detail)}</div>
-          ${i.action ? `<div style="margin-top:9px"><a href="${esc(i.action.href)}" style="display:inline-block;background:#6c47ff;color:#ffffff;font:600 13px Arial,Helvetica,sans-serif;text-decoration:none;padding:8px 14px;border-radius:8px">${esc(i.action.label)}</a></div>` : ""}
-        </td></tr>
-      </table>
+    <tr><td style="padding:5px 28px">
+      <div style="border-radius:16px;background:#faf9fe;border:1px solid #efecf8;padding:13px 15px">
+        <a href="${esc(i.href)}" style="font:600 15px/1.35 ${FONT};color:${INK};text-decoration:none">${esc(i.title)}</a>
+        <div style="font:13px/1.5 ${FONT};color:${SOFT};margin-top:3px">${esc(i.detail)}</div>
+        ${i.action ? `<div style="margin-top:10px"><a href="${esc(i.action.href)}" style="display:inline-block;background:${VIOLET};color:#ffffff;font:600 13px/1 ${FONT};text-decoration:none;padding:9px 16px;border-radius:999px">${esc(i.action.label)}</a></div>` : ""}
+      </div>
     </td></tr>`).join("")}
-    ${s.more ? `<tr><td style="padding:2px 28px 0"><a href="${esc(s.more.href)}" style="font:13px Arial,Helvetica,sans-serif;color:#6c47ff">${esc(s.more.label)}</a></td></tr>` : ""}`;
-  return `<!doctype html><html><body style="margin:0;padding:0;background:#f7f5ff">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f5ff"><tr><td align="center" style="padding:24px 12px">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:18px;overflow:hidden">
-      <tr><td style="background:#15102a;padding:22px 28px">
-        <div style="font:700 20px Arial,Helvetica,sans-serif;color:#ffffff">Good morning, Tom</div>
-        <div style="font:13px Arial,Helvetica,sans-serif;color:#b9b2d6;margin-top:3px">${esc(date)} · Deal desk</div>
+    ${s.more ? `<tr><td style="padding:4px 28px 0"><a href="${esc(s.more.href)}" style="font:600 13px ${FONT};color:${VIOLET};text-decoration:none">${esc(s.more.label)} &rarr;</a></td></tr>` : ""}`;
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
+<body style="margin:0;padding:0;background:#f1eefa">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1eefa"><tr><td align="center" style="padding:28px 12px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:28px;overflow:hidden;box-shadow:0 18px 50px -24px rgba(60,30,140,.35)">
+      <tr><td style="background-color:#6c47ff;background-image:linear-gradient(135deg,#5b3cf5 0%,#8f5cff 45%,#e07bd8 80%,#ffb1a8 100%);padding:30px 28px 28px">
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+          <td valign="middle" style="padding-right:14px">
+            <div style="width:46px;height:46px;border-radius:50%;background-color:#ffffff;background-image:radial-gradient(circle at 32% 30%,#ffffff 0%,#d9ccff 30%,#9f7bff 62%,#ff9fd0 100%);box-shadow:0 0 0 4px rgba(255,255,255,.25)"></div>
+          </td>
+          <td valign="middle">
+            <div style="font:700 24px/1.2 ${FONT};color:#ffffff">${m?.back ? "Welcome back, Tom" : "Good morning, Tom"}</div>
+            <div style="font:500 13px/1.4 ${FONT};color:rgba(255,255,255,.82);margin-top:3px">${esc(date)} · from Maia and the agents</div>
+          </td>
+        </tr></table>
       </td></tr>
-      <tr><td style="padding:20px 28px 0">
-        <div style="font:15px/1.5 Arial,Helvetica,sans-serif;color:#1b1530;background:#f1edff;border-radius:12px;padding:12px 14px">${esc(line)}</div>
-      </td></tr>
+      ${maiaBlock(m, line, site)}
       ${sections.map(block).join("")}
-      <tr><td style="padding:26px 28px 28px">
-        <a href="${esc(site)}/pipeline" style="display:inline-block;border:1px solid #d9cffd;color:#6c47ff;font:600 14px Arial,Helvetica,sans-serif;text-decoration:none;padding:10px 16px;border-radius:10px">Open the Pipeline</a>
-        <div style="font:12px/1.5 Arial,Helvetica,sans-serif;color:#9a95ad;margin-top:16px">Sent by the Deal desk email copier, from your own Google account, only to you.</div>
+      ${reviewBlock(m, site)}
+      <tr><td style="padding:32px 28px 30px" align="left">
+        <a href="${esc(site)}" style="display:inline-block;background:${INK};color:#ffffff;font:600 14px/1 ${FONT};text-decoration:none;padding:13px 22px;border-radius:999px">Open the desk</a>
+        <a href="${esc(site)}/pipeline" style="display:inline-block;margin-left:8px;border:1.5px solid #ddd5fb;color:${VIOLET};font:600 14px/1 ${FONT};text-decoration:none;padding:12px 20px;border-radius:999px">Pipeline</a>
+        <div style="font:12px/1.55 ${FONT};color:${FAINT};margin-top:22px">Written by Maia from the desk's own records. Sent from your own Google account, only to you.</div>
       </td></tr>
     </table>
   </td></tr></table></body></html>`;
 }
 
-function text(line: string, sections: Section[], site: string): string {
-  return [`Good morning, Tom`, "", line, "",
+function text(line: string, sections: Section[], site: string, m: MorningNote | null = null): string {
+  const top = m ? [`"${m.opening.quote}"${m.opening.by ? ` (${m.opening.by})` : ""}`, "", m.opening.line,
+    "", `You: ${plural(m.tom.tasks, "task")} done. Agents: ${plural(m.agents.replies, "reply", "replies")} read. Needs you: ${plural(m.needs.tasks, "task")}.`] : [line];
+  return [m?.back ? "Welcome back, Tom" : "Good morning, Tom", "", ...top, "",
     ...sections.flatMap((s) => [s.title.toUpperCase(), ...s.items.map((i) => `- ${i.title}: ${i.detail}\n  ${i.action ? i.action.href : i.href}`), ""]),
-    `Open the Pipeline: ${site}/pipeline`].join("\n");
+    ...(m?.review?.length ? ["THIS WEEK'S NOT RIGHT LIST", ...m.review.slice(0, 12).map((r) => `- ${r.agent}${r.deal ? ` (${r.deal})` : ""}: ${r.what}${r.why ? `. Why: ${r.why}` : ""}`), ""] : []),
+    `Open the desk: ${site}`].join("\n");
 }
 
-/** Today's Perth date, for the log. */
-export const digestDay = () => today();

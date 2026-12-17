@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { NotRight } from "@/components/not-right";
+import { agentOf } from "@/lib/agent-of";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { todoClose, todoReopen, todoSeen, type TodoRef } from "@/lib/todo-actions";
 import { GROUPS, type Group, type TodoMeta } from "@/lib/todo-meta";
@@ -194,6 +196,10 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
                           <Link className="tb-open-deal" href={item.deal.href}>
                             Open {item.deal.name} in the pipeline <span aria-hidden="true">→</span>
                           </Link>
+                        ) : null}
+                        {item.deal?.id && m.agentKind ? (
+                          <NotRight business={item.deal.id} agent={agentOf(m.agentKind)} item={`The task: ${m.title}`}
+                            label="Something wrong in this task?" hint="What's wrong? e.g. wrong number, wrong person" />
                         ) : null}
                         {m.check === "none" ? null : (
                           asking === item.uid ? (

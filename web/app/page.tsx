@@ -11,6 +11,7 @@ import { type QuickRow, StageTiles } from "@/components/quick-list";
 import { TodoBoard } from "@/components/todo-board";
 import { dailyReview, doneToday, todoItems } from "@/components/todo-items";
 import { AgentStrip } from "@/components/agent-strip";
+import { AwayBox } from "@/components/away-box";
 import { Suspense } from "react";
 
 export const dynamic = "force-dynamic";
@@ -77,6 +78,7 @@ export default async function Dashboard() {
         <TodoBoard items={cards} doneToday={done} foldable empty="Nothing needs you right now. The agent is on it." />
       </section>
       <Suspense fallback={null}><DeskBox /></Suspense>
+      <Suspense fallback={null}><AwayBox /></Suspense>
       <Suspense fallback={null}><AgentStrip /></Suspense>
     </Shell>
   );

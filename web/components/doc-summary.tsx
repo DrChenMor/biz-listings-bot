@@ -1,4 +1,5 @@
 import { type Review, ReviewBlock } from "./review-block";
+import { NotRight } from "@/components/not-right";
 import { RefreshWhile } from "@/components/refresh-while";
 import { SaveButton } from "@/components/save-button";
 import { decideDeal, requestRead } from "@/lib/actions";
@@ -50,6 +51,7 @@ export async function DocSummary({ id, folder }: { id: string; folder: string | 
         </>
       ) : null}
       {review ? <ReviewBlock review={review} where={tracked?.where_now} /> : null}
+      {review ? <NotRight business={id} agent="Deal analyst" item={`The review: ${review.headline}`} label="The review isn't right?" hint="What's wrong? e.g. the profit is wrong" /> : null}
       {review && tracked && tracked.stage !== PASSED ? (
         // Tom decides right here, whatever happened to the task on his list (Tom, 17 Dec). Pass moves it to Passed and
         // opens the email to the broker, ready to send.
@@ -82,6 +84,7 @@ export async function DocSummary({ id, folder }: { id: string; folder: string | 
           <Points title="Risks" items={evaluation.risks} />
           <Points title="Not in the documents" items={evaluation.missing} />
           <Points title="Ask the broker" items={evaluation.questions} />
+          <NotRight business={id} agent="Document reader" item={`What the documents say: ${evaluation.headline}`} label="Read something wrong?" hint="What's wrong? e.g. the asking price is $350,000" />
           {filled.length ? (
             <details className="filled">
               <summary>Filled in {filled.length} blank {filled.length === 1 ? "field" : "fields"} from the documents</summary>

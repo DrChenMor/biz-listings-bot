@@ -70,3 +70,20 @@ def test_what_the_agents_cannot_do_stays_with_tom_saying_why():
     t = task(db, "Call the accountant")
     assert router.run(db, answers("none", why_not="it's a phone call")[0], NOW)["none"] == 1
     assert t["status"] == "open" and "can't do this one: it's a phone call" in t["detail"]
+
+
+def test_tom_passing_always_gets_the_email_even_when_the_model_says_none():
+    # T & Z, 16 Dec: the cheap model left "Send an email to pass on this business" with Tom as a decision.
+    db = desk("Documents in")
+    mail(db, body="Here are the accounts.", attachments=[])
+    t = task(db, "Send an email to pass on this business")
+    assert router.run(db, answers("none", why_not="a decision to pass")[0], NOW)["email"] == 1
+    assert db.tables["drafts"][0]["status"] == "proposed" and "can't do this one" not in (t.get("detail") or "")
+
+
+def test_what_counts_as_passing():
+    for yes in ["Send an email to pass on this business", "I want to pass, tell the broker", "Not a good fit, let them know",
+                "תשלח מייל לברוקר שאני מוותר, לא מתאים לי", "תשלח לו שאני מוותר", "Pass on it"]:
+        assert router.passing(yes), yes
+    for no in ["Ask for the password to the data room", "Passed the NDA to Tom", "Call Martin about the lease", "Ask what they passed on to the buyer"]:
+        assert not router.passing(no), no

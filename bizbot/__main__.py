@@ -262,7 +262,7 @@ def agent_inbox() -> int:
 def agent_replies() -> int:
     """Read the brokers' replies the email copier filed. Counts only in the log: the repository is public."""
     from . import gemini
-    from .broker import AgentError, agent, brain, checkup, followups, manager, replies, router, secretary, sentcheck, sorter, starter, tracker
+    from .broker import AgentError, agent, away, brain, checkup, followups, manager, morning, replies, router, secretary, sentcheck, sorter, starter, tracker
     from .broker.database import Database
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
@@ -283,6 +283,8 @@ def agent_replies() -> int:
 
         # Each agent runs on its own: one that breaks is named in the log, and the others still do their job.
         # Each agent runs on its own, under its name on the Agents tab.
+        held = away.holding(db)  # Tom away: nothing new starts in his name until he's back
+
         steps = [
             ("Mail sorter", lambda: f"checked {sorter.run(db, drive=drive)} emails."),
             ("Reply reader", lambda: f"read {replies.run(db)} new replies."),
@@ -293,10 +295,11 @@ def agent_replies() -> int:
             ("Reply writer", lambda: f"proposed {replies.after_done(db)} next steps after Tom's done tasks."),
             ("Maia", lambda: "replaced {replaced} repeated tasks, asked for {passes} pass emails, put {next_steps} next steps on Tom's list, added {contacts} brokers from the ads to the contacts and answered {answered} of his questions.".format(**manager.run(db))),
             ("Task router", lambda: routed_words(router.run(db))),
-            ("Follow-ups", lambda: "queued {} follow-up enquiries; {} deals with no reply after all the follow-ups went to Tom.".format(*followups.run(db))),
-            ("Starter", lambda: "started {} Interested businesses with an enquiry; asked Tom to enquire on {} the agent can't.".format(*starter.run(db))),
+            ("Follow-ups", lambda: f"held: {held}." if held else "queued {} follow-up enquiries; {} deals with no reply after all the follow-ups went to Tom.".format(*followups.run(db))),
+            ("Starter", lambda: f"held: {held}." if held else "started {} Interested businesses with an enquiry; asked Tom to enquire on {} the agent can't.".format(*starter.run(db))),
             ("Coach", lambda: f"suggested {brain.coach(db)} rules for Tom to look at."),
             ("Maia", lambda: checkup.words(checkup.check(db))),
+            ("Maia", lambda: f"{morning.run(db)}."),
         ]
         broke = run_steps(db, steps)
         if broke:

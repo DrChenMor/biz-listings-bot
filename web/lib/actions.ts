@@ -1080,3 +1080,39 @@ export async function setCoder(form: FormData): Promise<void> {
   await logEvent("action", on === "on" ? "Let Maia start the coder agent on her own" : "Stopped Maia starting the coder agent", null, who, "/agent");
   redirect("/agent#health");
 }
+
+/**
+ * Tom or Chen away (17 Dec): while Tom is away the agents start nothing new in his name (no first enquiries, no
+ * follow-ups, no morning email) and pick it all up when he's back; reading, filing and tracking go on as always.
+ * Days in Perth, both included. "Both" saves one spell for each.
+ */
+export async function setAway(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const person = String(form.get("who") || "");
+  const from = String(form.get("from") || "");
+  const until = String(form.get("until") || "");
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!["Tom", "Chen", "Both"].includes(person) || !day.test(from) || !day.test(until) || until < from) redirect("/#away");
+  const { data } = await db().from("settings").select("value").eq("key", "away").maybeSingle();
+  let spells: { who: string; from: string; until: string; by?: string }[] = [];
+  try { spells = JSON.parse(String(data?.value ?? "[]")); } catch { spells = []; }
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Perth" });
+  const people = person === "Both" ? ["Tom", "Chen"] : [person];
+  spells = [...(Array.isArray(spells) ? spells : []).filter((s) => s.until >= today), ...people.map((p) => ({ who: p, from, until, by: who }))];
+  await db().from("settings").upsert({ key: "away", value: JSON.stringify(spells), updated_at: new Date().toISOString(), updated_by: who });
+  await logEvent("action", `${people.join(" and ")} away ${from} to ${until}`, null, who, "/");
+  redirect("/#away");
+}
+
+/** Back early, or a spell typed wrong: it goes, and the held work starts on the agents' next run. */
+export async function removeAway(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const { data } = await db().from("settings").select("value").eq("key", "away").maybeSingle();
+  let spells: { who: string; from: string; until: string }[] = [];
+  try { spells = JSON.parse(String(data?.value ?? "[]")); } catch { spells = []; }
+  const gone = Number(form.get("index"));
+  const kept = (Array.isArray(spells) ? spells : []).filter((_, i) => i !== gone);
+  await db().from("settings").upsert({ key: "away", value: JSON.stringify(kept), updated_at: new Date().toISOString(), updated_by: who });
+  await logEvent("action", "Removed an away spell", null, who, "/");
+  redirect("/#away");
+}
