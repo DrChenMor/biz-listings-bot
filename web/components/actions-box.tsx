@@ -36,7 +36,7 @@ const SIGN_STATES: Record<string, string> = {
 // Agent items where Tom's "I've done it" lets the agent write the next email straight away.
 const NEXT_AFTER_DONE = new Set(["nda"]);
 /** The done button's words, where "Done" says too little. */
-const DONE_WORDS: Record<string, string> = { send_form: "I've sent it", calendar_add: "Add it to my calendar", read_send: "Yes, send it" };
+const DONE_WORDS: Record<string, string> = { send_form: "I've sent it", calendar_add: "Add it to my calendar", read_send: "Yes, send it", not_available: "Pass and email the broker" };
 
 /**
  * One thing waiting for Tom, with what to do about it: on the deal's Waiting box, and on Today's To do list (deal named).

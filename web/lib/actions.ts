@@ -880,6 +880,16 @@ async function decisionEmail(id: string, choice: string, missing: string[] = [])
   return proposeEmail(id, DECISION_TEMPLATE[choice], DECISION_QUESTION[choice], { missing: list });
 }
 
+/**
+ * "The broker says it's gone: pass on it?" answered yes (Tom, 17 Dec: there was no button to pass and write back): the
+ * deal moves to Passed and the Not for us email from his template waits on his list for his yes, ready to change.
+ */
+export async function passAndEmail(id: string): Promise<void> {
+  const who = await requireUser();
+  await moveTo(id, PASSED, who);
+  await decisionEmail(id, "pass");
+}
+
 /** An email from Tom's template, saved for the Send now window (nothing goes until Tom presses Send). Its id, or null. */
 async function proposeEmail(id: string, template: string, question: string, extra: Record<string, string> = {}): Promise<number | null> {
   try {

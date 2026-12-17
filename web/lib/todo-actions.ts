@@ -7,6 +7,7 @@ import { addCalendarEvent } from "./google";
 import { startWorkflow, wakeAgentsNow } from "./github";
 import { logEvent } from "./log";
 import { logTodo } from "./todo-log";
+import { passAndEmail } from "./actions";
 
 /** What the To do list knows about a task when Tom taps it. */
 export type TodoRef = { id: string; key: string; kind: string; agentKind?: string | null; title: string; at: string };
@@ -44,6 +45,8 @@ export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next
     if (gmail) await db().from("mail").update({ checked: decision === "done" ? "this" : "other", checked_at: new Date().toISOString() })
       .eq("gmail_id", gmail).eq("business_id", ref.id);
   }
+  // "Pass and email the broker" on a listing the broker says is gone.
+  if (ask && ref.agentKind === "not_available" && decision === "done") await passAndEmail(ref.id);
   // "Add it to my calendar": the meeting goes into Tom's Google Calendar (unless it's there already).
   if (ask && ref.agentKind === "calendar_add" && decision === "done") {
     const { data: act } = await db().from("actions").select("payload").eq("id", Number(ask[1])).maybeSingle();

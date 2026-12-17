@@ -225,7 +225,7 @@ def test_only_the_newest_version_of_a_document_is_read():
              {"name": "V4 Core Focus Pilates Business Profile.pdf", "mimeType": "application/pdf", "modifiedTime": "2026-11-30"},
              {"name": "P&L FY24.pdf", "mimeType": "application/pdf"}, {"name": "P&L FY25.pdf", "mimeType": "application/pdf"}]
     chosen, skipped = documents.pick(files)
-    assert [f["name"] for f in chosen] == ["P&L FY24.pdf", "P&L FY25.pdf", "V4 Core Focus Pilates Business Profile.pdf"]
+    assert [f["name"] for f in chosen] == ["V4 Core Focus Pilates Business Profile.pdf", "P&L FY24.pdf", "P&L FY25.pdf"]
     assert skipped == ["V3 Core Focus Pilates Business Profile.pdf (an older version)"]
 
 
@@ -272,3 +272,15 @@ def test_promised_documents_that_never_land_become_one_task_after_two_days():
     documents.run(db, Drive([]), fake_gemini(), NOW)
     assert db.tables["actions"][0]["key"] == "docs_missing" and db.tables["read_requests"] == []
     assert db.tables["tracking"][0]["stage"] == "NDA signed"
+
+
+def test_the_brokers_write_up_is_read_before_the_raw_records():
+    # Indi Kids, 17 Dec: the Confidential Summary Booklet was left out while BAS forms were read.
+    from bizbot import documents
+    names = ["APR 26 PAYG.pdf", "FY26 Q4 BAS - Apr-Jun 2026.pdf", "Payroll Summary 2025.pdf", "Lease.pdf", "P&L FY25.pdf",
+             "INDI KIDS PHOTOGRAPHY - Confidential Summary Booklet.pdf", "Common Buyer Q&As - INDI KIDS PHOTOGRAPHY.pdf"]
+    chosen, _ = documents.pick([{"id": n, "name": n, "mimeType": "application/pdf"} for n in names])
+    order = [f["name"] for f in chosen]
+    assert order[:2] == ["Common Buyer Q&As - INDI KIDS PHOTOGRAPHY.pdf", "INDI KIDS PHOTOGRAPHY - Confidential Summary Booklet.pdf"]
+    assert order[2:4] == ["P&L FY25.pdf", "Lease.pdf"]
+    assert set(order[4:]) == {"APR 26 PAYG.pdf", "FY26 Q4 BAS - Apr-Jun 2026.pdf", "Payroll Summary 2025.pdf"}

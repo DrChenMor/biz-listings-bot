@@ -145,7 +145,7 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
                         <svg viewBox="0 0 24 24"><path d={BADGE[m.group] ?? BADGE.email} /></svg>
                       </span>
                     ) : (
-                      <button type="button" className="tb-check" aria-label={m.agentKind === "read_send" ? "Yes, send it" : m.check === "next" ? "I've done it" : "Done"}
+                      <button type="button" className="tb-check" aria-label={m.agentKind === "not_available" ? "Pass and email the broker" : m.agentKind === "read_send" ? "Yes, send it" : m.check === "next" ? "I've done it" : "Done"}
                         title={m.agentKind === "read_send" ? "Yes, send it: the Sender sends these exact words" : m.check === "next" ? "I've done it: the agent takes the next step" : "Done"}
                         onClick={(e) => { e.stopPropagation(); close(item, "done"); }}>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9" /></svg>
@@ -205,7 +205,7 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
                           ) : (
                             <div className="tb-foot">
                               <button type="button" className="tb-done" onClick={() => close(item, "done")}>
-                                {m.check === "next" ? "I've done it" : "Done"}
+                                {m.agentKind === "not_available" ? "Pass and email the broker" : m.check === "next" ? "I've done it" : "Done"}
                               </button>
                               <button type="button" className="tb-skip" onClick={() => { setAsking(item.uid); setWhy(""); }}>Not needed</button>
                             </div>
@@ -230,7 +230,7 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
 
       {toast ? (
         <div className="tb-toast" role="status" key={toast.item.uid}>
-          <span>{toast.decision === "done" ? (toast.item.meta.check === "next" ? "Done. The agent takes the next step." : "Done") : "Removed"}</span>
+          <span>{toast.decision === "done" ? (toast.item.meta.agentKind === "not_available" ? "Passed. The email to the broker waits on your list." : toast.item.meta.check === "next" ? "Done. The agent takes the next step." : "Done") : "Removed"}</span>
           <button type="button" onClick={undo}>Undo</button>
         </div>
       ) : null}

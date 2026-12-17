@@ -37,8 +37,10 @@ EARLY_STAGES = ("Shortlist", "Approached", "NDA signed")
 ENQUIRY_RANK = ["Queued", "Sending", "Needs you", "Sent", "Replied", "NDA to sign", "NDA returned", "Documents in", "Evaluated"]
 PER_RUN = 3  # deals a run reads at most, so a folder of new deals is spread over a few runs
 MAX_INLINE = 14_000_000  # bytes of PDFs and pictures in one call (Google's limit for a request is 20 MB)
-MAX_TEXT = 200_000  # characters of spreadsheets and documents in one call
-MAX_TOKENS = 150_000  # the most a deal's files may cost to read: about 25 cents
+MAX_TEXT = 1_500_000  # characters of spreadsheets and documents in one call (about 500k tokens)
+# The most a deal's files may cost to read: under a dollar. It was 150k, and Indi Kids' booklet, BAS and payroll went
+# unread (Tom, 17 Dec: "he can't be bothered to read all the documents"). The model reads up to a million tokens.
+MAX_TOKENS = 800_000
 MODEL = gemini.WRITE
 
 GOOGLE_DOC = "application/vnd.google-apps.document"
@@ -55,8 +57,25 @@ SMALL_PICTURE = 60_000
 # Read first when there's more than fits.
 # "V3 Business Profile.pdf" and "V4 Business Profile.pdf" are one document: only the newest version is read.
 VERSION = re.compile(r"(^|[\s_(-])(v|ver|version)\s?\d+(\.\d+)?\b|\b(final|draft|updated|copy)\b|\(\d+\)", re.I)
-USEFUL = re.compile(r"\bim\b|memorandum|p ?& ?l|profit|loss|financ|tax return|balance|accounts?|lease|overview|summary"
-                    r"|teaser|prospectus|sales|turnover|\bbas\b|payroll|asset", re.I)
+# In this order: the broker's own write-up, then the accounts, the lease and assets, then the raw records (BAS, payroll).
+# Indi Kids (17 Dec): the Confidential Summary Booklet was left out while BAS forms were read, all named alike.
+TIERS = [
+    re.compile(r"\bim\b|memorandum|booklet|profile|overview|summary|teaser|prospectus|information|q ?& ?as?\b|questions", re.I),
+    re.compile(r"p ?& ?l|profit|loss|financ|tax return|balance|accounts?|sales|turnover|revenue", re.I),
+    re.compile(r"lease|asset|equipment|stock|inventory|staff|roster|org", re.I),
+    re.compile(r"\bbas\b|payroll|payg|bank|statement|ledger", re.I),
+]
+RAW = TIERS[3]
+
+
+WRITE_UP = re.compile(r"\bim\b|memorandum|booklet|profile|teaser|prospectus", re.I)
+
+
+def tier(name: str) -> int:
+    """0 the broker's write-up, 1 the accounts, 2 the lease and assets, 3 raw records ("Payroll Summary" is a record)."""
+    if RAW.search(name) and not WRITE_UP.search(name):
+        return 3
+    return next((i for i, t in enumerate(TIERS) if t.search(name)), len(TIERS))
 
 FACTS = ("real_name", "location", "product", "industry", "years_trading", "team", "selling_reason", "annual_turnover",
          "annual_expenses", "annual_profit", "asking_price", "under_management", "great", "challenging")
@@ -188,7 +207,8 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
             left_out.append(f"{f['name']} ({e})")
             continue
         inline = sum(len(d) for _, d in files)
-        if kind == "application/pdf" and (tokens + cost > MAX_TOKENS or inline + len(content) > MAX_INLINE):
+        # Raw records (BAS, payroll, bank) are forms of numbers: their words say it all, at a fraction of the pages' cost.
+        if kind == "application/pdf" and (tier(f["name"]) == 3 or tokens + cost > MAX_TOKENS or inline + len(content) > MAX_INLINE):
             # Too big to send whole (a 24 MB profile, Tom's note): read its words instead, without the pictures.
             words = pdf_words(content)
             if words:
@@ -198,7 +218,7 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
                 or (kind == "text" and sum(len(t) for t in texts) + len(content) > MAX_TEXT):
             left_out.append(f"{f['name']} (too much to read in one go)")
             continue
-        if as_text:
+        if as_text and tier(f["name"]) != 3:
             left_out.append(f"{f['name']} (read its words only: too big to send with its pictures)")
         tokens += cost
         used += 1
@@ -273,7 +293,7 @@ def pick(files: list[dict]) -> tuple[list[dict], list[str]]:
             skipped.append(f"{name} (can't read this kind of file)")
     chosen, older = newest_versions(chosen)
     skipped += [f"{name} (an older version)" for name in older]
-    chosen.sort(key=lambda f: (not USEFUL.search(f["name"]), f["name"].lower()))
+    chosen.sort(key=lambda f: (tier(f["name"]), f["name"].lower()))
     return chosen, skipped
 
 
