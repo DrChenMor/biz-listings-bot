@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { askDesk } from "@/lib/actions";
 import { ChatText } from "@/lib/chat-text";
+import { Orb } from "./orb";
 
 export type ChatMessage = {
   id: number; text: string; by: string; ago: string; answer: string; pending: boolean; failed: boolean;
@@ -34,7 +35,7 @@ export function MaiaChat({ messages }: { messages: ChatMessage[] }) {
   return (
     <section className={`card maia${open ? " open" : ""}`} id="tell">
       <button type="button" className="maia-top" onClick={toggle} aria-expanded={open} aria-controls="maia-chat">
-        <span className="maia-face" aria-hidden="true">M</span>
+        <Orb size={44} busy={waiting} />
         <span className="maia-who">
           <span className="maia-name">Ask Maia <span className="lsub inline">the agents&apos; manager</span></span>
           <span className="maia-last">
@@ -47,14 +48,14 @@ export function MaiaChat({ messages }: { messages: ChatMessage[] }) {
       {open ? (
         <div id="maia-chat">
           <div className="maia-log" ref={scroller} aria-live="polite">
-            <div className="bubble her">
+            <div className="her-row"><Orb size={28} /><div className="bubble her">
               <ChatText text={"Hi, I'm Maia. I run the agent team. You can:\n- ask about the desk, like **list the Bonza deals**\n- give a standing order, like **never follow up on weekends**\n- hand an agent a job, like **read Photography's files again**"} />
-            </div>
+            </div></div>
             {messages.map((m) => (
               <div key={m.id} className="maia-pair">
                 <div className="bubble me"><span>{m.text}</span><span className="bubble-meta">{m.by} · {m.ago}</span></div>
+                <div className="her-row"><Orb size={28} busy={m.pending} label={m.pending ? "Maia is working on it" : undefined} />
                 <div className={`bubble her${m.pending ? " pending" : ""}${m.failed ? " failed" : ""}`}>
-                  {m.pending ? <span className="maia-typing" aria-label="Maia is writing"><i /><i /><i /></span> : null}
                   <ChatText text={m.answer} />
                   {m.deals.length ? (
                     <details className="maia-deals"><summary>Open the {m.deals.length} deal{m.deals.length === 1 ? "" : "s"}</summary>
@@ -62,7 +63,7 @@ export function MaiaChat({ messages }: { messages: ChatMessage[] }) {
                     </details>
                   ) : null}
                   {m.link ? <Link className="qbtn" href={m.link.href}>{m.link.label}</Link> : null}
-                </div>
+                </div></div>
               </div>
             ))}
           </div>
