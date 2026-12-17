@@ -6,7 +6,15 @@ Held while Tom is away (the work that would land replies on a desk nobody is wat
   Follow-ups  no chasing; the chases due go on the first run after he's back
   Morning     no morning note; the first one back covers the whole time away
 
-Chen away holds nothing on its own: the agents carry on, and Tom is there. The setting is "away" in settings, JSON:
+Chen away holds nothing on its own: the agents carry on, and Tom is there. But Chen's Mac is likely off, and two jobs live
+on it: the Sender (site enquiries, every 30 minutes from 8am to 8pm) and the Mac-only site check (8pm). While it's off:
+  - enquiries wait in the queue, and Maia's check-up doesn't call that a fault;
+  - when it's back, each pulse sends the next two, oldest first, and a follow-up whose broker replied meanwhile is
+    never sent (agent._answered_since);
+  - the first pulse runs the missed site check (agent-send-pulse.command).
+Everything else runs in the cloud (GitHub, Tom's Gmail copier script) and doesn't need the Mac.
+
+The setting is "away" in settings, JSON:
 [{"who": "Tom", "from": "2026-12-24", "until": "2027-01-02", "note": "..."}], days in Perth, both days included.
 """
 import json

@@ -1,4 +1,5 @@
 """Maia's check-up: faults become dev tasks once, stuck work is named, and the coder starts only when switched on."""
+import json
 from datetime import datetime, timezone
 
 from bizbot.broker import checkup
@@ -51,3 +52,10 @@ def test_stuck_work_and_a_sleeping_mac_are_named():
     assert health == {}  # problems() alone saves nothing
     checkup.check(db, NOW, dispatch=lambda *a: True)
     assert len(checkup._load(db, checkup.HEALTH_KEY, {})["problems"]) == 3
+
+
+def test_a_mac_that_is_off_while_chen_is_away_is_not_a_fault():
+    db = desk()
+    db.tables["enquiries"] = [{"id": 1, "status": "Queued", "updated_at": "2026-12-17T00:00:00+00:00"}]
+    db.tables["settings"].append({"key": "away", "value": json.dumps([{"who": "Chen", "from": "2026-12-15", "until": "2026-12-30"}])})
+    assert "mac_sender" not in {p["key"] for p in checkup.problems(db, NOW)}

@@ -17,8 +17,10 @@ export async function AwayBox() {
   const list = (Array.isArray(spells) ? spells : []).map((s, i) => ({ ...s, i })).filter((s) => s.until >= today);
   const now = list.filter((s) => s.from <= today);
   const tom = now.find((s) => s.who === "Tom");
+  const chen = now.find((s) => s.who === "Chen");
   const line = now.length
-    ? `${now.map((s) => `${s.who} away until ${day(s.until)}`).join(", ")}${tom ? ": new enquiries, follow-ups and the morning email wait" : ""}`
+    ? `${now.map((s) => `${s.who} away until ${day(s.until)}`).join(", ")}${tom ? ": new enquiries, follow-ups and the morning email wait"
+      : chen ? ": the Mac may be off, so site enquiries wait and catch up when it's back" : ""}`
     : list.length ? `Coming up: ${list.map((s) => `${s.who} away ${day(s.from)} to ${day(s.until)}`).join(", ")}` : "Going away? Let the agents know";
   return (
     <details className={`card away${tom ? " on" : ""}`} id="away">
@@ -26,7 +28,7 @@ export async function AwayBox() {
         <span className="away-icon" aria-hidden="true">{tom ? "🌴" : "✈️"}</span>
         <span className="away-line">{line}</span>
       </summary>
-      <p className="away-what">While Tom is away the agents start nothing new in his name: no first enquiries, no follow-ups, no morning email. They keep reading, filing and tracking, and drafts wait for his yes. When he&apos;s back it all picks up, and the first morning email covers the whole time away. Chen away changes nothing on its own.</p>
+      <p className="away-what">While Tom is away the agents start nothing new in his name: no first enquiries, no follow-ups, no morning email. They keep reading, filing and tracking, and drafts wait for his yes. When he&apos;s back it all picks up, and the first morning email covers the whole time away. Chen away: his Mac may be off, so enquiries on the listing sites wait in the queue, and when it&apos;s back on they go two at a time, oldest first, the missed evening site check runs, and a follow-up whose broker answered meanwhile isn&apos;t sent. Everything else runs in the cloud.</p>
       {list.length ? (
         <ul className="away-list">
           {list.map((s) => (

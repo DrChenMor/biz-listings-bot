@@ -8,7 +8,13 @@ cd "$(dirname "$0")" || exit 1
 mkdir -p logs
 exec >> logs/mac-check.log 2>&1
 echo
-echo "==== $(date '+%Y-%m-%d %H:%M') scheduled Mac check"
+echo "==== $(date '+%Y-%m-%d %H:%M') scheduled Mac check${CATCH_UP:+ (catching up: the last full check was over a day ago)}"
+# One at a time: the 8pm run and a catch-up started by the sender's pulse never overlap. A lock older than 4 hours is
+# left from a run that was cut off (the Mac shut down), so it's cleared.
+lock=logs/mac-check.lock
+if [ -d "$lock" ] && [ -z "$(find "$lock" -maxdepth 0 -mmin -240)" ]; then rmdir "$lock"; fi
+if ! mkdir "$lock" 2>/dev/null; then echo "another Mac check is running: skipped"; exit 0; fi
+trap 'rmdir "$lock" 2>/dev/null' EXIT
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
 # Keep the Mac awake while this runs, so closing the lid halfway doesn't leave it stuck.
 caffeinate -i -w $$ &
@@ -33,4 +39,5 @@ done
 .venv/bin/python -m bizbot seek --store sheet
 .venv/bin/python -m bizbot sync-db
 .venv/bin/python -m bizbot names
+date '+%Y-%m-%d %H:%M' > logs/mac-check.last  # read by agent-send-pulse.command to catch up after the Mac was off
 echo "==== $(date '+%H:%M') done"

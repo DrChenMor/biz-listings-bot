@@ -443,6 +443,17 @@ def test_a_follow_up_updates_the_deal_s_date_and_note(monkeypatch, outcome, note
     assert ("followed_up_on" in t) is (outcome.status == "Sent")
 
 
+def test_a_follow_up_that_waited_is_not_sent_once_the_broker_replied(monkeypatch):
+    # Away (17 Dec): the Mac was off, the follow-up waited, the broker answered meanwhile. It must not go when the Mac is back.
+    db = MemoryDatabase()
+    db.tables["tracking"].append({"business_id": BUSINESS["id"], "stage": "Approached", "approached_on": "2026-11-17", "followed_up_on": "2026-12-01"})
+    db.tables["mail"].append({"business_id": BUSINESS["id"], "incoming": True, "sent_at": "2026-12-12T02:00:00+00:00"})
+    enquiry = db.add("enquiries", {"business_id": BUSINESS["id"], "status": "Queued", "follow_ups": 2, "sent_at": "2026-12-01T02:00:00+00:00"})
+    monkeypatch.setattr(forms, "approach", lambda *a, **k: pytest.fail("a follow-up went to a broker who had replied"))
+    agent._send(db, None, enquiry, TEST_BUYER, live=True)
+    assert enquiry["status"] == "Replied" and "replied while this follow-up waited" in enquiry["detail"]
+
+
 @pytest.mark.parametrize("name, description, ref", [
     ("Shop", "Ref: 848", "848"),
     ("Shop", "Reference No. 7.1 here", "7.1"),

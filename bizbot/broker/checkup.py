@@ -9,6 +9,8 @@ import os
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from . import away
+
 HEALTH_KEY = "desk_health"
 TASKS_KEY = "dev_tasks"
 CODER_KEY = "coder"  # "on": Maia hands new dev tasks to the coder herself; otherwise Chen presses the button
@@ -59,7 +61,8 @@ def problems(db, now: datetime) -> list[dict]:
     perth = now.astimezone(PERTH)
     queued = db.rows("enquiries", status="eq.Queued", select="id,updated_at")
     old = [q for q in queued if (_at(q.get("updated_at")) or now) < now - timedelta(hours=2)]
-    if old and 10 <= perth.hour < 20:
+    # Chen away: his Mac is likely off, and the queue waits for it on purpose (it catches up when he's back).
+    if old and 10 <= perth.hour < 20 and not away.away_now(db, "Chen", now):
         found.append({"key": "mac_sender", "kind": "ops", "agent": "Sender",
                       "what": f"{len(old)} enquiries have waited over 2 hours to send: the Mac Sender may be asleep or off"})
     sending = [e for e in db.rows("enquiries", status="eq.Sending", select="id,updated_at") if (_at(e.get("updated_at")) or now) < now - timedelta(hours=1)]

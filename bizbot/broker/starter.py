@@ -11,6 +11,7 @@ Run with the reply reader. The log says only counts: the repository is public.
 from datetime import datetime, timezone
 
 from .followups import agent_can_send
+from . import away
 
 STARTABLE = ("Shortlist",)
 
@@ -19,6 +20,8 @@ def run(db, now: datetime | None = None) -> tuple[int, int]:
     """Returns (enquiries queued, tasks for Tom)."""
     now = now or datetime.now(timezone.utc)
     queued = asked = 0
+    if away.holding(db, now):
+        return 0, 0  # Tom is away: nothing new starts in his name until he's back (bizbot/broker/away.py)
     enquired = {e["business_id"] for e in db.rows("enquiries", select="business_id")}
     on_desk = None
     for review in db.rows("reviews", mark="eq.Interested"):

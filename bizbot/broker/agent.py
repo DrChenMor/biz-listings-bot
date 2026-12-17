@@ -133,6 +133,10 @@ def _send(db: Database, page, enquiry: dict, buyer: Buyer, live: bool) -> None:
     business = db.rows("businesses", id=f"eq.{enquiry['business_id']}")[0]
     follow_up = bool(enquiry.get("follow_ups"))
     own = enquiry.get("detail") == OWN_MESSAGE and bool((enquiry.get("message") or "").strip())
+    # A follow-up that waited (the Mac off, Chen away) and the broker answered meanwhile: never chase an answered email.
+    if follow_up and not own and (answered := _answered_since(db, enquiry)):
+        db.set_status(enquiry, "Replied", answered)
+        return
     if reason := _cannot_approach(business) or (None if own else _passed(db, business["id"]) if follow_up else _already_in_touch(db, business["id"])):
         db.set_status(enquiry, "Needs you", reason)
         return
@@ -230,6 +234,15 @@ def _passed(db: Database, business_id: str) -> str:
         return "Passed on or archived, so the agent didn't follow up."
     if tracking.get("stage") and tracking["stage"] not in FIRST_STAGES:
         return f"Already at {tracking['stage']}, so no follow-up was needed."
+    return ""
+
+
+def _answered_since(db: Database, enquiry: dict) -> str:
+    """The broker wrote since the last approach (the enquiry's last send, or the deal's last approach or follow-up)."""
+    tracking = (db.rows("tracking", business_id=f"eq.{enquiry['business_id']}") or [{}])[0]
+    last = max(filter(None, [str(x)[:10] for x in (enquiry.get("sent_at"), tracking.get("approached_on"), tracking.get("followed_up_on"))]), default="")
+    if last and db.rows("mail", business_id=f"eq.{enquiry['business_id']}", incoming="eq.true", sent_at=f"gte.{last}", limit="1"):
+        return "The broker replied while this follow-up waited to go, so the agent didn't send it."
     return ""
 
 

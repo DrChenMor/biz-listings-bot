@@ -11,7 +11,7 @@ Run with the reply reader. The log says only counts: the repository is public.
 """
 from datetime import date, datetime, timedelta, timezone
 
-from . import forms
+from . import away, forms
 
 FOLLOW_UP_DAYS = (5, 12, 20)  # the same as FOLLOW_UP_DAYS in web/lib/steps.ts
 MIN_GAP_DAYS = 4
@@ -22,6 +22,8 @@ def run(db, now: datetime | None = None) -> tuple[int, int]:
     now = now or datetime.now(timezone.utc)
     today = now.date()
     queued = handed = 0
+    if away.holding(db, now):
+        return 0, 0  # Tom is away: nothing new starts in his name until he's back (bizbot/broker/away.py)
     tracked = db.rows("tracking", stage="eq.Approached", archived_at="is.null")
     enquiries = {e["business_id"]: e for e in db.rows("enquiries")}
 
