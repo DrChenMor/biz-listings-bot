@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { dial, phones } from "@/lib/phone";
 import { addContact, linkUnmatched, removeContact } from "@/lib/actions";
 import { suggestBusinesses } from "@/lib/suggest";
 import { db, when } from "@/lib/db";
@@ -41,7 +42,7 @@ export async function ContactsCard({ id, name, listed }: { id: string; name: str
         <form action={removeContact} className="item contactrow" key={c.id}>
           <input type="hidden" name="id" value={id} /><input type="hidden" name="contact" value={c.id} />
           <span><span className="ltitle">{c.name || c.email || c.phone}</span>
-            <span className="lsub">{[c.role, c.email].filter(Boolean).join(" · ")}{c.phone ? <> · <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}>{c.phone}</a></> : null}</span></span>
+            <span className="lsub">{[c.role, c.email].filter(Boolean).join(" · ")}{phones(c.phone).map((n) => <span key={n}> · <a href={`tel:${dial(n)}`}>{n}</a></span>)}{c.phone && !phones(c.phone).length ? <> · {c.phone}</> : null}</span></span>
           <button type="submit" className="plain danger" aria-label={`Remove ${c.name || c.email || c.phone}`}>Remove</button>
         </form>
       ))}

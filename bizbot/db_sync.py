@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 import httpx
 from rapidfuzz import fuzz, process
 
+from . import phone
 from .config import Config
 from .health import HEALTH
 from .seek import SEEK
@@ -260,13 +261,13 @@ def sale_row(cfg: Config, r: dict, source: str) -> dict:
         "route": seller_route(seller),
         "tags": _some([f"On {site}", r.get("established") and f"Est. {r['established']}", r.get("sale_reason")]),
         "seller": seller,
-        "phone": r.get("broker_phone"),
+        "phone": phone.tidy(r.get("broker_phone")),
         "url": r.get("url"),
         "description": r.get("description"),
         "facts": _facts(r, site, [
             ("Asking price", r.get("price_text"), site), ("Turnover", _dollars(r.get("turnover_aud")), "Read from the listing text"),
             ("Profit", _dollars(_believable_profit(r)), "Read from the listing text"), ("Where", where, site), ("Seller", seller, site),
-            ("Phone", r.get("broker_phone"), site), ("Established", r.get("established"), "Read from the listing text"),
+            ("Phone", phone.tidy(r.get("broker_phone")), site), ("Established", r.get("established"), "Read from the listing text"),
             ("Reason for sale", r.get("sale_reason"), "Read from the listing text"),
         ]),
     }
@@ -293,7 +294,7 @@ def seek_row(r: dict) -> dict:
         "route": {"PrivateSeller": "Private seller", "Franchisor": "Franchisor"}.get(r.get("advertiser_type"), "Via broker"),
         "tags": _some(["On SEEK Business", r.get("advertiser_type")]),
         "seller": seller,
-        "phone": r.get("phones"),
+        "phone": phone.tidy(r.get("phones")),
         "url": r.get("url"),
         "description": r.get("description") or r.get("summary"),
         "facts": _facts(r, "SEEK Business", [
@@ -324,7 +325,7 @@ def practice_row(cfg: Config, r: dict) -> dict:
         "route": "Needs a pharmacist" if sector == "Pharmacy" else "Not scored yet",
         "tags": _some([r.get("main_service"), people and f"{people} practitioners", r.get("email") and "Email listed"]),
         "seller": r.get("owner"),
-        "phone": r.get("phone"),
+        "phone": phone.tidy(r.get("phone")),
         "email": r.get("email"),
         "website": r.get("website"),
         "address": r.get("address"),

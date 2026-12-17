@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from bs4 import BeautifulSoup
 
 from .. import extract
+from .. import phone as phones
 from ..config import Config
 from ..http import PoliteClient, Unavailable
 
@@ -91,7 +92,10 @@ def parse_listing(html: str, cfg: Config) -> dict | None:
     state_on_site = _labelled(page, "Status")
     description_el = page.find(attrs={"itemprop": "description"})
     description = description_el.get_text("\n", strip=True) if description_el else ""
-    phone = page.select_one(".view-agent-mobile-btn[data-react-props]")
+    # The page has two of these buttons, and one can hold a broken number: "705 913" for "0411 705 913", or "125 383 628"
+    # (no phone at all) for "0427 240 984". The one holding a whole Australian number wins.
+    phone = max(page.select(".view-agent-mobile-btn[data-react-props]"),
+                key=lambda b: (phones.one(_phone(b)) is not None, len(re.sub(r"\D", "", _phone(b)))), default=None)
 
     text = "\n".join([title, description])
     profit_aud, profit_type = extract.profit(text)

@@ -1,5 +1,6 @@
 "use server";
 
+import { tidyPhone } from "./phone";
 import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -449,7 +450,9 @@ export async function addContact(form: FormData): Promise<void> {
   const who = await requireUser();
   const id = String(form.get("id"));
   const email = emailOf(form.get("email"));
-  const phone = String(form.get("phone") ?? "").replace(/[^\d+() ]/g, "").trim().slice(0, 30) || null;
+  // In Australian format (0411 705 913, (08) 9315 2700); a number from abroad is kept as typed.
+  const typed = String(form.get("phone") ?? "").replace(/[^\d+() ;]/g, "").trim().slice(0, 60);
+  const phone = tidyPhone(typed) ?? (typed || null);
   if (email || phone) {
     const role = ["Seller", "Broker", "Other"].includes(String(form.get("role"))) ? String(form.get("role")) : "Other";
     const row = { business_id: id, email, phone, name: words(form.get("name")), role, added_by: who };

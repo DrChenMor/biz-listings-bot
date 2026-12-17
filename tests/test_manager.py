@@ -84,4 +84,4 @@ def test_the_broker_from_the_ad_and_toms_contact_note_become_contacts_once():
     assert manager.contacts_from_ads(db) == 1, "the ad's broker; Martin is already there by his number"
     assert manager.contacts_from_ads(db) == 0, "once"
     added = [c for c in db.tables["contacts"] if c.get("added_by")]
-    assert [(c["name"], c["phone"]) for c in added] == [("Gold Coast Business Brokers", "0756196863")]
+    assert [(c["name"], c["phone"]) for c in added] == [("Gold Coast Business Brokers", "(07) 5619 6863")]

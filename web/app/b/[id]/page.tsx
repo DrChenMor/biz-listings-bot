@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { dial, phones } from "@/lib/phone";
 import { notFound } from "next/navigation";
 import { AgentCard } from "@/components/agent-card";
 import { DocSummary } from "@/components/doc-summary";
@@ -79,7 +80,7 @@ export default async function BusinessPage({ params, searchParams }: {
           <span className="actions"><span className={routeClass(b.route)}>{b.route}</span><ReviewMark key={mark} id={b.id} mark={mark} name={name} /></span>
         </div>
         <div className="actions">
-          {b.phone ? <a className="btn primary" href={`tel:${b.phone.split(";")[0].replace(/[^+\d]/g, "")}`}>Call {b.phone.split(";")[0]}</a> : null}
+          {phones(b.phone)[0] ? <a className="btn primary" href={`tel:${dial(phones(b.phone)[0])}`}>Call {phones(b.phone)[0]}</a> : null}
           {b.url ? <a className="btn" href={b.url} target="_blank" rel="noreferrer">Original listing</a> : null}
           {b.map_url ? <a className="btn" href={b.map_url} target="_blank" rel="noreferrer">Map</a> : null}
         </div>

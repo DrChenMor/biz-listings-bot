@@ -16,7 +16,7 @@ import logging
 import re
 from datetime import datetime, timedelta, timezone
 
-from .. import gemini
+from .. import gemini, phone
 from ..budget import BudgetBlocked
 
 log = logging.getLogger(__name__)
@@ -81,13 +81,15 @@ def contacts_from_ads(db) -> int:
         known = have.setdefault(bid, [])
         found = []
         ad = ads.get(bid) or {}
-        if ad.get("phone") or ad.get("email"):
-            found.append({"name": (ad.get("seller") or "The broker")[:80], "phone": (ad.get("phone") or "").strip() or None,
+        if phone.tidy(ad.get("phone")) or ad.get("email"):
+            found.append({"name": (ad.get("seller") or "The broker")[:80], "phone": phone.tidy(ad.get("phone")),
                           "email": (ad.get("email") or "").strip().lower() or None, "added_by": "From the ad"})
         note = TOMS_CONTACT.search(t.get("status_note") or "")
         if note:
-            found.append({"name": note.group(1).strip(), "phone": note.group(2).strip(), "email": None, "added_by": "From Tom's note"})
+            found.append({"name": note.group(1).strip(), "phone": phone.tidy(note.group(2)), "email": None, "added_by": "From Tom's note"})
         for c in found:
+            if not (c["phone"] or c["email"]):
+                continue  # a number too broken to call, and no email: nothing to save
             same = any((c["email"] and (k.get("email") or "").lower() == c["email"]) or (c["phone"] and _digits(k.get("phone")) == _digits(c["phone"]))
                        for k in known)
             if same:
