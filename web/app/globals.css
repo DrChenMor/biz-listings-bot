@@ -1180,3 +1180,13 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
   .tb-gname { font-size: 15px; }
   .tb-group > .tb-list { padding: 0 6px 6px; }
 }
+/* The columns shrink to fit inside the stage blocks (the days pill spilled past the edge on narrower screens). The
+   header's padding matches a row's offset inside its block, so the column titles line up. */
+@media (min-width: 961px) {
+  .qhead, .qrow { grid-template-columns: minmax(0, 2.3fr) minmax(120px, 168px) minmax(0, 2fr) 84px 108px; column-gap: 12px; }
+  .qlist:has(.qband) .qhead { padding-left: 43px; padding-right: 37px; }
+  .qlast { justify-self: start; }
+  .qhead > span { white-space: nowrap; }
+  .qdays.none { white-space: normal; line-height: 1.3; }
+  .qact .qbtn { padding: 4px 10px; }
+}
