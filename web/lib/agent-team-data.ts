@@ -3,7 +3,7 @@
 export const TEAM: { name: string; icon: string; job: string; brain: "cheap" | "strong" | "deep" | "none"; reads: string; asks: string; helper?: string;
   when: string; logs?: string }[] = [
   { name: "Maia", when: "In the cloud, every 30 minutes, and right away when you ask her or change a stage, a note or a task",  icon: "👑", helper: "Maia", brain: "cheap",
-    job: "The general manager. She watches the whole desk: one open task per question, your next step always on your list, and your own moves followed up (move a deal to Passed and the pass email is written for your yes). Ask her anything about the desk on Today, give her a standing order, or ask her to get an agent to do something: she hands it to the right one.",
+    job: "The general manager. She watches the whole desk: one open task per question, your next step always on your list, and your own moves followed up (move a deal to Passed and the pass email is written for your yes). Ask her anything about the desk in the Ask Maia chat on the dashboard (her answers come as short lists, the business names in bold), give her a standing order, or ask her to get an agent to do something: she hands it to the right one. Her orb swirls while she works on your question.",
     reads: "The desk: every deal's stage, note and tasks. Only your questions use AI.", asks: "Never guesses: what only you can do goes on your list." },
   { name: "Mail sorter", when: "In the cloud, every 30 minutes",  icon: "📬", helper: "Mail sorter", brain: "cheap",
     job: "Checks each broker email is about the deal it was filed under. One broker writes about many listings, so it moves an email to the right deal or sets it aside.",
@@ -33,7 +33,7 @@ export const TEAM: { name: string; icon: string; job: string; brain: "cheap" | "
     reads: "Your notes, the seller's answers in the emails and the document summary.",
     asks: "For your notes after a meeting. Nothing goes into the worksheet until you press the button." },
   { name: "Deal tracker", when: "In the cloud, every 30 minutes, and right away when you change a stage or a note", logs: "Tracker",  icon: "🧭", helper: "Deal tracker", brain: "cheap",
-    job: "Keeps each deal's \"where we stand\" up to date, writes your next step as one clear line (who to call, the number, why), moves early stages on, and closes tasks that are no longer needed. Two stages follow facts, not its reading: NDA signed once you tick the NDA done, and Documents in only once real documents arrive.",
+    job: "Keeps each deal's \"where we stand\" up to date, writes your next step as one clear line (who to call, the number, why), moves early stages on, and closes tasks that are no longer needed. Two stages follow facts, not its reading: NDA signed once you tick the NDA done, and Documents in only once real documents arrive. It never closes your decisions (pass, meet, sign): those wait for you.",
     reads: "Only deals that changed since it last looked.", asks: "Never: it tidies, and writes down why." },
   { name: "Follow-ups", when: "In the cloud, every 30 minutes",  icon: "⏰", brain: "none",
     job: "Follows up a broker who hasn't answered: 5, 12 and 20 days after the approach, as a new enquiry on the listing's site. Each one updates the deal's date and note.",

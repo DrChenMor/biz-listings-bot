@@ -72,7 +72,7 @@ export const EDGES: MapEdge[] = [
   { from: "Sender", to: "Tom", what: "a form only you can finish" },
   { from: "Sites", to: "Sent check", what: "the site's copy of each enquiry" },
   { from: "Sent check", to: "Tom", what: "\"wrong listing text: send a correction?\"" },
-  { from: "Deal tracker", to: "Tom", what: "where each deal stands" },
+  { from: "Deal tracker", to: "Tom", what: "where each deal stands, and your next step: who to call, the number, why" },
   { from: "Deal tracker", to: "After-meeting agent", what: "meetings, with their time, at any stage" },
   { from: "After-meeting agent", to: "Tom", what: "\"how did it go?\" half an hour after, then the debrief" },
   { from: "Tom", to: "Coach", what: "your yes, no and edits" },
