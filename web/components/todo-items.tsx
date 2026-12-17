@@ -24,14 +24,17 @@ export async function todoItems(entries: { id: string; name: string; w: Waiting 
   }
   // The analyst's reviews, so a decision can be read and answered right in its card, without leaving the list.
   const deciding = [...new Set(entries.filter((e) => e.w.kind === "ask" && e.w.payload?.kind === "decide").map((e) => e.id))];
-  const [{ data: reviews }, { data: wheres }] = deciding.length
+  // Where each deal stands and its stage: the decision cards show it, and so does each business's heading on the list.
+  const ids = [...new Set(opts.withDeal ? entries.map((e) => e.id) : deciding)];
+  const [{ data: reviews }, { data: wheres }] = ids.length
     ? await Promise.all([
-      db().from("evaluations").select("business_id, analysis").in("business_id", deciding),
-      db().from("tracking").select("business_id, where_now").in("business_id", deciding),
+      deciding.length ? db().from("evaluations").select("business_id, analysis").in("business_id", deciding) : Promise.resolve({ data: [] }),
+      db().from("tracking").select("business_id, where_now, stage").in("business_id", ids),
     ])
     : [{ data: [] }, { data: [] }];
   const reviewOf = new Map((reviews ?? []).filter((r) => r.analysis).map((r) => [r.business_id as string, r.analysis as Review]));
   const whereOf = new Map((wheres ?? []).map((t) => [t.business_id as string, t.where_now as string | null]));
+  const stageOf = new Map((wheres ?? []).map((t) => [t.business_id as string, t.stage as string | null]));
   return entries.map(({ id, name, w }) => {
     const href = link(id);
     const thread = (w.kind === "docs" || w.kind === "reply") && w.thread ? followUpLink(name, [], w.thread) : null;
@@ -40,7 +43,7 @@ export async function todoItems(entries: { id: string; name: string; w: Waiting 
       uid: `${id}|${w.key}`,
       ref: { id, key: w.key, kind: w.kind, agentKind: meta.agentKind, title: meta.title, at: w.at },
       meta, ago: ago(w.at, now),
-      deal: opts.withDeal ? { name, href: `${href}#actions` } : null,
+      deal: opts.withDeal ? { id, name, href: `${href}#actions`, stage: stageOf.get(id) ?? null, where: (whereOf.get(id) ?? "").replace(/ Tom next: .*$/, "") || null } : null,
       detail: (
         <>
         {w.kind === "ask" && w.payload?.kind === "decide" && reviewOf.has(id) ? <ReviewBlock review={reviewOf.get(id)!} where={whereOf.get(id)} /> : null}

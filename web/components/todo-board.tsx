@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { todoClose, todoReopen, todoSeen, type TodoRef } from "@/lib/todo-actions";
 import { GROUPS, type Group, type TodoMeta } from "@/lib/todo-meta";
+import { tone } from "@/lib/stage-look";
+import { Info } from "./info";
 
 export type TodoItem = {
   uid: string; ref: TodoRef; meta: TodoMeta; ago: string;
-  deal: { name: string; href: string } | null;
+  deal: { id?: string; name: string; href: string; stage?: string | null; where?: string | null } | null;
   /** The task's own buttons and links (the agent's email, the form signer, Gmail), rendered on the server. */
   detail: ReactNode;
   /** Open when the page loads: the daily review when there's something in it, or the first decision. */
@@ -27,6 +29,13 @@ const BADGE: Record<string, string> = {
   email: "M4 6h16v12H4z M4 7l8 6 8-6",
 };
 
+// The folded line's breakdown, in plain words.
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const SAY: Record<Group, (n: number) => string> = {
+  daily: () => "the daily review", decide: (n) => plural(n, "decision", "decisions"), email: (n) => plural(n, "email to approve", "emails to approve"),
+  sign: (n) => `${n} to sign`, read: (n) => `${n} to read`, reply: (n) => plural(n, "reply or follow-up", "replies and follow-ups"), other: (n) => plural(n, "other task", "other tasks"),
+};
+
 const CHECK_MS = 420;
 const LEAVE_MS = 380;
 
@@ -34,9 +43,18 @@ const LEAVE_MS = 380;
  * The To do list: one card per task, closed to a single line, opened with a tap. The tick ticks, the card slides away,
  * and Undo brings it back. Every open, link, tick, Not needed and Undo goes to the learning log.
  */
-export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
+export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, foldable = false }: {
   items: TodoItem[]; doneToday?: number; empty: string; showFilters?: boolean;
+  /** The dashboard's list: one line until Tom opens it, and it stays the way he left it (Tom, 17 Dec). */
+  foldable?: boolean;
 }) {
+  const [unfolded, setUnfolded] = useState(!foldable);
+  useEffect(() => {
+    if (foldable && (localStorage.getItem("todo-open") === "1" || window.location.hash === "#todo")) setUnfolded(true);
+  }, [foldable]);
+  function fold() {
+    setUnfolded((u) => { localStorage.setItem("todo-open", u ? "0" : "1"); return !u; });
+  }
   const [filter, setFilter] = useState<Group | "all">("all");
   const [open, setOpen] = useState<Set<string>>(() => new Set((items.some((i) => i.startOpen) ? items.filter((i) => i.startOpen) : items.filter((i) => i.meta.check === "none" && i.meta.group !== "daily").slice(0, 1)).map((i) => i.uid)));
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -55,6 +73,18 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
     return c;
   }, [live]);
   const shown = live.filter((i) => filter === "all" || i.meta.group === filter);
+  // One card a business, its tasks inside, in the order its first task comes (Tom, 17 Dec). The every-day review and
+  // tasks with no business stand alone.
+  const groups = (() => {
+    const out: { key: string; deal: TodoItem["deal"]; items: TodoItem[] }[] = [];
+    const at = new Map<string, number>();
+    for (const item of shown) {
+      const key = item.deal ? `d:${item.deal.id ?? item.deal.href}` : `t:${item.uid}`;
+      if (at.has(key)) out[at.get(key)!].items.push(item);
+      else { at.set(key, out.length); out.push({ key, deal: item.deal, items: [item] }); }
+    }
+    return out;
+  })();
   useEffect(() => { if (filter !== "all" && !counts.get(filter)) setFilter("all"); }, [counts, filter]);
 
   const add = (set: Set<string>, uid: string) => new Set(set).add(uid);
@@ -104,41 +134,12 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
   }
 
   const done = doneToday + doneHere;
+  const businesses = new Set(live.map((i) => i.deal?.id ?? i.deal?.href).filter(Boolean)).size;
+  const breakdown = GROUPS.filter((g) => counts.get(g.group)).map((g) => SAY[g.group](counts.get(g.group)!)).join(" · ");
   const total = live.length + done;
   const share = total ? done / total : 1;
 
-  return (
-    <div className="tb">
-      <div className="tb-head">
-        <div className="tb-ring" aria-label={`${done} done today`} title={`${done} done today`}>
-          <svg viewBox="0 0 44 44" aria-hidden="true">
-            <circle cx="22" cy="22" r="18" className="tb-ring-bg" />
-            <circle cx="22" cy="22" r="18" className="tb-ring-fg" style={{ strokeDashoffset: 113.1 * (1 - share) }} />
-          </svg>
-          <span>{live.length}</span>
-        </div>
-        <div className="tb-headtext">
-          <span className="tb-count">{live.length ? `${live.length} to do` : "All clear"}</span>
-          <span className="lsub">{done ? `${done} done today. ` : ""}The agent asks before every email it sends, and learns from each answer.</span>
-        </div>
-      </div>
-
-      {showFilters && live.length > 3 ? (
-        <div className="tb-filters" role="tablist" aria-label="Show">
-          <button type="button" role="tab" aria-selected={filter === "all"} className={`tb-pill${filter === "all" ? " on" : ""}`} onClick={() => setFilter("all")}>
-            All<span className="n">{live.length}</span>
-          </button>
-          {GROUPS.filter((g) => counts.get(g.group)).map((g) => (
-            <button key={g.group} type="button" role="tab" aria-selected={filter === g.group} className={`tb-pill${filter === g.group ? " on" : ""}`} onClick={() => setFilter(g.group)}>
-              {g.label}<span className="n">{counts.get(g.group)}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      {shown.length ? (
-        <ul className="tb-list">
-          {shown.map((item, i) => {
+  const renderItem = (item: TodoItem, i: number, inGroup: boolean) => {
             const m = item.meta;
             const isOpen = open.has(item.uid);
             const cls = ["tb-item", `t-${m.tone}`, isOpen ? "open" : "", checked.has(item.uid) ? "checked" : "", leaving.has(item.uid) ? "leaving" : ""].join(" ");
@@ -162,7 +163,7 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
                       <span className="tb-meta">
                         <span className="tb-tag">{m.tag}</span>
                         {m.verdict ? <span className={`tb-tag t-${m.verdict.tone}`}>{m.verdict.text}</span> : null}
-                        {item.deal ? <Link className="tb-deal" href={item.deal.href} onClick={(e) => e.stopPropagation()}>{item.deal.name}</Link> : null}
+                        {item.deal && !inGroup ? <Link className="tb-deal" href={item.deal.href} onClick={(e) => e.stopPropagation()}>{item.deal.name}</Link> : null}
                         {item.ago ? <span className="tb-ago">{item.ago}</span> : null}
                       </span>
                       {m.sub ? <span className="tb-sub">{m.sub}</span> : null}
@@ -223,7 +224,74 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
                 </div>
               </li>
             );
-          })}
+  };
+
+  return (
+    <div className={`tb${unfolded ? " open" : ""}`}>
+      {foldable ? (
+        <button type="button" className="tb-fold" onClick={fold} aria-expanded={unfolded} aria-controls="todo-list">
+      <div className="tb-head">
+        <div className="tb-ring" aria-label={`${done} done today`} title={`${done} done today`}>
+          <svg viewBox="0 0 44 44" aria-hidden="true">
+            <circle cx="22" cy="22" r="18" className="tb-ring-bg" />
+            <circle cx="22" cy="22" r="18" className="tb-ring-fg" style={{ strokeDashoffset: 113.1 * (1 - share) }} />
+          </svg>
+          <span>{live.length}</span>
+        </div>
+        <div className="tb-headtext">
+          <span className="tb-count">{live.length ? `To do: ${live.length} ${live.length === 1 ? "task" : "tasks"}${businesses > 1 ? ` on ${businesses} businesses` : ""}` : "All clear"}</span>
+          {foldable ? (
+            <span className="tb-breakdown">{live.length ? breakdown : ""}{done ? `${live.length ? ". " : ""}${done} done today` : ""}</span>
+          ) : <span className="lsub">{done ? `${done} done today. ` : ""}The agent asks before every email it sends, and learns from each answer.</span>}
+        </div>
+      </div>
+          <span className="tb-fold-btn">{unfolded ? "Close" : "Open"}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></span>
+        </button>
+      ) : (
+      <div className="tb-head">
+        <div className="tb-ring" aria-label={`${done} done today`} title={`${done} done today`}>
+          <svg viewBox="0 0 44 44" aria-hidden="true">
+            <circle cx="22" cy="22" r="18" className="tb-ring-bg" />
+            <circle cx="22" cy="22" r="18" className="tb-ring-fg" style={{ strokeDashoffset: 113.1 * (1 - share) }} />
+          </svg>
+          <span>{live.length}</span>
+        </div>
+        <div className="tb-headtext">
+          <span className="tb-count">{live.length ? `To do: ${live.length} ${live.length === 1 ? "task" : "tasks"}${businesses > 1 ? ` on ${businesses} businesses` : ""}` : "All clear"}</span>
+          {foldable ? (
+            <span className="tb-breakdown">{live.length ? breakdown : ""}{done ? `${live.length ? ". " : ""}${done} done today` : ""}</span>
+          ) : <span className="lsub">{done ? `${done} done today. ` : ""}The agent asks before every email it sends, and learns from each answer.</span>}
+        </div>
+      </div>
+      )}
+
+      {unfolded ? <div id="todo-list">
+      {showFilters && live.length > 3 ? (
+        <div className="tb-filters" role="tablist" aria-label="Show">
+          <button type="button" role="tab" aria-selected={filter === "all"} className={`tb-pill${filter === "all" ? " on" : ""}`} onClick={() => setFilter("all")}>
+            All<span className="n">{live.length}</span>
+          </button>
+          {GROUPS.filter((g) => counts.get(g.group)).map((g) => (
+            <button key={g.group} type="button" role="tab" aria-selected={filter === g.group} className={`tb-pill${filter === g.group ? " on" : ""}`} onClick={() => setFilter(g.group)}>
+              {g.label}<span className="n">{counts.get(g.group)}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {shown.length ? (
+        <ul className="tb-list">
+          {groups.map((g, gi) => g.deal ? (
+            <li key={g.key} className="tb-group" style={{ "--i": Math.min(gi, 12), "--tone": tone(g.deal.stage) } as React.CSSProperties}>
+              <div className="tb-ghead">
+                <Link className="tb-gname" href={g.deal.href}>{g.deal.name}</Link>
+                {g.deal.stage ? <span className="tb-gstage">{g.deal.stage}</span> : null}
+                <span className="tb-gcount">{g.items.length === 1 ? "1 task" : `${g.items.length} tasks`}</span>
+                {g.deal.where ? <Info text={g.deal.where} label={`Where ${g.deal.name} stands`} /> : null}
+              </div>
+              <ul className="tb-list">{g.items.map((item, i) => renderItem(item, i, true))}</ul>
+            </li>
+          ) : renderItem(g.items[0], gi, false))}
         </ul>
       ) : (
         <div className="tb-empty">
@@ -233,6 +301,8 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true }: {
           {live.length ? null : <span className="tb-confetti" aria-hidden="true">{Array.from({ length: 10 }, (_, k) => <i key={k} style={{ "--k": k } as React.CSSProperties} />)}</span>}
         </div>
       )}
+
+      </div> : null}
 
       {toast ? (
         <div className="tb-toast" role="status" key={toast.item.uid}>

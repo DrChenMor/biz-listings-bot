@@ -899,6 +899,12 @@ export async function afterAgentDone(id: string, actionId: number): Promise<numb
   const who = await requireUser();
   const { data: act } = await db().from("actions").select("payload").eq("id", actionId).eq("business_id", id).maybeSingle();
   const p = (act?.payload ?? {}) as { kind?: string; day?: string; time?: string | null; event_title?: string; deal?: string };
+  // The NDA is signed: the deal is at NDA signed now, not when an agent next reads the emails (National Edtech, 17 Dec).
+  if (p.kind === "nda") {
+    const { data: t } = await db().from("tracking").select("stage").eq("business_id", id).maybeSingle();
+    if (t && STAGES.indexOf(t.stage) < STAGES.indexOf("NDA signed") && t.stage !== PASSED) await moveTo(id, "NDA signed", who);
+    return null;
+  }
   if (p.kind === "not_available") {
     await moveTo(id, PASSED, who);
     return decisionEmail(id, "gone");

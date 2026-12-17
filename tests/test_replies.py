@@ -35,7 +35,7 @@ def matches(value, test: str) -> bool:
 class FakeDb:
     def __init__(self):
         self.tables = {"settings": [], "enquiries": [], "agent_emails": [], "mail": [], "tracking": [], "actions": [], "drafts": [], "activity": [],
-                       "agent_lessons": [], "link_saves": [], "businesses": [], "todo_events": [], "evaluations": [], "templates": [], "agent_rules": [], "meeting_notes": [], "debriefs": [], "reviews": [], "read_requests": []}
+                       "agent_lessons": [], "link_saves": [], "businesses": [], "todo_events": [], "evaluations": [], "templates": [], "agent_rules": [], "meeting_notes": [], "debriefs": [], "reviews": [], "read_requests": [], "contacts": []}
 
     def rows(self, table, **filters):
         tests = {k: v for k, v in filters.items() if k not in ("select", "order", "limit")}

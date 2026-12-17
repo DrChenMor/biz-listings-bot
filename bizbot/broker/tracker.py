@@ -6,6 +6,7 @@ the reply writer read what it wrote, so the team works from where the deal reall
 It only looks again when something changed (a new email, a task, a stage or note), so a quiet deal costs nothing.
 """
 import hashlib
+import re
 import logging
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
@@ -27,7 +28,10 @@ The stages, in order: {stages}.
 Answer with JSON only:
 {{"where": one or two short plain sentences: where the deal stands and what happens next,
  "waiting_on": "tom" (Tom needs to do or decide something) | "broker" | "seller" | "nobody",
- "tom_next": what Tom needs to do next in a few words, or "",
+ "tom_next": Tom's next task as one clear line for his to-do list, or "". Start with what he does (Call, Reply,
+ Sign, Send, Read, Book, Decide), say who by name with their number or email when it's a call or an email, and what it's
+ about, in at most 16 words. Like "Call Martin (BR) at (08) 6316 3090: ask if it's still available" or "Decide: move
+ it on to Deal analysis?". Never only a stage name, and never "Contact broker" without who and why,
  "stage": the stage the story shows the deal has reached (First meet means a meeting with the owner or seller, or a
  visit to the business, is booked for a set day or has happened. Asking for a meeting is not enough, and a call or
  catch-up with the broker alone is not a meeting with the owner),
@@ -79,6 +83,25 @@ def run(db, ask=gemini.ask, limit: int = 60) -> int:
     return looked
 
 
+NDA_FILE = re.compile(r"\bnda\b|non[- ]?disclosure|confidential(ity)? (agreement|deed|undertaking)", re.I)
+DOCUMENT_FILE = re.compile(r"\.(pdf|xlsx?|docx?|csv|pptx?)$", re.I)
+
+
+def nda_done(db, business_id: str) -> bool:
+    """Tom ticked an NDA task done: he signed it."""
+    return any((a.get("payload") or {}).get("kind") == "nda"
+               for a in db.rows("actions", business_id=f"eq.{business_id}", status="eq.done", select="payload"))
+
+
+def documents_here(db, business_id: str, facts: dict) -> bool:
+    """The broker's documents are in: the reader read the deal's folder, or an email from the broker came with files
+    other than the NDA."""
+    if db.rows("evaluations", business_id=f"eq.{business_id}", select="business_id"):
+        return True
+    names = [str(f.get("name") if isinstance(f, dict) else f) for m in facts["mail"] if m.get("incoming") for f in (m.get("attachments") or [])]
+    return any(DOCUMENT_FILE.search(n) and not NDA_FILE.search(n) for n in names)  # signature pictures don't count
+
+
 def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
     today = datetime.now(ZoneInfo("Australia/Perth")).date()
     answer = ask(db, "Deal tracker", gemini.READ, PROMPT.format(stages=", ".join(story.STAGES), today=today.isoformat()) + brain.rules(db, "Deal tracker") + "\n\n" + text,
@@ -86,7 +109,7 @@ def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
     now = datetime.now(timezone.utc).isoformat()
     tracking = facts["tracking"]
     where = gemini.no_dashes(str(answer.get("where") or ""))[:400]
-    tom_next = gemini.no_dashes(str(answer.get("tom_next") or ""))[:120]
+    tom_next = gemini.no_dashes(str(answer.get("tom_next") or ""))[:160]
     waiting = answer.get("waiting_on") if answer.get("waiting_on") in WAITING else "nobody"
     fields = {"where_now": where + (f" Tom next: {tom_next}." if tom_next and waiting == "tom" else ""),
               "waiting_on": waiting, "where_at": now}
@@ -112,6 +135,14 @@ def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
         shown = "First meet"
     if shown == "First meet" and not (answer.get("met_owner") or booked or tracking.get("meeting_on")):
         shown = None
+    # Two stages are facts, not a reading of the emails (Tom, 17 Dec). Documents in only once documents are here: the
+    # reader read the folder, or the broker attached files (Perth CBD Printing moved there when Tom only asked for the
+    # IM). NDA signed once Tom ticked the NDA done (National Edtech stayed at Approached after he signed).
+    nda = nda_done(db, business_id)
+    if shown == "Documents in" and not documents_here(db, business_id, facts):
+        shown = "NDA signed" if nda else None
+    if nda and story.stage_index(shown) < story.stage_index("NDA signed"):
+        shown = "NDA signed"
     if shown in AUTO_STAGES and story.stage_index(shown) > story.stage_index(tracking.get("stage")):
         fields["stage"] = shown
         db.log(business_id, f"Moved the deal to {shown}: {where}", agent="Tracker")

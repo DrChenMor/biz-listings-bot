@@ -170,7 +170,7 @@ def toms_next_steps(db, now: datetime) -> int:
         if db.rows("actions", business_id=f"eq.{business_id}", key=f"eq.{key}"):
             continue
         db.save("actions", {"business_id": business_id, "key": key, "kind": "ask", "status": "open", "proposed_by": "Agent",
-                            "title": step[:200], "detail": where[:500], "payload": {"kind": "next_step"}}, "business_id,key")
+                            "title": step.strip().rstrip(".")[:200], "detail": where[:500], "payload": {"kind": "next_step"}}, "business_id,key")
         db.log(business_id, f"Put your next step on your list: {step[:120]}", agent=AGENT)
         made += 1
     return made

@@ -3,6 +3,8 @@ import { StageSelect } from "@/components/stage-select";
 import { StatusNote } from "@/components/status-note";
 import { setStage } from "@/lib/actions";
 import { link, nameOf, PASSED, STAGES } from "@/lib/db";
+import { STAGE_MEANING, tone } from "@/lib/stage-look";
+import { Info } from "@/components/info";
 
 /** The fields the quick view needs. Pipeline passes whole rows; Today asks the database for just these. */
 export type QuickRow = {
@@ -12,13 +14,7 @@ export type QuickRow = {
   businesses: { id?: string; name: string; suburb?: string | null; category?: string | null; types?: string[] | null; status?: string | null };
 };
 
-/** One colour per stage, so a stage reads at a glance in the list and on Today. */
-const TONES: Record<string, string> = {
-  Shortlist: "#8a84a3", Approached: "#6c47ff", "NDA signed": "#c026d3", "Documents in": "#2f7bea", "First meet": "#0fa58a",
-  "Deal analysis": "#e67a22", "Deal bundle": "#e0407a", "Pitch / offer": "#c99700", "Term sheet": "#0891b2", "Due diligence": "#3459d4",
-  "Deal re-work": "#a0522d", "Deal closed": "#17863f", Completion: "#0d5f30", [PASSED]: "#9a94ad", Archived: "#9a94ad",
-};
-export const tone = (stage: string) => TONES[stage] ?? "#6c47ff";
+export { tone };
 
 /** Days since Tom last did something on the deal: the approach, the last follow-up, or his latest status note. */
 export const sinceContact = (r: { approached_on: string | null; followed_up_on: string | null; status_note_at?: string | null }) => {
@@ -52,8 +48,8 @@ export function QuickList({ rows, here, groups, follow, waiting, label = "Busine
         const inGroup = groups ? rows.filter((r) => group === "Archived" || r.stage === group) : rows;
         if (!inGroup.length) return null;
         return (
-          <div key={group} role="rowgroup" style={{ ["--tone" as string]: tone(group) }}>
-            {groups ? <div className="qgroup" role="row"><span role="columnheader"><i className="qdot" aria-hidden="true" />{group}<span className="qcount">{inGroup.length}</span></span></div> : null}
+          <div key={group} role="rowgroup" className={groups ? "qband" : undefined} style={{ ["--tone" as string]: tone(group) }}>
+            {groups ? <div className="qgroup" role="row"><span role="columnheader"><i className="qdot" aria-hidden="true" />{group}<span className="qcount">{inGroup.length}</span>{STAGE_MEANING[group] ? <Info text={STAGE_MEANING[group]} label={`What ${group} means`} /> : null}</span></div> : null}
             {inGroup.map((r) => {
               const b = r.businesses;
               const id = b.id ?? r.business_id;

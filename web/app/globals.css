@@ -1121,3 +1121,58 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .notright { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 .notright .input { flex: 1 1 220px; }
 .notright-line { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+
+/* Each pipeline stage is its own coloured block, so the stages stand apart (Tom, 17 Dec). */
+.qband { position: relative; background: color-mix(in srgb, var(--tone) 13%, #fff); border-top: 2px solid color-mix(in srgb, var(--tone) 45%, #fff); }
+.qband .qrow::before { display: none; }
+.qband::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--tone); }
+.qband .qgroup { color: color-mix(in srgb, var(--tone) 75%, #1b1530); padding-top: 16px; font-size: 15px; }
+.qband .qrow { margin: 0 10px 0 14px; padding-left: 14px; padding-right: 14px; background: #fff; border-top: 1px solid color-mix(in srgb, var(--tone) 12%, #fff); }
+.qband .qgroup + .qrow { border-radius: 12px 12px 0 0; }
+.qband .qrow:last-child { margin-bottom: 12px; border-radius: 0 0 12px 12px; }
+.qband .qgroup + .qrow:last-child { border-radius: 12px; }
+.qband .qrow:hover { background: color-mix(in srgb, var(--tone) 4%, #fff); }
+.qband .qcount { background: color-mix(in srgb, var(--tone) 18%, #fff); }
+
+/* ⓘ: a small explanation in plain words, on hover or tap. */
+.info { position: relative; display: inline-block; font-family: var(--font-body), sans-serif; font-weight: 400; }
+.info > summary { list-style: none; display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 999px; border: 1.5px solid currentColor;
+  color: var(--quiet); font-size: 11px; font-weight: 700; font-style: italic; font-family: Georgia, serif; line-height: 1; cursor: help; opacity: .75; }
+.info > summary::-webkit-details-marker { display: none; }
+.info > summary:hover, .info[open] > summary { opacity: 1; color: var(--accent); }
+.info-pop { position: absolute; z-index: 30; left: 50%; top: calc(100% + 8px); width: max-content; max-width: 280px; padding: 9px 12px; border-radius: 10px;
+  background: var(--ink); color: #fff; font-size: 13px; font-weight: 400; line-height: 1.45; letter-spacing: 0; text-transform: none; white-space: normal;
+  transform: translateX(-50%); box-shadow: 0 14px 30px -14px rgba(27, 21, 48, .5); }
+
+/* The to-do list, one card a business: the name first, its tasks under it (Tom, 17 Dec). */
+.tb-group { list-style: none; border: 1px solid var(--line); border-radius: 18px; background: color-mix(in srgb, var(--tone) 5%, #fff); overflow: visible;
+  animation: tb-rise .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
+.tb-ghead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px 4px 16px; }
+.tb-gname { font-family: var(--font-display), sans-serif; font-weight: 700; font-size: 16px; color: var(--ink); text-decoration: none; }
+.tb-gname:hover { color: var(--accent); }
+.tb-gstage { padding: 1px 9px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 14%, #fff); color: color-mix(in srgb, var(--tone) 80%, #1b1530); font-size: 12px; font-weight: 650; }
+.tb-gcount { font-size: 12.5px; color: var(--quiet); }
+.tb-gwhere { margin: 0; padding: 0 16px 8px; font-size: 13px; color: var(--quiet); line-height: 1.45; }
+.tb-group > .tb-list { margin: 0; padding: 0 8px 8px; gap: 6px; }
+.tb-group .tb-card { border-radius: 13px; }
+
+/* Folded: the whole list as one line until Tom opens it. */
+.tb-fold { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tb-fold .tb-head { flex: 1; }
+.tb-fold-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 14px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 650; }
+.tb-fold-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; transition: transform .3s var(--ease); }
+.tb.open .tb-fold-btn { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+.tb.open .tb-fold-btn svg { transform: rotate(180deg); }
+.tb-breakdown { display: block; margin-top: 2px; font-size: 13px; color: var(--quiet); }
+.qtext .waitcount { align-self: flex-start; }
+.stageband { padding: 14px 14px 16px 18px; border-radius: 18px; background: color-mix(in srgb, var(--tone) 12%, #fff); border-left: 5px solid var(--tone); }
+.stageband > h2 { display: flex; align-items: center; gap: 8px; margin-top: 0; color: color-mix(in srgb, var(--tone) 75%, #1b1530); }
+.stageband .qcount { background: color-mix(in srgb, var(--tone) 18%, #fff); }
+@media (max-width: 640px) {
+  .tb-fold .tb-count { font-size: 17px; line-height: 1.25; }
+  .tb-fold { align-items: flex-start; }
+  .tb-fold-btn { margin-top: 4px; padding: 5px 11px; }
+  .tb-ghead { padding: 10px 12px 4px 13px; }
+  .tb-gname { font-size: 15px; }
+  .tb-group > .tb-list { padding: 0 6px 6px; }
+}

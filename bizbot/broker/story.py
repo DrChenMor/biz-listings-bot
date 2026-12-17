@@ -50,6 +50,11 @@ def tell(db, business_id: str, emails: int = 14) -> tuple[str, dict]:
         lines.append(f"Status note on the deal (by {tracking.get('status_note_by') or 'Tom'}, {str(tracking.get('status_note_at') or '')[:10]}): {tracking['status_note']}")
     if tracking.get("meeting_on"):
         lines.append(f"Meeting date on the desk: {tracking['meeting_on']}")
+    # The people, so a task can name who to call or write to, with the number (Tom, 17 Dec: "Contact broker BR").
+    people_here = db.rows("contacts", business_id=f"eq.{business_id}", select="name,role,phone,email", limit="6")
+    if people_here:
+        lines.append("People on this deal: " + "; ".join(", ".join(str(x) for x in (c.get("name"), c.get("role"), c.get("phone"), c.get("email")) if x)
+                                                       for c in people_here))
     if people:
         lines.append("What Tom and Chen did on the desk (newest first):")
         lines += [f"- {str(a.get('at') or '')[:10]} {a.get('who')}: {str(a.get('text') or '')[:160]}" for a in people]

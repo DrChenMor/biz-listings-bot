@@ -5,6 +5,8 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { StageSelect } from "@/components/stage-select";
 import { StatusNote } from "@/components/status-note";
 import { QuickList, QuickRow, tone } from "@/components/quick-list";
+import { STAGE_MEANING } from "@/lib/stage-look";
+import { Info } from "@/components/info";
 import { tomsFollowUps, waitingFor } from "@/lib/waiting-load";
 import { SaveButton } from "@/components/save-button";
 import { suggestBusinesses } from "@/lib/suggest";
@@ -241,8 +243,8 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
       {cards && groups.map((group) => {
         const inGroup = group === "Archived" ? shown : shown.filter((r) => r.stage === group);
         return inGroup.length ? (
-          <section key={group} className="stagesec">
-            <h2>{group} <span className="lsub">({inGroup.length})</span></h2>
+          <section key={group} className="stagesec stageband" style={{ ["--tone" as string]: tone(group) }}>
+            <h2><i className="qdot" aria-hidden="true" />{group} <span className="qcount">{inGroup.length}</span>{STAGE_MEANING[group] ? <Info text={STAGE_MEANING[group]} label={`What ${group} means`} /> : null}</h2>
             <div className="dcards">{inGroup.map((row) => <DealCard key={row.business_id} row={row} here={here} names={namesFor(row.business_id)} follow={followFor(row)} />)}</div>
           </section>
         ) : null;

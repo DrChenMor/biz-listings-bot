@@ -74,7 +74,7 @@ export default async function Dashboard() {
       ) : null}
       <section className="card todo" id="todo">
         <Suspense fallback={null}><Heartbeat /></Suspense>
-        <TodoBoard items={cards} doneToday={done} empty="Nothing needs you right now. The agent is on it." />
+        <TodoBoard items={cards} doneToday={done} foldable empty="Nothing needs you right now. The agent is on it." />
       </section>
       <Suspense fallback={null}><DeskBox /></Suspense>
       <Suspense fallback={null}><AgentStrip /></Suspense>

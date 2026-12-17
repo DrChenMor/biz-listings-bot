@@ -33,7 +33,7 @@ export const TEAM: { name: string; icon: string; job: string; brain: "cheap" | "
     reads: "Your notes, the seller's answers in the emails and the document summary.",
     asks: "For your notes after a meeting. Nothing goes into the worksheet until you press the button." },
   { name: "Deal tracker", when: "In the cloud, every 30 minutes, and right away when you change a stage or a note", logs: "Tracker",  icon: "🧭", helper: "Deal tracker", brain: "cheap",
-    job: "Keeps each deal's \"where we stand\" up to date and closes tasks that are no longer needed.",
+    job: "Keeps each deal's \"where we stand\" up to date, writes your next step as one clear line (who to call, the number, why), moves early stages on, and closes tasks that are no longer needed. Two stages follow facts, not its reading: NDA signed once you tick the NDA done, and Documents in only once real documents arrive.",
     reads: "Only deals that changed since it last looked.", asks: "Never: it tidies, and writes down why." },
   { name: "Follow-ups", when: "In the cloud, every 30 minutes",  icon: "⏰", brain: "none",
     job: "Follows up a broker who hasn't answered: 5, 12 and 20 days after the approach, as a new enquiry on the listing's site. Each one updates the deal's date and note.",

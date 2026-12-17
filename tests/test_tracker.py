@@ -147,3 +147,19 @@ def test_a_new_step_keeps_toms_line_under_it_and_notes_never_go_back():
     assert not story.set_note(db, "b", db.tables["tracking"][0], "Enquiry sent, waiting for broker", "2026-12-15T00:00:00+00:00", "Tracker", "2026-12-16T05:00:00+00:00")
     assert story.set_note(db, "b", db.tables["tracking"][0], "Broker sent the IM", "2026-12-17T00:00:00+00:00", "Tracker", "2026-12-17T01:00:00+00:00")
     assert db.tables["tracking"][0]["status_note"] == "Broker sent the IM · Tom, 14 Dec: spoke to BR"
+
+
+def test_documents_in_needs_documents_and_a_signed_nda_is_nda_signed():
+    # Tom, 17 Dec: Perth CBD Printing went to Documents in when he only asked for the IM; National Edtech stayed at
+    # Approached after he signed the NDA.
+    from bizbot.broker import tracker
+    db = FakeDb()
+    db.tables.setdefault("evaluations", [])
+    db.tables["actions"] = [{"business_id": "p", "status": "done", "payload": {"kind": "nda"}}]
+    facts = {"mail": [{"incoming": True, "attachments": [{"name": "image001.png"}, {"name": "Printing NDA.pdf"}]}]}
+    assert tracker.nda_done(db, "p") and not tracker.nda_done(db, "q")
+    assert not tracker.documents_here(db, "p", facts), "a signature picture and the NDA are not documents"
+    facts["mail"].append({"incoming": True, "attachments": [{"name": "Information Memorandum.pdf"}]})
+    assert tracker.documents_here(db, "p", facts)
+    db.tables["evaluations"].append({"business_id": "q"})
+    assert tracker.documents_here(db, "q", {"mail": []}), "the reader read the folder"
