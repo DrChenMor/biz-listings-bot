@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { askDesk } from "@/lib/actions";
+import { type ChatMessage, MaiaChat } from "./maia-chat";
 import { db, link } from "@/lib/db";
 import { nextCloudRun, parseAsks, receipt } from "@/lib/desk-asks";
 import { ago } from "@/lib/todo-meta";
@@ -28,42 +27,21 @@ export async function Heartbeat() {
   );
 }
 
-/** "Tell the agents" for the whole desk: questions, standing orders, or a task for one deal, each with its receipt. */
+/** Ask Maia for the whole desk: questions, standing orders, or a task for one deal, shown as a chat. */
 export async function DeskBox() {
   const now = Date.now();
   const { data } = await db().from("settings").select("value").eq("key", "desk_asks").maybeSingle();
-  const asks = parseAsks(data?.value).slice(-5).reverse();
+  const asks = parseAsks(data?.value).slice(-12);
   const ids = [...new Set(asks.flatMap((a) => a.deals ?? []))];
   const [{ data: names }, { data: shown }] = ids.length
     ? await Promise.all([db().from("businesses").select("id, name").in("id", ids), db().from("tracking").select("business_id, display_name").in("business_id", ids)])
     : [{ data: [] }, { data: [] }];
   const nameOf = (id: string) => shown?.find((t) => t.business_id === id)?.display_name || names?.find((b) => b.id === id)?.name || id;
-  return (
-    <section className="card deskbox" id="tell">
-      <h2>Ask Maia <span className="lsub inline">the agents&apos; manager</span></h2>
-      <p className="lsub">Maia runs the agent team. Ask her about the desk (&ldquo;list the Bonza deals&rdquo;), give a standing order (&ldquo;never follow up on weekends&rdquo;), or ask her to get an agent to do something (&ldquo;pass on T &amp; Z&rdquo;, &ldquo;read Photography&apos;s files again&rdquo;): she hands it to the right one.</p>
-      <form action={askDesk} className="actions tb-add">
-        <input className="input" name="text" maxLength={500} required placeholder="Maia, …" aria-label="Ask Maia" style={{ flex: "1 1 260px" }} />
-        <button type="submit" className="btn primary">Send</button>
-      </form>
-      {asks.length ? (
-        <ul className="deskasks">
-          {asks.map((a) => (
-            <li key={a.id} className={`deskask ${a.status}`}>
-              <span className="ltitle">{a.text}</span>
-              <span className="lsub">{a.by} · {ago(a.at, now)}</span>
-              <span className="deskanswer">{receipt(a, now)}</span>
-              {a.deals?.length ? (
-                <details className="deskdeals"><summary className="plain dark">Open the {a.deals.length} deal{a.deals.length === 1 ? "" : "s"}</summary>
-                  <span className="deskdeallinks">{a.deals.map((id) => <Link key={id} className="chip" href={link(id)}>{nameOf(id).slice(0, 60)}</Link>)}</span>
-                </details>
-              ) : null}
-              {a.status === "rule" ? <Link className="qbtn" href="/lessons">See the rules</Link> : null}
-              {a.status === "task" && a.business_id ? <Link className="qbtn" href={`${link(a.business_id)}#actions`}>Open the deal</Link> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </section>
-  );
+  const messages: ChatMessage[] = asks.map((a) => ({
+    id: a.id, text: a.text, by: a.by, ago: ago(a.at, now), answer: receipt(a, now), pending: a.status === "new", failed: a.status === "failed",
+    deals: (a.deals ?? []).map((id) => ({ id, name: nameOf(id).slice(0, 60), href: link(id) })),
+    link: a.status === "rule" ? { href: "/lessons", label: "See the rules" }
+      : a.status === "task" && a.business_id ? { href: `${link(a.business_id)}#actions`, label: "Open the deal" } : null,
+  }));
+  return <MaiaChat messages={messages} />;
 }
