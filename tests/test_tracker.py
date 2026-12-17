@@ -29,20 +29,24 @@ def test_the_story_cuts_quotes_and_signatures():
 
 def test_the_tracker_sees_tom_met_the_owner_and_closes_what_no_longer_fits():
     db = f45()
+    db.tables["actions"].append({"id": 10, "business_id": "seek:1", "status": "open", "proposed_by": "Agent",
+                                 "title": "Ask Kez for the P&L", "payload": {"kind": "next_step"}})
     prompts = []
 
     def ask(db_, helper, model, prompt, **kw):
         prompts.append(prompt)
         return {"where": "Tom met Kez on 7 Dec and is going over the numbers — then he decides.", "waiting_on": "tom",
                 "tom_next": "decide: deal bundle or pass", "stage": "First meet", "met_owner": True,
-                "stale": [{"id": 9, "why": "Tom already met the owner"}, {"id": 99, "why": "not a real task"}]}
+                "stale": [{"id": 9, "why": "Tom already met the owner"}, {"id": 10, "why": "Tom has the P&L"}, {"id": 99, "why": "not a real task"}]}
 
     assert tracker.run(db, ask) == 1
     t = db.tables["tracking"][0]
     assert t["stage"] == "First meet" and t["waiting_on"] == "tom" and "—" not in t["where_now"] and "Tom next: decide" in t["where_now"]
-    task = db.tables["actions"][0]
-    assert task["status"] == "skipped" and task["payload"]["closed_why"] == "Tom already met the owner"
-    assert db.tables["todo_events"][0]["detail"] == {"why": "Tom already met the owner", "by_agent": "Deal tracker"}
+    # Tom's decision stays his (T & Z, 16 Dec: closing it took his Pass button away); other old tasks close.
+    decision, old = db.tables["actions"][0], db.tables["actions"][1]
+    assert decision["status"] == "open"
+    assert old["status"] == "skipped" and old["payload"]["closed_why"] == "Tom has the P&L"
+    assert [e["detail"] for e in db.tables["todo_events"]] == [{"why": "Tom has the P&L", "by_agent": "Deal tracker"}]
     # Nothing changed since: it doesn't pay to look again.
     assert tracker.run(db, ask) == 0 and len(prompts) == 1
 

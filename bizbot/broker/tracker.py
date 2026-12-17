@@ -49,7 +49,7 @@ Answer with JSON only:
  "latest_needs_answer": true only if the latest email to Tom asks him something he hasn't answered yet (a "no problem,
  talk soon" or "thanks, let us know" needs no answer),
  "stale": [{{"id": task id, "why": short reason}}] for open tasks that no longer fit, such as asking Tom to answer an
- email he already answered, ask for documents he already has, or decide on meeting an owner he already met]}}
+ email he already answered, or ask for documents he already has. Never his decisions (pass, meet, sign)]}}
 No long dashes."""
 
 
@@ -85,6 +85,9 @@ def run(db, ask=gemini.ask, limit: int = 60) -> int:
 
 NDA_FILE = re.compile(r"\bnda\b|non[- ]?disclosure|confidential(ity)? (agreement|deed|undertaking)", re.I)
 DOCUMENT_FILE = re.compile(r"\.(pdf|xlsx?|docx?|csv|pptx?)$", re.I)
+
+
+TOMS_CALL = {"decide", "nda", "read_send", "not_available"}
 
 
 def nda_done(db, business_id: str) -> bool:
@@ -148,7 +151,9 @@ def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
         db.log(business_id, f"Moved the deal to {shown}: {where}", agent="Tracker")
 
     # Tasks that no longer fit close, with the reason, so the logs show what the agent thought.
-    open_ids = {a["id"]: a for a in facts["tasks"] if a.get("proposed_by") == "Agent"}
+    # Never Tom's decisions: the tracker closed T & Z's "pass on it?" as about "a different business" (16 Dec) and Tom
+    # was left with no Pass button. He answers those himself, or removes them with Not needed.
+    open_ids = {a["id"]: a for a in facts["tasks"] if a.get("proposed_by") == "Agent" and (a.get("payload") or {}).get("kind") not in TOMS_CALL}
     for s in answer.get("stale") or []:
         task = open_ids.get(int(s.get("id") or 0)) if str(s.get("id") or "").isdigit() else None
         if not task:

@@ -965,18 +965,34 @@ export async function decideDeal(form: FormData): Promise<void> {
   const id = String(form.get("id") || "");
   const choice = String(form.get("choice") || "");
   const why = String(form.get("note") || "").trim().slice(0, 300);
-  const { data: a } = await db().from("actions").select("id, title, payload, created_at, status").eq("id", Number(form.get("action"))).eq("business_id", id).maybeSingle();
-  if (!a || a.status !== "open" || !["meet", "bundle", "more", "pass"].includes(choice)) redirect(back(form, `${link(id)}#actions`));
+  if (!["meet", "bundle", "more", "pass"].includes(choice)) redirect(back(form, `${link(id)}#actions`));
+  // From the analyst's task, or straight from the review on the deal page (Tom, 17 Dec: "no option to pass and have it
+  // send the email" once the task was gone). Deciding from the review closes any decision task still open.
+  const actionId = Number(form.get("action") || 0);
+  const { data: a } = actionId
+    ? await db().from("actions").select("id, title, payload, created_at, status").eq("id", actionId).eq("business_id", id).maybeSingle()
+    : { data: null };
+  if (actionId && (!a || a.status !== "open")) redirect(back(form, `${link(id)}#actions`));
+  const { data: ev } = a ? { data: null } : await db().from("evaluations").select("analysis").eq("business_id", id).maybeSingle();
+  const review = (ev?.analysis ?? null) as { recommend?: string; missing?: string[] } | null;
   // followed: the website writes the email now, so the agents' run doesn't write a second one.
-  const payload = { ...(a.payload ?? {}), decision: choice, decided_note: why || null, followed: true };
-  const { error } = await db().from("actions").update({ status: "done", decided_by: who, decided_at: new Date().toISOString(), payload }).eq("id", a.id);
-  if (error) throw new Error(error.message);
-  await db().from("agent_lessons").insert({ business_id: id, kind: "continue", question: a.title, answer: choice === "meet" || choice === "bundle" ? "yes" : choice === "pass" ? "no" : "more",
+  const payload = { ...(a?.payload ?? { recommend: review?.recommend, missing: review?.missing }), decision: choice, decided_note: why || null, followed: true };
+  const decided = { status: "done", decided_by: who, decided_at: new Date().toISOString() };
+  if (a) {
+    const { error } = await db().from("actions").update({ ...decided, payload }).eq("id", a.id);
+    if (error) throw new Error(error.message);
+  } else {
+    const { data: open } = await db().from("actions").select("id, payload").eq("business_id", id).eq("status", "open");
+    for (const o of (open ?? []).filter((o) => (o.payload as { kind?: string } | null)?.kind === "decide"))
+      await db().from("actions").update({ ...decided, payload: { ...(o.payload as object), decision: choice, followed: true } }).eq("id", o.id);
+  }
+  const question = a?.title ?? "The agent's review on the deal page";
+  await db().from("agent_lessons").insert({ business_id: id, kind: "continue", question, answer: choice === "meet" || choice === "bundle" ? "yes" : choice === "pass" ? "no" : "more",
     note: [`The analyst said ${String(payload.recommend ?? "").replace("_", " ")}`, why].filter(Boolean).join(". "), decided_by: who });
-  const words = { meet: "Let's meet the owner", bundle: "Build the deal bundle", more: "Ask for more first", pass: "Not for us" }[choice];
+  const words = { meet: "Let's meet the owner", bundle: "Build the deal bundle", more: "Ask for more first", pass: "Pass and email the broker" }[choice];
   await note(id, who, `${words}${why ? ` (${why})` : ""}`);
-  await logTodo({ by: who, business_id: id, item_key: `ask:${a.id}`, item_kind: "ask", agent_kind: "decide", event: "decided", title: a.title,
-    detail: { choice, recommend: payload.recommend ?? null, why: why || null }, since: a.created_at });
+  await logTodo({ by: who, business_id: id, item_key: a ? `ask:${a.id}` : `review:${id}`, item_kind: "ask", agent_kind: "decide", event: "decided", title: question,
+    detail: { choice, recommend: payload.recommend ?? null, why: why || null }, since: a?.created_at });
   if (choice === "pass") await moveTo(id, PASSED, who);
   else if (choice === "bundle") await moveTo(id, "Deal bundle", who);
   // The email that goes with the decision, from Tom's own template, ready at once: it opens for Tom to send now.

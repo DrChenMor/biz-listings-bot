@@ -1,8 +1,8 @@
 import { type Review, ReviewBlock } from "./review-block";
 import { RefreshWhile } from "@/components/refresh-while";
 import { SaveButton } from "@/components/save-button";
-import { requestRead } from "@/lib/actions";
-import { db, Evaluation, when } from "@/lib/db";
+import { decideDeal, requestRead } from "@/lib/actions";
+import { db, Evaluation, link, PASSED, when } from "@/lib/db";
 
 function Points({ title, items }: { title: string; items: string[] }) {
   if (!items?.length) return null;
@@ -33,7 +33,7 @@ export async function DocSummary({ id, folder }: { id: string; folder: string | 
   const [{ data: row }, { data: asked }, { data: tracked }] = await Promise.all([
     db().from("evaluations").select("summary, analysis, at, filled, files").eq("business_id", id).maybeSingle(),
     db().from("read_requests").select("requested_by, requested_at").eq("business_id", id).maybeSingle(),
-    db().from("tracking").select("where_now").eq("business_id", id).maybeSingle(),
+    db().from("tracking").select("where_now, stage").eq("business_id", id).maybeSingle(),
   ]);
   const evaluation = row?.summary as Evaluation | undefined;
   const review = row?.analysis as Review | null | undefined;
@@ -50,6 +50,24 @@ export async function DocSummary({ id, folder }: { id: string; folder: string | 
         </>
       ) : null}
       {review ? <ReviewBlock review={review} where={tracked?.where_now} /> : null}
+      {review && tracked && tracked.stage !== PASSED ? (
+        // Tom decides right here, whatever happened to the task on his list (Tom, 17 Dec). Pass moves it to Passed and
+        // opens the email to the broker, ready to send.
+        <form action={decideDeal} className="decide review-decide">
+          <input type="hidden" name="id" value={id} /><input type="hidden" name="back" value={`${link(id)}#documents`} />
+          <input className="input" name="note" maxLength={300} placeholder="Anything to add? The agent learns from it (optional)" aria-label="Why" />
+          <span className="decide-buttons">
+            {(review.after_meeting
+              ? [["bundle", "Build the deal bundle"], ["more", "Ask for more first"], ["pass", "Pass and email the broker"]] as const
+              : [["meet", "Yes, let's meet"], ["more", "Ask for more first"], ["pass", "Pass and email the broker"]] as const).map(([value, label]) => (
+              <button key={value} type="submit" name="choice" value={value}
+                className={`btn decide-${value === "bundle" ? "meet" : value}${(review.recommend === "more_info" ? "more" : review.recommend) === value ? " suggested" : ""}`}>
+                {label}
+              </button>
+            ))}
+          </span>
+        </form>
+      ) : null}
       {evaluation ? (
         <>
           <p><b>{evaluation.verdict}.</b> {evaluation.headline}</p>

@@ -78,8 +78,8 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
           <input className="input" name="note" maxLength={300} placeholder="Anything to add? The agent learns from it (optional)" aria-label="Why" />
           <span className="decide-buttons">
             {(w.payload?.after_meeting
-              ? [["bundle", "Build the deal bundle"], ["more", "Ask for more first"], ["pass", "Not for us"]] as const
-              : [["meet", "Yes, let's meet"], ["more", "Ask for more first"], ["pass", "Not for us"]] as const).map(([value, label]) => (
+              ? [["bundle", "Build the deal bundle"], ["more", "Ask for more first"], ["pass", "Pass and email the broker"]] as const
+              : [["meet", "Yes, let's meet"], ["more", "Ask for more first"], ["pass", "Pass and email the broker"]] as const).map(([value, label]) => (
               <button key={value} type="submit" name="choice" value={value}
                 className={`btn decide-${value === "bundle" ? "meet" : value}${(w.payload?.recommend === "more_info" ? "more" : w.payload?.recommend) === value ? " suggested" : ""}`}>
                 {label}
