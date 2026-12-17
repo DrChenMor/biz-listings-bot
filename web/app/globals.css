@@ -1129,7 +1129,8 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .qband .qgroup { color: color-mix(in srgb, var(--tone) 75%, #1b1530); padding-top: 16px; font-size: 15px; }
 .qband .qrow { margin: 0 10px 0 14px; padding-left: 14px; padding-right: 14px; background: #fff; border-top: 1px solid color-mix(in srgb, var(--tone) 12%, #fff); }
 .qband .qgroup + .qrow { border-radius: 12px 12px 0 0; }
-.qband .qrow:last-child { margin-bottom: 12px; border-radius: 0 0 12px 12px; }
+.qband { padding-bottom: 12px; }
+.qband .qrow:last-child { border-radius: 0 0 12px 12px; }
 .qband .qgroup + .qrow:last-child { border-radius: 12px; }
 .qband .qrow:hover { background: color-mix(in srgb, var(--tone) 4%, #fff); }
 .qband .qcount { background: color-mix(in srgb, var(--tone) 18%, #fff); }
