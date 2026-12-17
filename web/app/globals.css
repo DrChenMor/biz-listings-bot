@@ -1123,11 +1123,13 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .notright-line { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
 
 /* Each pipeline stage is its own coloured block, so the stages stand apart (Tom, 17 Dec). */
-.qband { position: relative; background: color-mix(in srgb, var(--tone) 13%, #fff); border-top: 2px solid color-mix(in srgb, var(--tone) 45%, #fff); }
+/* Its own rounded block, a gap from the next one; the colour bar is an inset shadow so it follows the round corners. */
+.qband { position: relative; margin: 12px; border-radius: 18px; background: color-mix(in srgb, var(--tone) 13%, #fff);
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, #fff); box-shadow: inset 6px 0 0 var(--tone); }
+.qband + .qband { margin-top: 0; }
 .qband .qrow::before { display: none; }
-.qband::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--tone); }
 .qband .qgroup { color: color-mix(in srgb, var(--tone) 75%, #1b1530); padding-top: 16px; font-size: 15px; }
-.qband .qrow { margin: 0 10px 0 14px; padding-left: 14px; padding-right: 14px; background: #fff; border-top: 1px solid color-mix(in srgb, var(--tone) 12%, #fff); }
+.qband .qrow { margin: 0 10px 0 16px; padding-left: 14px; padding-right: 14px; background: #fff; border-top: 1px solid color-mix(in srgb, var(--tone) 12%, #fff); }
 .qband .qgroup + .qrow { border-radius: 12px 12px 0 0; }
 .qband { padding-bottom: 12px; }
 .qband .qrow:last-child { border-radius: 0 0 12px 12px; }
@@ -1166,7 +1168,8 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .tb.open .tb-fold-btn svg { transform: rotate(180deg); }
 .tb-breakdown { display: block; margin-top: 2px; font-size: 13px; color: var(--quiet); }
 .qtext .waitcount { align-self: flex-start; }
-.stageband { padding: 14px 14px 16px 18px; border-radius: 18px; background: color-mix(in srgb, var(--tone) 12%, #fff); border-left: 5px solid var(--tone); }
+.stageband { padding: 14px 14px 16px 22px; border-radius: 20px; background: color-mix(in srgb, var(--tone) 12%, #fff);
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, #fff); box-shadow: inset 6px 0 0 var(--tone); }
 .stageband > h2 { display: flex; align-items: center; gap: 8px; margin-top: 0; color: color-mix(in srgb, var(--tone) 75%, #1b1530); }
 .stageband .qcount { background: color-mix(in srgb, var(--tone) 18%, #fff); }
 @media (max-width: 640px) {
