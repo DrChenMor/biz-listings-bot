@@ -188,7 +188,7 @@ export async function buildDigest(site: string): Promise<Digest> {
 }
 
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const INK = "#1c1c1e", SOFT = "#555a6a", FAINT = "#6b7080", BLUE = "#4262ff";
+const INK = "#1c1c1e", SOFT = "#555a6a", FAINT = "#6b7080", BLUE = "#3d5cfa";
 
 /** A rounded tile with a number and what it counts. */
 function tile(label: string, lines: string[], tint: string, ink: string): string {

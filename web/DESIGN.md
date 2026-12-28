@@ -9,13 +9,12 @@ colors:
   ground: "#fafbfc"        # the page behind them
   surface: "#f7f8fa"       # a quiet area inside a card, hover
   soft: "#eef0f3"          # small neutral fills: counts, tracks, the selected screen
-  ink: "#1c1c1e"           # text, and the main button
-  ink-press: "#2c2c34"     # the main button, hovered or pressed
+  ink: "#1c1c1e"           # text
   quiet: "#555a6a"         # second lines, dates, labels
   line-soft: "#eef0f3"     # dividers between rows
   line: "#e0e2e8"          # the edge of a white card
   line-strong: "#d8dbe3"   # the edge of a button or a field
-  accent: "#4262ff"        # the main button, what is chosen, links, focus, today
+  accent: "#3d5cfa"        # the main button, what is chosen, links, focus, today
   accent-dark: "#2a41b6"
   you: "#ffd02f"           # the brand yellow: the hello, the "You" tag, her first starter
   yellow: { fill: "#fff4c4", text: "#746019" }    # waiting, careful, his own words in the chat
@@ -32,6 +31,7 @@ colors:
 typography:
   family: DM Sans          # everywhere, headings too
   weights: [400, 500, 600] # text, headings and buttons, emphasis. Nothing heavier
+  steps: [11, 12, 13, 14, 15, 16, 17, 18, 20, 24, 30]   # --text-11 to --text-30, and no size in between
   h1: 30px / 1.2 / 500 / -0.02em (24px on a phone)
   h2: 18px / 1.35 / 500
   h3: 15px / 1.4 / 500
@@ -40,13 +40,19 @@ typography:
   small: 13px / 1.4 / 400
 
 rounded:
-  field: 8px               # text boxes and menus
-  inner: 12px              # a box inside a card, toasts
-  card: 16px               # every card and panel
-  sheet: 28px              # Maia's message box and panel, dialogs
-  full: 999px              # every button, chip, tag and tab
+  mark: 4px                # --r-mark: a tick, a thin bar
+  field: 8px               # --r-field: text boxes and menus
+  inner: 12px              # --r-inner: a box inside a card, toasts
+  card: 16px               # --r-card: every card and panel
+  sheet: 28px              # --r-sheet: Maia's message box and panel, dialogs
+  full: 999px              # --r-full: every button, chip, tag, tab and dot
 
-spacing: [4, 8, 12, 16, 20, 24, 32, 40]
+spacing: [4, 8, 12, 16, 20, 24, 32, 40]   # --s-4 to --s-40, for anything new
+
+motion:
+  fast: .15s               # --fast: hover, press
+  mid: .25s                # --mid: fades, small moves
+  slow: .35s               # --slow: a fold or a panel opening, with --open
 
 controls:
   main: { height: 44px, padding: 0 20px, text: 15px / 500 }
@@ -55,7 +61,9 @@ controls:
 
 elevation:
   flat: none                                       # every card on the page
-  float: "rgba(5, 0, 56, .08) 0 12px 32px -4px"    # only what floats over the page
+  float: "rgba(5, 0, 56, .08) 0 12px 32px -4px"    # --float: only what floats over the page
+  lift: "rgba(5, 0, 56, .12) 0 1px 2px"            # --lift: the chosen side of a switch
+  focus: "0 0 0 1px accent"                        # --focus: a text box in use
 ---
 
 # Deal desk design
@@ -111,6 +119,7 @@ There are four looks and two sizes. There is no fifth.
 
 - White, 16px corners, `line` edge, no shadow. 16px inside on a phone, 20px on a computer.
 - **Whatever belongs to a stage has that stage's colour,** always 19% of it on white, with no edge: cards, bands, chips, tiles.
+  Words on it use `--tone-ink`, bars with white words use `--tone-bar`. Both are made from the stage's colour, so they read at 4.5 to 1.
 - **Things under each other share both edges.** No full-width box with its content floating in the middle.
 - Closed first: a name, one line, up to two buttons. A tap opens it in place, smoothly.
 - Only what floats over the page has a shadow: Maia, the agents and calendar panels, sheets, toasts.
