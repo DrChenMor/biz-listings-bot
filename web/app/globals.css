@@ -688,15 +688,17 @@ select.mark:hover { border-color: var(--ink); }
 @keyframes tb-spin { to { transform: rotate(360deg); } }
 
 /* ---------- The Dashboard's hello ---------- */
-.hello { position: relative; overflow: hidden; margin: 0 0 18px; padding: 22px var(--s-24); border-radius: var(--r-card);
+.hello { container-type: inline-size; position: relative; overflow: hidden; margin: 0 0 18px; padding: 22px var(--s-24); border-radius: var(--r-card);
   background: var(--you); animation: tb-rise .6s cubic-bezier(.2, .8, .2, 1) both; }
 .hello h1 { margin: 2px 0 var(--s-4); }
-.hello-day { margin: 0; font-size: var(--text-13); font-weight: 600; letter-spacing: .02em; color: var(--quiet); }
+.hello-day { margin: 0; font-size: var(--text-13); font-weight: 600; letter-spacing: .02em; color: var(--ink); }
 .hello-sub { margin: 0; max-width: 62ch; }
-.hello-line { color: var(--quiet); font-style: italic; }
-.hello-sun { position: absolute; right: 28px; bottom: -34px; width: 96px; height: 128px; border-radius: var(--r-inner) 64px 64px var(--r-inner); background: var(--accent); pointer-events: none; }
+.hello-line { font-style: italic; }
+.hello-sun { position: absolute; right: 28px; bottom: -34px; width: 96px; height: 128px; border-radius: var(--r-inner) 64px 64px var(--r-inner); background: var(--accent); pointer-events: none; transform-origin: right bottom; }
+.hello > :not(.hello-sun) { margin-right: 176px; } /* the shapes' own space: words never run under them */
 .hello-sun::before { content: ""; position: absolute; right: 74px; bottom: 0; width: 72px; height: 88px; border-radius: var(--r-inner) 44px 44px var(--r-inner); background: var(--pink); } /* two Ds, like the logo */
-@media (max-width: 820px) { .hello-sun { display: none; } }
+@container (max-width: 720px) { .hello-sun { right: 18px; bottom: -21px; transform: scale(.62); } .hello > :not(.hello-sun) { margin-right: 112px; } }
+@container (max-width: 480px) { .hello-sun { display: none; } .hello > :not(.hello-sun) { margin-right: 0; } }
 .wave { display: inline-block; transform-origin: 70% 75%; animation: hello-wave 2.2s ease-in-out .4s 2; }
 @keyframes hello-wave { 0%, 60%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(16deg); } 20% { transform: rotate(-8deg); } 40% { transform: rotate(-4deg); } 50% { transform: rotate(10deg); } }
 @keyframes hello-glow { to { transform: scale(1.15) translate(-10px, 10px); } }

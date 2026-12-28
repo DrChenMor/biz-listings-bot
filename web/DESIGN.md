@@ -128,6 +128,7 @@ There are four looks and two sizes. There is no fifth.
 
 - Four pairs carry status: `yellow` waiting, `teal` done, `red` stuck, `lavender` agent or new. Always the pair together.
 - The strong yellow is the brand: the hello at the top, and the "You" tag, so what's his can be found at a glance.
+  Words on it are always `ink` black: white is 1.5 to 1 on it, too faint to read. The hello's shapes keep their own space, so words never run under them.
 - Blue is what you can press or have chosen.
 - **Every screen and every folded box has its own hue** (the last block of `globals.css`): its icon always, the whole row in
   the side bar when it's open. Number tiles and agent cards are pastel too.
