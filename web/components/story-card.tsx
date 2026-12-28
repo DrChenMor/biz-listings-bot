@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { link } from "@/lib/db";
-import { storyFeedback } from "@/lib/brain-actions";
+import { Feedback } from "./feedback";
 import { iconFor, STATE_WORDS, Story } from "@/lib/stories";
 import { ago } from "@/lib/todo-meta";
 
@@ -43,7 +43,7 @@ export function StoryCard({ story, now, name, compact = false }: { story: Story;
 
 /**
  * The short form, for the agents panel: one line with where it started, the title, the deal and where it stands.
- * The arrow opens the agents' rail, every step and the Right / Not right buttons.
+ * The arrow opens the agents' rail, every step and the thumbs.
  */
 function StoryRow({ story, now, name }: { story: Story; now: number; name?: string }) {
   const last = story.steps.at(-1)!;
@@ -89,25 +89,8 @@ export function StoryList({ stories, now, empty }: { stories: Story[]; now: numb
   return <div className="stories">{stories.map((s) => <StoryCard key={s.key} story={s} now={now} />)}</div>;
 }
 
-/** Was it right? Tom's answer is a lesson for the agent that did the last step. */
+/** Was it right? The thumb is a lesson for the agent that did the last step. */
 function StoryFeedback({ story }: { story: Story }) {
   const last = [...story.steps].reverse().find((s) => !s.person);
-  const worker = last?.agent ?? "all";
-  const fields = (
-    <>
-      <input type="hidden" name="business" value={story.businessId} />
-      <input type="hidden" name="agent" value={worker} />
-      <input type="hidden" name="story" value={story.key.split("|")[1] ?? ""} />
-      <input type="hidden" name="question" value={`${story.title}: ${last?.text ?? ""}`.slice(0, 300)} />
-    </>
-  );
-  return (
-    <div className="story-feedback">
-      <form action={storyFeedback}>{fields}<input type="hidden" name="answer" value="yes" />
-        <button type="submit" className="btn small" title="Tell the agents this was right">👍 Right</button></form>
-      <form action={storyFeedback} className="story-why">{fields}<input type="hidden" name="answer" value="no" />
-        <input className="input small" name="why" placeholder="Not right? Say why, the agents learn from it" aria-label="What wasn't right" />
-        <button type="submit" className="btn small">Not right</button></form>
-    </div>
-  );
+  return <Feedback business={story.businessId} agent={last?.agent ?? "all"} story={story.key.split("|")[1] ?? ""} item={`${story.title}: ${last?.text ?? ""}`} about={story.title} />;
 }

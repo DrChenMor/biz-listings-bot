@@ -67,7 +67,7 @@ export default async function Agent() {
         <details className="card more">
           <summary><h2 style={{ display: "inline" }}>Learning log</h2> <span className="lsub">what Tom answered, for teaching the agents</span></summary>
         <section>
-          <p className="lsub">Every answer and tap on the To do list is kept, for teaching the agents, and so is every Right or Not right on an agent&apos;s card. So far Tom said yes {said("yes")} times, changed the email {said("changed")} times and said no {said("no")} times. The agents read these before they write, including why a task was marked Not needed. When the deal tracker closes a task itself, it says why here too.</p>
+          <p className="lsub">Every answer and tap on the To do list is kept, for teaching the agents, and so is every thumbs up or down. So far Tom said yes {said("yes")} times, changed the email {said("changed")} times and said no {said("no")} times. The agents read these before they write, including why a task was marked Not needed. When the deal tracker closes a task itself, it says why here too.</p>
           {events?.length ? (
             <div className="list">
               {events.map((e, i) => (

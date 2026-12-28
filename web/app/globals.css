@@ -967,9 +967,6 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .story.compact .story-dot { width: 22px; height: 22px; font-size: 11px; }
 .story.compact .story-dot + .story-dot { margin-left: 14px; } .story.compact .story-dot + .story-dot::before { width: 11px; }
 .stories.wide { margin-bottom: 18px; }
-.story-feedback { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
-.story-feedback form { display: flex; gap: 6px; align-items: center; }
-.story-why { flex: 1 1 240px; } .story-why .input { flex: 1; min-width: 0; }
 .btn.small { padding: 4px 10px; font-size: 12.5px; } .input.small { padding: 5px 9px; font-size: 12.5px; }
 .an-problem { color: #b42318; font-weight: 600; }
 /* Story cards: a soft tint and a coloured edge say where each one stands before you read a word. */
@@ -1115,11 +1112,7 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .devtask-buttons form { display: inline; }
 .bm-state { stroke: #fff; stroke-width: 2; }
 
-/* "Not right" on anything an agent did (17 Dec) */
-.notright-open { background: none; border: 0; padding: 0; font-size: 12px; color: var(--muted, #6b6880); text-decoration: underline dotted; cursor: pointer; }
-.notright-open:hover { color: #c22; }
-.notright { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
-.notright .input { flex: 1 1 220px; }
+/* Thumbs on the note and the stage, side by side */
 .notright-line { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
 
 /* Each pipeline stage is its own coloured block, so the stages stand apart (Tom, 17 Dec). */
@@ -1280,15 +1273,32 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .btn.passbtn:hover, .passchip:hover { border-color: var(--pink); }
 .sn-no { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-left: auto; }
 .sn-no .sn-drop { margin-left: 0; }
-.tidy { margin-bottom: 16px; border-color: color-mix(in srgb, var(--pink) 35%, #fff); background: linear-gradient(135deg, color-mix(in srgb, var(--pink) 8%, #fff), #fff 55%); }
-.tidy h2 { margin-bottom: 2px; }
-.tidy-list { list-style: none; margin: 12px 0 14px; padding: 0; display: grid; gap: 8px; }
-.tidy-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--tone) 5%, #fff); }
-.tidy-deal { display: flex; align-items: flex-start; gap: 10px; flex: 1 1 300px; min-width: 0; cursor: pointer; }
-.tidy-deal > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
-.tidy input[type="checkbox"] { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--pink); flex: none; }
-.tidy-email { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
-.tidy-email input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+.tidy { margin-bottom: 16px; }
+.tidy-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; } .tidy-head h2 { margin: 0; }
+.tidy-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.tidy-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 0; }
+.tidy-list li + li { border-top: 1px solid var(--line); } .tidy-list li:last-child { padding-bottom: 0; }
+.tidy-deal { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.tidy-deal a { color: var(--ink); font-weight: 700; text-decoration: none; } .tidy-deal a:hover { text-decoration: underline; }
+.tidy-deal a::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--tone); }
+.tidy-deal small { color: var(--quiet); font-size: 13px; }
+.tidy-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 0 1 232px; } .tidy-two .btn { width: 100%; height: 44px; padding: 0 8px; border-radius: 999px; white-space: nowrap; }
+.tidy-head .btn { height: 44px; padding: 0 18px; border-radius: 999px; }
+@media (max-width: 520px) { .tidy-two, .tidy-head form, .tidy-head .btn { flex: 1 1 100%; width: 100%; } }
+
+/* ---------- Thumbs up or down, everywhere (28 Dec): loud enough to find, faint once given ---------- */
+.th { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 100%; min-height: 40px; }
+.th-label { font-size: 13px; color: var(--quiet); margin-right: 2px; }
+.th-btn { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--quiet); cursor: pointer; transition: background .15s, color .15s, transform .12s; }
+.th-btn svg { width: 18px; height: 18px; } .th-btn:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); color: var(--accent); } .th-btn:active { transform: scale(.88); }
+.th-btn.up:hover, .th-btn.up.on { background: color-mix(in srgb, var(--mint) 20%, #fff); color: #17683a; }
+.th-btn.down:hover, .th-btn.down.on { background: color-mix(in srgb, var(--pink) 13%, #fff); color: #a81650; }
+.th-btn.done { opacity: .6; } .th-btn.done.up { color: #17683a; } .th-btn.done.down { color: #a81650; } .th-btn.done:hover, .th-btn.done:focus-visible { opacity: 1; }
+.th-btn.done svg { width: 16px; height: 16px; fill: color-mix(in srgb, currentColor 22%, transparent); }
+.th-link { min-height: 40px; padding: 0 6px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; } .th-link:hover { text-decoration: underline; }
+.th-words { font-size: 13px; color: var(--quiet); min-width: 0; overflow-wrap: anywhere; }
+.th-why { display: flex; align-items: center; gap: 6px; flex: 1 1 240px; min-width: 0; } .th-why .input { flex: 1; min-width: 0; width: 100%; height: 40px; } .th-why .btn { height: 40px; min-height: 0; padding: 0 14px; border-radius: 999px; }
+@media (prefers-reduced-motion: reduce) { .th-btn { transition: none; } }
 
 /* ---------- Next moves, on trial (step 2 of the 28 Dec plan) ---------- */
 .mv-trial { vertical-align: middle; margin-left: 6px; padding: 4px 11px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, #fff); color: var(--accent-dark); font: 600 13px var(--font-body), sans-serif; }
@@ -1305,9 +1315,3 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .mv-text { font-size: 16px; font-weight: 600; line-height: 1.35; }
 .mv-answers { font-size: 14px; } .mv-why-text { font-size: 13px; color: var(--quiet); }
 .mv-list { margin-top: auto !important; padding-top: 9px; border-top: 1px solid color-mix(in srgb, var(--tone) 20%, #fff); font-size: 13px; }
-.mv-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .mv-two form { display: contents; }
-.mv-two .btn { width: 100%; height: 44px; padding: 0 6px; border-radius: 999px; font-size: 15px; white-space: nowrap; }
-.mv-why { display: grid; gap: 8px; } .mv-why .input { width: 100%; }
-.mv-said { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 600; }
-.mv-said .yes { color: #17683a; } .mv-said .no { color: #a81650; }
-.mv-said .linkish { flex: none; border: 0; background: none; padding: 10px 4px; font: inherit; color: var(--accent-dark); text-decoration: underline; cursor: pointer; }

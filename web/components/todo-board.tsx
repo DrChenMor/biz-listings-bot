@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { NotRight } from "@/components/not-right";
+import { Feedback } from "@/components/feedback";
 import { agentOf } from "@/lib/agent-of";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { todoClose, todoReopen, todoSeen, type TodoRef } from "@/lib/todo-actions";
@@ -209,8 +209,8 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
                           </Link>
                         ) : null}
                         {item.deal?.id && m.agentKind ? (
-                          <NotRight business={item.deal.id} agent={agentOf(m.agentKind)} item={`The task: ${m.title}`}
-                            label="Something wrong in this task?" hint="What's wrong? e.g. wrong number, wrong person" />
+                          <Feedback business={item.deal.id} agent={agentOf(m.agentKind)} item={`The task: ${m.title}`}
+                            about="this task" hint="What's off? e.g. wrong number" />
                         ) : null}
                         {m.check === "none" ? null : (
                           asking === item.uid ? (

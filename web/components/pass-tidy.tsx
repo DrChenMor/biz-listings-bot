@@ -8,8 +8,8 @@ import { SaveButton } from "./save-button";
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "Australia/Perth" });
 
 /**
- * "You already said pass on these": deals still on the list although Tom typed that he's passing, with his own words. One
- * tap moves the ticked ones. A broker who heard from Tom since then gets no second email unless he ticks it.
+ * "You already said pass on these": deals still on the list although Tom typed that he's passing, with his own words.
+ * Pass or Keep it, one tap each, no tick boxes. A broker who heard from Tom since then gets no second email.
  */
 export async function PassTidy({ deals }: { deals: { id: string; name: string; stage: string }[] }) {
   if (!deals.length) return null;
@@ -19,31 +19,31 @@ export async function PassTidy({ deals }: { deals: { id: string; name: string; s
   const said = saidPass((data ?? []) as HistoryRow[]);
   if (!said.length) return null;
   const { data: sent } = await db().from("mail").select("business_id, sent_at").in("business_id", said.map((s) => s.id)).eq("incoming", false);
+  const rows = said.map((s) => ({ ...s, deal: deals.find((x) => x.id === s.id)!, wrote: (sent ?? []).some((m) => m.business_id === s.id && m.sent_at > s.at) }));
+  const fields = (r: (typeof rows)[number]) => (
+    <><input type="hidden" name="deal" value={r.id} /><input type="hidden" name={`said:${r.id}`} value={r.words} /><input type="hidden" name={`email:${r.id}`} value={r.wrote ? "no" : "yes"} /></>
+  );
   return (
     <section className="card tidy" id="tidy" aria-labelledby="tidy-title">
-      <h2 id="tidy-title">You said pass on {said.length === 1 ? "this one" : `these ${said.length}`}</h2>
-      <p className="lsub">The desk didn&apos;t act on it then. Tick what should leave your list. Every email to a broker still waits for your yes.</p>
-      <form action={tidyPassed}>
-        <ul className="tidy-list">
-          {said.map((s) => {
-            const d = deals.find((x) => x.id === s.id)!;
-            const wrote = (sent ?? []).some((m) => m.business_id === s.id && m.sent_at > s.at);
-            return (
-              <li key={s.id} style={{ "--tone": tone(d.stage) } as React.CSSProperties}>
-                <label className="tidy-deal">
-                  <input type="checkbox" name="deal" value={s.id} defaultChecked />
-                  <span><b>{d.name}</b><span className="lsub">&ldquo;{s.words}&rdquo; · {s.who}, {day(s.at)}</span></span>
-                </label>
-                <input type="hidden" name={`said:${s.id}`} value={s.words} />
-                <label className="tidy-email"><input type="checkbox" name={`email:${s.id}`} value="yes" defaultChecked={!wrote} /> {wrote ? "Write to them again" : "Email the broker"}</label>
-                <Link className="qbtn" href={link(s.id)}>Open</Link>
-                <button type="submit" name="keep" value={s.id} className="plain dark">Keep it</button>
-              </li>
-            );
-          })}
-        </ul>
-        <SaveButton className="btn primary">Move the ticked ones to Passed</SaveButton>
-      </form>
+      <div className="tidy-head">
+        <h2 id="tidy-title">You said pass on {rows.length === 1 ? "this one" : `these ${rows.length}`}</h2>
+        {rows.length > 1 ? <form action={tidyPassed}>{rows.map((r) => <span key={r.id} hidden>{fields(r)}</span>)}<SaveButton>Pass on all {rows.length}</SaveButton></form> : null}
+      </div>
+      <ul className="tidy-list">
+        {rows.map((r) => (
+          <li key={r.id} style={{ "--tone": tone(r.deal.stage) } as React.CSSProperties}>
+            <span className="tidy-deal">
+              <Link href={link(r.id)}>{r.deal.name}</Link>
+              <span>&ldquo;{r.words}&rdquo;</span>
+              <small>{r.who}, {day(r.at)}{r.wrote ? ". You've written to them since, so no new email." : ""}</small>
+            </span>
+            <span className="tidy-two">
+              <form action={tidyPassed}>{fields(r)}<SaveButton className="btn passbtn">Pass</SaveButton></form>
+              <form action={tidyPassed}>{fields(r)}<input type="hidden" name="do" value="keep" /><SaveButton className="btn">Keep it</SaveButton></form>
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

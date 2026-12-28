@@ -91,7 +91,7 @@ export async function AgentTeam() {
         <summary className="plain dark">Each agent in detail</summary>
       <p className="lsub">
         Small agents with one job each. They pass work to each other through the desk and ask you when they aren&apos;t sure.
-        Every step they take shows as a card on the deal, in the Agents panel and on the Log. Press Right or Not right on any card
+        Every step they take shows as a card on the deal, in the Agents panel and on the Log. Give any card a thumbs up or down
         and the agent learns from it: {lessons ?? 0} answers so far, with your &quot;not needed&quot; notes. AI this month: ${total.toFixed(2)}.
       </p>
       <ul className="team-grid">

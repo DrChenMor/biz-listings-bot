@@ -11,7 +11,7 @@ import { tone } from "@/lib/stage-look";
 
 export const dynamic = "force-dynamic";
 
-const SHOW = { all: "All", unchecked: "Not checked yet", wrong: "Not right", new: "Missing from Tom's list" } as const;
+const SHOW = { all: "All", unchecked: "Not checked yet", wrong: "Thumbs down", new: "Missing from Tom's list" } as const;
 type Show = keyof typeof SHOW;
 const checked = (d: DealMove) => Boolean(d.vote) && !d.changed;
 const missing = (d: DealMove) => d.move.whose === "tom" && !d.move.until && !d.onList.length;
@@ -49,7 +49,7 @@ export default async function NextMoves({ searchParams }: { searchParams: Promis
         return mine.length ? (
           <section key={g.title} className="mv-group">
             <h2>{g.title}: {mine.length}</h2>
-            <div className="mv-grid">{mine.map((d) => <MoveCard key={d.id} deal={d} day={day} />)}</div>
+            <div className="mv-grid">{mine.map((d) => <MoveCard key={d.id} deal={d} day={day} live={show !== "unchecked"} />)}</div>
           </section>
         ) : null;
       })}
@@ -58,7 +58,7 @@ export default async function NextMoves({ searchParams }: { searchParams: Promis
   );
 }
 
-function MoveCard({ deal: d, day }: { deal: DealMove; day: string }) {
+function MoveCard({ deal: d, day, live }: { deal: DealMove; day: string; live: boolean }) {
   const m = d.move;
   return (
     <article className="mv-card" style={{ "--tone": tone(d.stage) } as CSSProperties}>
@@ -70,7 +70,7 @@ function MoveCard({ deal: d, day }: { deal: DealMove; day: string }) {
       <p className="mv-why-text">{m.why}</p>
       <p className="mv-list">{d.onList.length ? <><b>On Tom&apos;s list today:</b> {d.onList[0]}{d.onList.length > 1 ? `, and ${d.onList.length - 1} more` : ""}</> : <b>Nothing on Tom&apos;s list today</b>}</p>
       {d.changed ? <p className="mv-why-text">The move has changed since you checked it.</p> : null}
-      <MoveVote id={d.id} name={d.name} vote={d.vote} changed={d.changed} />
+      <MoveVote key={`${m.state}|${m.text}`} id={d.id} name={d.name} vote={d.changed ? null : d.vote} live={live} />
     </article>
   );
 }

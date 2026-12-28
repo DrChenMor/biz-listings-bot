@@ -1,3 +1,5 @@
+import { FeedbackGiven } from "./feedback";
+import { saidBefore } from "@/lib/feedback-load";
 import { Bot, Brain, Database, KanbanSquare, LayoutDashboard, LogOut, Mail, ScrollText, Search, Wallet } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
@@ -52,10 +54,10 @@ export function Shell({ user, active, children }: { user: string; active: string
       </aside>
       <main className="main">
         <Suspense fallback={null}><DriveWarning /></Suspense>
-        {children}
+        <FeedbackGiven said={saidBefore()}>{children}
         <Suspense fallback={null}><SavedToast /><Celebrate /><SendNow /><BusyBar stamp={Date.now()} /></Suspense>
         <Suspense fallback={null}><ComingUp /></Suspense>
-        <Suspense fallback={null}><AgentsNow /></Suspense>
+        <Suspense fallback={null}><AgentsNow /></Suspense></FeedbackGiven>
       </main>
     </div>
   );

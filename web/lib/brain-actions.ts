@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "./auth";
 import { db } from "./db";
 import { passDeal } from "./actions";
+import { tidyWords } from "./feedback-key";
 import { saysPass } from "./passing";
 
 /** The agents a rule can be for (the names they use for the AI budget), plus every agent. */
@@ -68,31 +69,38 @@ export async function forgetLesson(form: FormData): Promise<void> {
 }
 
 /**
- * 👍 or "Not right" on an agent's story (components/story-card.tsx). It's a lesson for the agent that did the last
- * step: Margaret, the inbox secretary, reads its latest ones before every decision, and the weekly coach turns repeats into rules.
+ * Thumbs up or down on something an agent did (components/feedback.tsx). It's a lesson for that agent: Margaret and the
+ * reply writer read the latest ones before they decide, and the weekly coach turns repeats into rules for the others.
+ * The tap saves it; the words, if any, come right after and complete the same lesson. Returns where to go next, if anywhere.
  */
-export async function storyFeedback(form: FormData): Promise<void> {
+export async function giveFeedback(said: { business: string; agent: string; item: string; story?: string; good: boolean; why: string | null; id?: number }): Promise<{ id?: number; go?: string | null }> {
   const who = await requireUser();
-  const businessId = String(form.get("business") ?? "");
-  const agent = clean(form.get("agent"), 60) || "all";
-  const good = form.get("answer") === "yes";
-  const why = clean(form.get("why"), 300);
-  const story = clean(form.get("story"), 120);
-  const { error } = await db().from("agent_lessons").insert({ business_id: businessId || null, kind: agent, answer: good ? "yes" : "no",
-    question: clean(form.get("question"), 300), note: why || null, decided_by: who });
-  if (error) throw new Error(error.message);
-  if (businessId && story) {
-    await db().from("activity").insert({ business_id: businessId, who, agent: who, story, state: "done",
-      text: good ? "said this was right 👍" : `said this wasn't right${why ? `: ${why}` : ""}. The agents learn from it.` });
-  } else if (businessId && !good) {
-    // "Not right" on a note, a stage or a filed email: on the deal's history, with what it was about.
-    await db().from("activity").insert({ business_id: businessId, who,
-      text: `Not right: ${clean(form.get("question"), 160)}${why ? `. Why: ${why}` : ""}. The agents learn from it.` });
+  const business = String(said.business ?? "") || null;
+  const agent = tidyWords(said.agent, 60) || "all";
+  const question = tidyWords(said.item);
+  const why = tidyWords(said.why) || null;
+  const good = said.good === true;
+  const row = { answer: good ? "yes" : "no", note: why, decided_by: who };
+  let id = Number(said.id) || 0;
+  if (id) {
+    const { data, error } = await db().from("agent_lessons").update(row).eq("id", id).eq("kind", agent).eq("question", question).select("id");
+    if (error) throw new Error(error.message);
+    if (!data?.length) id = 0;
   }
-  const { headers } = await import("next/headers");
-  const from = (await headers()).get("referer");
-  // Said in "what's wrong?" too: he's passing on the deal, whatever the agent did.
-  const passed = businessId && !good && saysPass(why) ? await passDeal(businessId, why) : null;
-  if (passed?.from) redirect(`${from ? new URL(from).pathname : "/"}?cheer=${passed.compose ? `pass&compose=${passed.compose}` : "passed"}`);
-  redirect(from ? new URL(from).pathname + new URL(from).search : "/");
+  if (!id) {
+    const { data, error } = await db().from("agent_lessons").insert({ business_id: business, kind: agent, question, ...row }).select("id").single();
+    if (error) throw new Error(error.message);
+    id = data.id as number;
+  }
+  const story = tidyWords(said.story, 120);
+  if (business && story) {
+    await db().from("activity").insert({ business_id: business, who, agent: who, story, state: "done",
+      text: why ? `said ${good ? "what worked well" : "what wasn't right"}: ${why}` : good ? "said this was right 👍" : "said this wasn't right 👎" });
+  } else if (business && why && !good) {
+    // On a note, a stage or a filed email: on the deal's history, with what it was about.
+    await db().from("activity").insert({ business_id: business, who, text: `Not right: ${question.slice(0, 160)}. Why: ${why}. The agents learn from it.` });
+  }
+  // "I want to pass" said here too: he's passing on the deal, whatever the agent did.
+  const passed = business && why && !good && saysPass(why) ? await passDeal(business, why) : null;
+  return { id, go: passed?.from ? `/?cheer=${passed.compose ? `pass&compose=${passed.compose}` : "passed"}` : null };
 }

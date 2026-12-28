@@ -945,17 +945,20 @@ export async function unpassDeal(id: string, stage: string): Promise<void> {
   await moveTo(id, stage, who);
 }
 
-/** The tidy-up on the Dashboard: the ticked deals Tom already said he's passing on move to Passed, or one stays. */
+/**
+ * The tidy-up on the Dashboard, for deals Tom already said he's passing on: Pass on one (its email opens for his yes,
+ * as with any pass), Keep one, or pass on all of them (the emails wait on his list).
+ */
 export async function tidyPassed(form: FormData): Promise<void> {
   const who = await requireUser();
-  const keep = String(form.get("keep") || "");
-  if (keep) {
-    await note(keep, who, KEEPING);
+  const ids = form.getAll("deal").map(String);
+  if (form.get("do") === "keep") {
+    await note(ids[0], who, KEEPING);
     redirect(saved("/"));
   }
-  for (const id of form.getAll("deal").map(String)) {
-    await passDeal(id, String(form.get(`said:${id}`) || ""), { email: form.get(`email:${id}`) === "yes" });
-  }
+  const passed = [];
+  for (const id of ids) passed.push({ id, ...await passDeal(id, String(form.get(`said:${id}`) || ""), { email: form.get(`email:${id}`) === "yes" }) });
+  if (passed.length === 1) redirect(passedTo("/", passed[0].compose));
   redirect("/?cheer=tidied#todo");
 }
 
