@@ -240,7 +240,7 @@ def _passed(db: Database, business_id: str) -> str:
 def _answered_since(db: Database, enquiry: dict) -> str:
     """The broker wrote since the last approach (the enquiry's last send, or the deal's last approach or follow-up)."""
     tracking = (db.rows("tracking", business_id=f"eq.{enquiry['business_id']}") or [{}])[0]
-    last = max(filter(None, [str(x)[:10] for x in (enquiry.get("sent_at"), tracking.get("approached_on"), tracking.get("followed_up_on"))]), default="")
+    last = max((str(x)[:10] for x in (enquiry.get("sent_at"), tracking.get("approached_on"), tracking.get("followed_up_on")) if x), default="")
     if last and db.rows("mail", business_id=f"eq.{enquiry['business_id']}", incoming="eq.true", sent_at=f"gte.{last}", limit="1"):
         return "The broker replied while this follow-up waited to go, so the agent didn't send it."
     return ""

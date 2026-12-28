@@ -454,6 +454,19 @@ def test_a_follow_up_that_waited_is_not_sent_once_the_broker_replied(monkeypatch
     assert enquiry["status"] == "Replied" and "replied while this follow-up waited" in enquiry["detail"]
 
 
+def test_a_follow_up_goes_when_the_deal_has_no_follow_up_date_yet():
+    # 28 Dec: the missing date became the text "None", sorted after every real date, and the database refused the
+    # question, so every pulse that day stopped on the first enquiry.
+    db = MemoryDatabase()
+    asked = []
+    rows = db.rows
+    db.rows = lambda table, **f: (asked.append(f.get("sent_at")) if table == "mail" else None) or rows(table, **f)
+    db.tables["tracking"].append({"business_id": BUSINESS["id"], "stage": "Approached", "approached_on": "2026-12-15", "followed_up_on": None})
+    enquiry = {"business_id": BUSINESS["id"], "status": "Queued", "follow_ups": 1, "sent_at": "2026-12-16T02:00:00+00:00"}
+    assert agent._answered_since(db, enquiry) == ""
+    assert asked == ["gte.2026-12-16"]
+
+
 @pytest.mark.parametrize("name, description, ref", [
     ("Shop", "Ref: 848", "848"),
     ("Shop", "Reference No. 7.1 here", "7.1"),
