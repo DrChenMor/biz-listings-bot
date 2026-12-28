@@ -63,7 +63,7 @@ export function QuickList({ rows, here, groups, follow, waiting, label = "Busine
                     <span className="qtext">
                       <Link href={link(id)} className="ltitle" title={name !== b.name ? `Listed as: ${b.name}` : name}>{name}</Link>
                       {waiting?.get(id) ? <Link href={`${link(id)}#actions`} className="waitcount" title="Waiting for Tom: open the Actions box">{waiting.get(id)} waiting</Link> : null}
-                      <span className="lsub dclip">{what || "—"}{b.status === "Removed" ? " · listing ended" : ""}</span>
+                      <span className="lsub dclip">{what || "–"}{b.status === "Removed" ? " · listing ended" : ""}</span>
                     </span>
                   </span>
                   <span className="qstage" role="cell">

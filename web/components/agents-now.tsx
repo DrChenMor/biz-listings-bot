@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import Link from "next/link";
 import { db, link } from "@/lib/db";
 import { ago } from "@/lib/todo-meta";
@@ -57,7 +58,7 @@ export async function AgentsNow() {
           <span className={fresh ? "an-dot" : "an-dot late"} aria-hidden="true" />
           Agents{last ? ` · checked ${ago(last, now)}` : ""}{waiting ? ` · ${waiting} to send` : ""}
         </span>
-        <span className="an-close">Close ✕</span>
+        <span className="an-close" role="img" aria-label="Close"><X aria-hidden="true" /></span>
       </summary>
       <aside className="an-panel" aria-label="What the agents are doing">
         <header className="an-top">

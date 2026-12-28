@@ -52,7 +52,7 @@ export async function ContactsCard({ id, name, listed }: { id: string; name: str
         <input className="input" name="email" type="email" placeholder="Email (optional)" aria-label="Email address" style={{ flex: "2 1 180px" }} />
         <input className="input" name="phone" type="tel" placeholder="Phone (optional)" aria-label="Phone" style={{ flex: "1 1 130px" }} />
         <select name="role" aria-label="Role" defaultValue="Seller"><option>Seller</option><option>Broker</option><option>Other</option></select>
-        <button type="submit" className="btn">Add</button>
+        <button type="submit" className="btn primary">Add</button>
       </form>
     </section>
   );

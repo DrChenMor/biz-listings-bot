@@ -9,6 +9,7 @@ import { SendNow } from "./send-now";
 import { Celebrate } from "./celebrate";
 import { AgentsNow } from "./agents-now";
 import { ComingUp } from "./coming-up";
+import { Logo } from "./logo";
 import { MaiaCorner } from "./maia-corner";
 import { PlannedToast } from "./later";
 import { signOut } from "@/lib/actions";
@@ -41,7 +42,7 @@ export function Shell({ user, active, about, children }: { user: string; active:
   return (
     <div className="app">
       <aside className="side noprint">
-        <div className="brand"><span className="brandmark" aria-hidden="true" />Deal desk<span className="brandsub">WA businesses to approach</span></div>
+        <div className="brand"><Logo />Deal desk<span className="brandsub">WA businesses to approach</span></div>
         <nav className="navlist" aria-label="Main">
           {SCREENS.map(({ href, label, icon: Icon }) => (
             <Link key={href} href={href} className={href === active ? "nav on" : "nav"} aria-current={href === active ? "page" : undefined}>

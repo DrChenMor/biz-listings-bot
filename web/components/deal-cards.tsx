@@ -72,9 +72,9 @@ export function DealCards({ cards, limit }: { cards: DealCard[]; limit?: number 
                 </button>
                 {!isOpen && (c.go || c.more || c.buttons) ? (
                   <div className="dc-foot">
-                    {!c.go ? c.buttons : c.go.outside ? <a className="btn dc-go" href={c.go.href!} target="_blank" rel="noreferrer">{c.go.label}</a>
-                      : c.go.href ? <Link className="btn dc-go" href={c.go.href} scroll={false}>{c.go.label}</Link>
-                      : <button type="button" className="btn dc-go" onClick={() => change(() => setOpen(c.id))}>{c.go.label}</button>}
+                    {!c.go ? c.buttons : c.go.outside ? <a className="btn primary dc-go" href={c.go.href!} target="_blank" rel="noreferrer">{c.go.label}</a>
+                      : c.go.href ? <Link className="btn primary dc-go" href={c.go.href} scroll={false}>{c.go.label}</Link>
+                      : <button type="button" className="btn primary dc-go" onClick={() => change(() => setOpen(c.id))}>{c.go.label}</button>}
                     {c.more ? <span className="dc-more">+{c.more} more</span> : null}
                   </div>
                 ) : null}

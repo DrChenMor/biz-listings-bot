@@ -7,7 +7,7 @@ import { Field, Kind, number, planTotal, SHEETS } from "@/lib/worksheets";
 type Data = Record<string, string>;
 
 const dollars = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString("en-AU")}`;
-const times = (price: number, profit: number) => (price && profit ? `${(price / profit).toFixed(2)}×` : "—");
+const times = (price: number, profit: number) => (price && profit ? `${(price / profit).toFixed(2)}×` : "–");
 
 function Choice({ value, options, label, onPick }: { value: string; options: string[]; label: string; onPick: (v: string) => void }) {
   return (
@@ -34,7 +34,7 @@ function Input({ field, data, set }: { field: Field; data: Data; set: (key: stri
     return (
       <div className="wrow">
         <span className="wlabel">{field.label}{field.hint ? (
-          <details className="hint"><summary title={field.hint} aria-label={`What "${field.label}" means`}>ⓘ</summary><span>{field.hint}</span></details>
+          <details className="hint"><summary title={field.hint} aria-label={`What "${field.label}" means`}>i</summary><span>{field.hint}</span></details>
         ) : null}</span>
         <Choice label={`${field.label}: yes or no`} options={["Y", "N"]} value={value(`${field.key}.yn`)} onPick={(v) => set(`${field.key}.yn`, v)} />
         {field.money ? <Money label={`${field.label}: value`} value={value(`${field.key}.value`)} onType={(v) => set(`${field.key}.value`, v)} /> : <span />}

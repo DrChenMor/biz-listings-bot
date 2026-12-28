@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import Link from "next/link";
 import { deskAgenda } from "@/lib/agenda-load";
 import { DEALS_INBOX, today } from "@/lib/db";
@@ -31,7 +32,7 @@ export async function ComingUp() {
           <span aria-hidden="true">🗓️</span>
           Calendar · {todayCount ? `${todayCount} today` : "nothing today"}{meetingsToday ? ` · ${meetingsToday} meeting${meetingsToday > 1 ? "s" : ""}` : ""}
         </span>
-        <span className="an-close">Close ✕</span>
+        <span className="an-close" role="img" aria-label="Close"><X aria-hidden="true" /></span>
       </summary>
       <aside className="an-panel" aria-label="The next seven days">
         <header className="an-top">

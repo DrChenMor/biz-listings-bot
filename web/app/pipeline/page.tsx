@@ -91,7 +91,7 @@ function DealCard({ row, here, names, follow }: { row: Row; here: string; names:
         {OVERVIEW_ROWS.map(({ key, label }) => (
           <div key={key} className={key === "selling_reason" || key === "product" || key === "location" ? "drow wide" : "drow"}>
             <dt>{label}</dt>
-            <dd className={values[key] ? "" : "unknown"} title={values[key] || undefined}>{values[key] || "—"}</dd>
+            <dd className={values[key] ? "" : "unknown"} title={values[key] || undefined}>{values[key] || "–"}</dd>
           </div>
         ))}
       </dl>
@@ -219,7 +219,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
       <form className="psearch" role="search" action="/pipeline">
         <input className="input" type="search" name="q" defaultValue={params.q ?? ""} placeholder="Search: name, suburb, broker, note…" aria-label="Search the pipeline" />
         {params.layout === "cards" ? <input type="hidden" name="layout" value="cards" /> : null}
-        <button type="submit" className="btn">Search</button>
+        <button type="submit" className="btn primary">Search</button>
         {words.length ? <Link href="/pipeline" className="plain dark">Clear</Link> : null}
       </form>
       {words.length ? <p className="lsub psearchsays">{shown.length ? `${shown.length} found for "${params.q}"` : `Nothing found for "${params.q}"`}{shown.some((r) => r.archived_at) ? `. Archived: ${shown.filter((r) => r.archived_at).map((r) => nameOf(r.businesses, r)).join(", ")}` : ""}</p> : null}

@@ -196,7 +196,7 @@ export default async function BusinessPage({ params, searchParams }: {
                 <input type="hidden" name="id" value={b.id} />
                 <label className="field">What's next<input className="input" name="step" defaultValue={tracking.next_step ?? ""} /></label>
                 <label className="field">When<input className="input" type="date" name="due" defaultValue={tracking.next_due ?? ""} /></label>
-                <SaveButton className="btn">Save next step</SaveButton>
+                <SaveButton>Save next step</SaveButton>
               </form>
             </section>
           ) : null}
@@ -227,7 +227,7 @@ export default async function BusinessPage({ params, searchParams }: {
           <form action={addNote} className="nx-tell">
             <input type="hidden" name="id" value={b.id} />
             <input className="input" name="text" aria-label="Add a note" placeholder="Add a note, like a call you made" />
-            <button type="submit" className="btn">Add</button>
+            <button type="submit" className="btn primary">Add</button>
           </form>
           <div>{log?.map((l: any) => <div className="log" key={l.id}><span className="ldate">{when(l.at)} · {l.who}</span>{l.text}</div>)}</div>
         </Fold>

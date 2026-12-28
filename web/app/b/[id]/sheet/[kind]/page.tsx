@@ -35,7 +35,7 @@ export default async function Worksheet({ params, searchParams }: {
 
   return (
     <Shell user={user} active="/pipeline" about={{ id, name: nameOf(b, track as Tracking | null) }}>
-      <Link href={link(id)} className="noprint">Back to {nameOf(b, track as Tracking | null)}</Link>
+      <Link href={link(id)} className="bp-back noprint">{nameOf(b, track as Tracking | null)}</Link>
       <h1>{SHEETS[kind].title}</h1>
       <p className="lede">{nameOf(b, track as Tracking | null)} · {SHEETS[kind].when}{sheet ? ` · last saved ${when(sheet.updated_at)} by ${sheet.updated_by}` : ""}</p>
       {shown ? <p className={`${shown[0]} noprint`} role="status">{shown[1]} {docLink ? <a href={docLink} target="_blank" rel="noreferrer">Open the Doc</a> : null}</p> : null}

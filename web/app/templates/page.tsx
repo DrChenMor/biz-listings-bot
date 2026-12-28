@@ -49,7 +49,7 @@ export default async function Templates({ searchParams }: { searchParams: Promis
             <form action={saveSettings} className="stack">
               <label className="field">Booking link (Google Calendar booking page)<input className="input" name="booking_link" type="url" placeholder="https://calendar.app.google/..." defaultValue={set.booking_link ?? ""} /></label>
               <label className="field">Sign the emails as<input className="input" name="my_name" defaultValue={set.my_name ?? "Tom"} /></label>
-              <span className="actions"><button type="submit" className="btn">Save settings</button></span>
+              <span className="actions"><button type="submit" className="btn primary">Save settings</button></span>
             </form>
             <p className="lsub">To make the booking link: in Google Calendar, Create, then Appointment schedule. Copy its booking page link here.</p>
           </section>
@@ -59,7 +59,7 @@ export default async function Templates({ searchParams }: { searchParams: Promis
               {BUYER_FIELDS.map(([key, label]) => (
                 <label className="field" key={key}>{label}<input className="input" name={key} defaultValue={buyer[key] ?? ""} /></label>
               ))}
-              <span className="actions"><button type="submit" className="btn">Save details</button></span>
+              <span className="actions"><button type="submit" className="btn primary">Save details</button></span>
             </form>
           </section>
           <section className="card"><h2>Names you can use</h2>

@@ -162,7 +162,7 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
                   <form action={planTask} className="planform">
                     <input type="hidden" name="id" value={id} /><input type="hidden" name="action" value={w.action} /><input type="hidden" name="back" value={back} />
                     <input className="input" type="date" name="day" aria-label="The day to do it" defaultValue={w.payload?.due_on ?? ""} required />
-                    <button type="submit" className="btn">Plan it</button>
+                    <button type="submit" className="btn primary">Plan it</button>
                   </form>
                 </details>
               ) : null}

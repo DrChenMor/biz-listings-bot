@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+import { LOBES, NODES } from "@/lib/agent-map";
 import { db } from "@/lib/db";
 import { ago } from "@/lib/todo-meta";
 import { TEAM } from "@/lib/agent-team-data";
@@ -60,8 +62,9 @@ export async function AgentTeam() {
         <ul className="health-grid">
           {TEAM.map((a) => {
             const h = health.get(a.name)!;
+            const part = NODES.find((n) => n.id === a.name)?.lobe ?? "outside";
             return (
-              <li key={a.name} className={`hchip ${h.state}`} title={`${a.name}: ${STATE_WORDS[h.state]}. ${h.text}`}>
+              <li key={a.name} className={`hchip ${h.state}`} style={{ "--tone": LOBES[part].color } as CSSProperties} title={`${a.name}: ${STATE_WORDS[h.state]}. ${h.text}`}>
                 <span className="hchip-icon" aria-hidden="true">{a.icon}</span>
                 <span className="hchip-body"><b>{a.name}</b><span className="hchip-text">{h.text || "nothing to do"}</span></span>
                 <span className="hchip-state"><i aria-hidden="true" /> {h.ago ?? STATE_WORDS[h.state]}</span>

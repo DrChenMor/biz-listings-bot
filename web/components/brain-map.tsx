@@ -6,7 +6,7 @@ import { TEAM } from "@/lib/agent-team-data";
 
 export type Live = Record<string, { text: string; ago: string | null; fresh: boolean; state?: "ok" | "idle" | "broke" | "waiting" }>;
 
-const STATE_COLOR = { ok: "#18a957", idle: "#e0a100", broke: "#e5484d", waiting: "#a6a3b8" };
+const STATE_COLOR = { ok: "#00b473", idle: "#ffb020", broke: "#e5484d", waiting: "#a6a3b8" };
 
 const OUTSIDE: Record<string, string> = {
   Tom: "You. The agents ask you only what needs you, and learn from every answer. Your decisions start the next step.",

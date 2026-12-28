@@ -110,7 +110,7 @@ export default async function AiSpending({ searchParams }: { searchParams: Promi
           <input type="hidden" name="helper" value={ALL} />
           <label htmlFor="capall" className="statlab">Monthly cap for all AI, in US dollars</label>
           <input id="capall" className="input" name="cap" inputMode="decimal" defaultValue={all?.monthly_usd ?? 20} style={{ width: 110 }} />
-          <button className="btn" type="submit">Save cap</button>
+          <button className="btn primary" type="submit">Save cap</button>
         </form>
         <div className="tablewrap">
           <table>
@@ -163,7 +163,7 @@ export default async function AiSpending({ searchParams }: { searchParams: Promi
         </section>
       </div>
 
-      <section className="card" style={{ marginTop: 14 }}>
+      <section className="card">
         <h2>Latest runs</h2>
         {month.length ? (
           <div className="tablewrap">
@@ -185,7 +185,7 @@ export default async function AiSpending({ searchParams }: { searchParams: Promi
         ) : <p className="lsub">No AI runs yet this month. Each run will show here with what it cost.</p>}
       </section>
 
-      <section className="card" id="prices" style={{ marginTop: 14 }}>
+      <section className="card" id="prices">
         <h2>Prices</h2>
         <p className="lsub">US dollars per million tokens, for any provider. A model without a price here can&apos;t run, so nothing is spent at an unknown price. Past runs keep the price they ran at.</p>
         <div className="tablewrap">
@@ -215,7 +215,7 @@ export default async function AiSpending({ searchParams }: { searchParams: Promi
             <label>Long prompt over (tokens)<input className="input" name="long_over" inputMode="numeric" placeholder="optional" /></label>
             <label>Long input $<input className="input" name="long_input" inputMode="decimal" placeholder="optional" /></label>
             <label>Long output $<input className="input" name="long_output" inputMode="decimal" placeholder="optional" /></label>
-            <button className="btn" type="submit">Save price</button>
+            <button className="btn primary" type="submit">Save price</button>
           </form>
           <p className="lsub">Use the model id exactly as the provider writes it. The same id replaces its old price.</p>
         </details>

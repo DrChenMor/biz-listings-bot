@@ -83,7 +83,7 @@ export async function DealButtonsCard({ business, tracking }: { business: Busine
         <form action={setMeeting} className="actions" style={{ marginTop: 12 }}>
           <input type="hidden" name="id" value={business.id} />
           <label className="field">{tracking.stage === "First meet" ? "Meeting on" : "Meeting booked for"}<input className="input" type="date" name="meeting_on" defaultValue={tracking.meeting_on ?? ""} /></label>
-          <button type="submit" className="btn">Save</button>
+          <button type="submit" className="btn primary">Save</button>
         </form>
       ) : null}
 

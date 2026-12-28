@@ -2,7 +2,7 @@ import { PASSED } from "./stages";
 
 /** One colour per stage, so a stage reads at a glance everywhere: Pipeline, the dashboard tiles, the to-do list. */
 const TONES: Record<string, string> = {
-  Shortlist: "#8a84a3", Approached: "#6c47ff", "NDA signed": "#c026d3", "Documents in": "#2f7bea", "First meet": "#0fa58a",
+  Shortlist: "#6a9a1f", Approached: "#6c47ff", "NDA signed": "#c026d3", "Documents in": "#2f7bea", "First meet": "#0fa58a",
   "Deal analysis": "#e67a22", "Deal bundle": "#e0407a", "Pitch / offer": "#c99700", "Term sheet": "#0891b2", "Due diligence": "#3459d4",
   "Deal re-work": "#a0522d", "Deal closed": "#17863f", Completion: "#0d5f30", [PASSED]: "#9a94ad", Archived: "#9a94ad",
 };

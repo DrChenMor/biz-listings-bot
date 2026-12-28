@@ -25,7 +25,7 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
   return (
     <Shell user={user} active="/pipeline" about={only}>
       <p className="lsub">{(deals ?? []).map((d, i) => (
-        <span key={d.business_id}>{i ? " · " : ""}<Link href={link(d.business_id)}>{nameOf((d as unknown as { businesses: { name: string } }).businesses, d)}</Link></span>
+        <span key={d.business_id}>{i ? " " : ""}<Link className="bp-back" href={link(d.business_id)}>{nameOf((d as unknown as { businesses: { name: string } }).businesses, d)}</Link></span>
       ))}</p>
       <h1>{whole?.subject || first.subject || "(no subject)"}</h1>
       <section className="card mailwhole">
@@ -36,7 +36,7 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
           <dt>When</dt><dd>{when(first.sent_at)}</dd>
           {files.length ? <><dt>Files</dt><dd>{files.join(", ")}</dd></> : null}
         </dl>
-        <a className="btn" href={gmail} target="_blank" rel="noreferrer">Open in Gmail</a>
+        <a className="btn primary" href={gmail} target="_blank" rel="noreferrer">Open in Gmail</a>
         {problem ? <p className="note warn">Gmail couldn&apos;t be read just now ({problem}), so this is the desk&apos;s copy.</p> : null}
         <div className="writing mailtext">{whole?.text || first.body}</div>
       </section>

@@ -237,7 +237,7 @@ export function MaiaFloat({ messages, user, starters, page, about }: {
 
   // The Dashboard's own box keeps the page fresh there.
   const fresh = waiting && page !== "/" ? <RefreshWhile seconds={open ? 10 : 30} /> : null;
-  if (!open) {
+  if (!open || away) {
     const news = Boolean(seen !== null && answered && answered !== seen);
     return (
       <>

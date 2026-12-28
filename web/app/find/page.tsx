@@ -174,7 +174,7 @@ export default async function Find({ searchParams }: { searchParams: Promise<Sea
           <form action={saveWatchRule} className="actions watchsave">
             <input type="hidden" name="filters" value={JSON.stringify(ruleFilters(s))} />
             <input className="input" name="name" required placeholder="Name these filters, e.g. Fitness under $500k" aria-label="Name for these filters" />
-            <button type="submit" className="btn">Watch these filters</button>
+            <button type="submit" className="btn primary">Watch these filters</button>
           </form>
         ) : !rules.length ? <span className="lsub">Pick some filters, then save them here. New listings that fit get a ★ and go into Tom&apos;s morning email.</span> : null}
       </section>
