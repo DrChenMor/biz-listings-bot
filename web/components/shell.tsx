@@ -9,6 +9,7 @@ import { SendNow } from "./send-now";
 import { Celebrate } from "./celebrate";
 import { AgentsNow } from "./agents-now";
 import { ComingUp } from "./coming-up";
+import { MaiaCorner } from "./maia-corner";
 import { PlannedToast } from "./later";
 import { signOut } from "@/lib/actions";
 import { brokenSince } from "@/lib/google";
@@ -35,7 +36,8 @@ async function DriveWarning() {
   ) : null;
 }
 
-export function Shell({ user, active, children }: { user: string; active: string; children: ReactNode }) {
+/** about: the business this page is for, so Maia knows what "this one" is. */
+export function Shell({ user, active, about, children }: { user: string; active: string; about?: { id: string; name: string }; children: ReactNode }) {
   return (
     <div className="app">
       <aside className="side noprint">
@@ -57,8 +59,11 @@ export function Shell({ user, active, children }: { user: string; active: string
         <Suspense fallback={null}><DriveWarning /></Suspense>
         <FeedbackGiven said={saidBefore()}>{children}
         <Suspense fallback={null}><SavedToast /><PlannedToast /><Celebrate /><SendNow /><BusyBar stamp={Date.now()} /></Suspense>
-        {active === "/" ? null : <Suspense fallback={null}><ComingUp /></Suspense>}
-        <Suspense fallback={null}><AgentsNow /></Suspense></FeedbackGiven>
+        <div className="corner">
+          {active === "/" ? null : <Suspense fallback={null}><ComingUp /></Suspense>}
+          <Suspense fallback={null}><AgentsNow /></Suspense>
+          <Suspense fallback={null}><MaiaCorner user={user} page={active} about={about} /></Suspense>
+        </div></FeedbackGiven>
       </main>
     </div>
   );

@@ -1,7 +1,8 @@
-import { type ChatMessage, MaiaChat } from "./maia-chat";
+import { MaiaChat } from "./maia-chat";
 import { RefreshWhile } from "./refresh-while";
-import { db, link } from "@/lib/db";
-import { lookedLine, nextCloudRun, parseAsks, receipt } from "@/lib/desk-asks";
+import { db } from "@/lib/db";
+import { nextCloudRun, type Starter } from "@/lib/desk-asks";
+import { maiaMessages } from "@/lib/maia-load";
 import { ago } from "@/lib/todo-meta";
 
 /**
@@ -30,25 +31,12 @@ export async function Heartbeat({ done = 0 }: { done?: number }) {
 }
 
 /** Ask Maia for the whole desk: questions, standing orders, or a task for one deal, shown as a chat. */
-export async function DeskBox() {
-  const now = Date.now();
-  const { data } = await db().from("settings").select("value").eq("key", "desk_asks").maybeSingle();
-  const asks = parseAsks(data?.value).slice(-12);
-  const ids = [...new Set(asks.flatMap((a) => a.deals ?? []))];
-  const [{ data: names }, { data: shown }] = ids.length
-    ? await Promise.all([db().from("businesses").select("id, name").in("id", ids), db().from("tracking").select("business_id, display_name").in("business_id", ids)])
-    : [{ data: [] }, { data: [] }];
-  const nameOf = (id: string) => shown?.find((t) => t.business_id === id)?.display_name || names?.find((b) => b.id === id)?.name || id;
-  const messages: ChatMessage[] = asks.map((a) => ({
-    id: a.id, text: a.text, by: a.by, ago: ago(a.at, now), answer: receipt(a, now), pending: a.status === "new", failed: a.status === "failed", looked: lookedLine(a.looked),
-    deals: (a.deals ?? []).map((id) => ({ id, name: nameOf(id).slice(0, 60), href: link(id) })),
-    link: a.status === "rule" ? { href: "/lessons", label: "See the rules" }
-      : a.status === "task" && a.business_id ? { href: `${link(a.business_id)}#actions`, label: "Open the deal" } : null,
-  }));
+export async function DeskBox({ user, starters }: { user: string; starters: Starter[] }) {
+  const messages = await maiaMessages();
   return (
     <>
       {messages.some((m) => m.pending) ? <RefreshWhile seconds={10} /> : null}
-      <MaiaChat messages={messages} />
+      <MaiaChat messages={messages} user={user} starters={starters} />
     </>
   );
 }

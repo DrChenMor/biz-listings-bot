@@ -34,7 +34,7 @@ export default async function Worksheet({ params, searchParams }: {
   const docLink = doc && /^https:\/\/docs\.google\.com\//.test(doc) ? doc : null;
 
   return (
-    <Shell user={user} active="/pipeline">
+    <Shell user={user} active="/pipeline" about={{ id, name: nameOf(b, track as Tracking | null) }}>
       <Link href={link(id)} className="noprint">Back to {nameOf(b, track as Tracking | null)}</Link>
       <h1>{SHEETS[kind].title}</h1>
       <p className="lede">{nameOf(b, track as Tracking | null)} · {SHEETS[kind].when}{sheet ? ` · last saved ${when(sheet.updated_at)} by ${sheet.updated_by}` : ""}</p>

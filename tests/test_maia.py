@@ -151,3 +151,14 @@ def test_she_says_so_when_she_cannot_tell():
     db = asked("pass on it")
     manager.desk_asks(db, Model(plan({"kind": "unclear", "ask": "Which one: The Gym or Corner Bakery?"})), NOW)
     assert manager.load_asks(db)[0]["answer"] == "Which one: The Gym or Corner Bakery?" and db.tables["actions"] == []
+
+
+def test_she_knows_which_page_he_typed_from():
+    def prompt(**more):
+        model = Model(plan({"kind": "unclear", "ask": "Which one?"}))
+        manager.desk_asks(asked("what's next here?", **more), model, NOW)
+        return model.prompts[0].rsplit("The new message", 1)[1]
+    assert prompt(here={"page": "Pipeline", "business": "cre:2"}) == ", from Tom (typed on the page of deal 2, Corner Bakery): what's next here?"
+    assert "isn't on the desk yet" in prompt(here={"page": "Find", "business": "cre:404"})
+    assert prompt(here={"page": "Lessons"}) == ", from Tom (typed on the Lessons page): what's next here?"
+    assert prompt() == ", from Tom: what's next here?"  # a message from before the desk kept it

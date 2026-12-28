@@ -20,8 +20,10 @@ export default async function MailPage({ params }: { params: Promise<{ id: strin
   const thread = whole?.threadId ?? first.thread_id;
   const gmail = `https://mail.google.com/mail/?authuser=${encodeURIComponent(DEALS_INBOX)}#all/${encodeURIComponent(thread ?? id)}`;
   const files = whole?.files ?? first.attachments ?? [];
+  // An email filed on one business: Maia knows that's the one he's reading about.
+  const only = deals?.length === 1 ? { id: deals[0].business_id, name: nameOf((deals[0] as unknown as { businesses: { name: string } }).businesses, deals[0]) } : undefined;
   return (
-    <Shell user={user} active="/pipeline">
+    <Shell user={user} active="/pipeline" about={only}>
       <p className="lsub">{(deals ?? []).map((d, i) => (
         <span key={d.business_id}>{i ? " · " : ""}<Link href={link(d.business_id)}>{nameOf((d as unknown as { businesses: { name: string } }).businesses, d)}</Link></span>
       ))}</p>

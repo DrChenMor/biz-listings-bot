@@ -44,6 +44,8 @@ It can hold several things: one part each.
  "yes" / "no": he answers the question you asked him in your last message.
  "unclear": you can't tell which deal or what he wants, and guessing could do the wrong thing. Ask one short question,
    naming the deals it could be.
+When the message comes from a business's page, "this", "it", "here" or no name at all means that business, unless the words
+or your last messages clearly mean another. Put its number in "look" or "deals", and its name in the question you write out.
 Never turn a question into a job, or a job into a rule.
 Today is {today}.
 Answer with JSON only: {{"parts": [{{"kind": one of the kinds, "question": for a question, "look": deal numbers,
@@ -80,7 +82,7 @@ def reply(db, item: dict, asks: list[dict], listing: str, order: list[str], ask,
     chat = "\n".join(f"{a.get('by') or 'Tom'}: {a['text']}\nMaia: {str(a['answer'])[:500]}" for a in before) or "(this is the first message)"
     names = _names(listing)
     plan = ask(db, AGENT, gemini.WRITE, PLAN.format(today=today, most=READ_AT_MOST) + brain.rules(db, AGENT)
-               + f"\n\nThe desk ({len(order)} deals):\n{listing}\n\nThe last messages:\n{chat}\n\nThe new message, from {item.get('by') or 'Tom'}: {item['text']}",
+               + f"\n\nThe desk ({len(order)} deals):\n{listing}\n\nThe last messages:\n{chat}\n\nThe new message, from {item.get('by') or 'Tom'}{_where(item, order, names)}: {item['text']}",
                max_output=1500, thinking="low")
     parts = [p for p in plan.get("parts") or [] if isinstance(p, dict)][:6]
     said, deals, tasks, rules, asked = [], [], [], 0, False
@@ -132,6 +134,19 @@ def reply(db, item: dict, asks: list[dict], listing: str, order: list[str], ask,
                 status="rule" if rules and len(parts) == rules else "task" if len(set(tasks)) == 1 and len(parts) == 1 and not asked else "answered")
     if item["status"] == "task":
         item["business_id"] = tasks[0]
+
+
+def _where(item: dict, order: list[str], names: dict[int, str]) -> str:
+    """Where he was when he typed it. Messages from before the desk kept this have none."""
+    here = item.get("here")
+    if not isinstance(here, dict):
+        return ""
+    if here.get("business") in order:
+        n = order.index(here["business"]) + 1
+        return f" (typed on the page of deal {n}, {names.get(n, 'no name')})"
+    if here.get("business"):
+        return " (typed on the page of a business that isn't on the desk yet, so you can't read about it; if he means that one, say so)"
+    return f" (typed on the {str(here.get('page') or 'Dashboard')[:20]} page)"
 
 
 def _answer(db, question: str, look: list[int], listing: str, order: list[str], chat: str, today: str, ask) -> tuple[str, list[str], dict]:

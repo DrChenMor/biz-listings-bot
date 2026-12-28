@@ -101,7 +101,7 @@ export default async function BusinessPage({ params, searchParams }: {
   const canAgent = b.kind === "sale" && b.site !== BY_HAND;
 
   return (
-    <Shell user={user} active={tracking ? "/pipeline" : "/find"}>
+    <Shell user={user} active={tracking ? "/pipeline" : "/find"} about={{ id: b.id, name }}>
       <div className="bp" key={b.id}>
       <Link href={tracking ? "/pipeline" : "/find"} className="bp-back">{tracking ? "Pipeline" : "Find"}</Link>
       <header className="bp-head">

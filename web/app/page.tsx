@@ -10,6 +10,7 @@ import { stageHistory } from "@/lib/stage-history";
 import { ControlRoom } from "@/components/control-room";
 import type { Lane } from "@/components/timeline-board";
 import { spendingAlert } from "@/lib/budget";
+import { starters } from "@/lib/desk-asks";
 import { ORDER } from "@/lib/waiting";
 import { passedEmails, tomsFollowUps, waitingFor } from "@/lib/waiting-load";
 import { sendingAlarm } from "@/lib/sending-alarm";
@@ -98,7 +99,7 @@ export default async function Dashboard() {
       <PassEmails rows={passes} />
       <PassTidy rows={said} />
       <ControlRoom cards={cards} entries={[...agenda, ...loose]} lanes={lanes} today={day} beat={<Suspense fallback={null}><Heartbeat done={done} /></Suspense>} />
-      <Suspense fallback={null}><DeskBox /></Suspense>
+      <Suspense fallback={null}><DeskBox user={user} starters={starters(cards)} /></Suspense>
       <div className="folds home-folds">
         <Fold id="stages" icon={<Workflow />} title="Pipeline" summary={`${working.length} businesses, by stage`}>
           <StageTiles rows={working} />

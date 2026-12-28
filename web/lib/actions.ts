@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { tidyPhone } from "./phone";
 import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
@@ -24,7 +25,7 @@ import { saysPass } from "./passing";
 import { SIGNED_NDA } from "./nda";
 import { KEEPING } from "./said-pass";
 import { sendable } from "./pass-report";
-import { addAsk, parseAsks } from "./desk-asks";
+import { PAGES, addAsk, parseAsks } from "./desk-asks";
 import { DEFAULT_TEMPLATES, tidyPlaceholders, unknownPlaceholders } from "./templates";
 
 export async function signIn(form: FormData): Promise<void> {
@@ -1218,11 +1219,14 @@ export async function askDesk(form: FormData): Promise<void> {
   const who = await requireUser();
   const text = String(form.get("text") || "");
   const { data } = await db().from("settings").select("value").eq("key", "desk_asks").maybeSingle();
-  const list = addAsk(parseAsks(data?.value), text, who, new Date());
+  // Where he is, for "this one". Only a page we know and a business that exists: it ends up in Maia's instructions.
+  const page = PAGES[String(form.get("page") || "")], id = String(form.get("business") || "");
+  const { data: business } = id ? await db().from("businesses").select("id").eq("id", id).maybeSingle() : { data: null };
+  const list = addAsk(parseAsks(data?.value), text, who, new Date(), page ? { page, ...(business ? { business: business.id } : {}) } : undefined);
   const { error } = await db().from("settings").upsert({ key: "desk_asks", value: JSON.stringify(list), updated_by: who, updated_at: new Date().toISOString() });
   if (error) throw new Error(error.message);
   await startWorkflow("agent-replies.yml");
-  redirect("/#tell");
+  revalidatePath("/", "layout"); // he stays where he is, and the new message is in the chat
 }
 
 async function devTasks(): Promise<{ id: string; status: string; [k: string]: unknown }[]> {

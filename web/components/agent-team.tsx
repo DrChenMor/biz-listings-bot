@@ -3,7 +3,6 @@ import { ago } from "@/lib/todo-meta";
 import { TEAM } from "@/lib/agent-team-data";
 import { BrainMap, type Live } from "@/components/brain-map";
 import { agentHealth, STATE_WORDS, type Health, type Run } from "@/lib/agent-health";
-import { LOBES, NODES } from "@/lib/agent-map";
 import { DevTasks, type DevTask } from "@/components/dev-tasks";
 
 type Problem = { key: string; kind: "code" | "ops" | "stuck"; agent: string; what: string };
@@ -41,7 +40,6 @@ export async function AgentTeam() {
   }));
   const checkup = parse<{ at?: string; problems?: Problem[] }>(setting("desk_health"), {});
   const tasks = parse<DevTask[]>(setting("dev_tasks"), []).filter((t) => ["new", "coding", "pr", "failed", "nofix"].includes(t.status)).slice(-8).reverse();
-  const lobeOf = new Map(NODES.map((n) => [n.id, n.lobe]));
   const counts = { ok: 0, idle: 0, broke: 0, waiting: 0 };
   for (const h of health.values()) counts[h.state]++;
   const said = (names: (string | undefined)[], answer: string) => (answers ?? []).filter((l) => names.includes(l.kind) && l.answer === answer).length;
@@ -62,9 +60,8 @@ export async function AgentTeam() {
         <ul className="health-grid">
           {TEAM.map((a) => {
             const h = health.get(a.name)!;
-            const lobe = lobeOf.get(a.name) ?? "outside";
             return (
-              <li key={a.name} className={`hchip ${h.state}`} style={{ borderLeftColor: LOBES[lobe].color }} title={`${a.name}: ${STATE_WORDS[h.state]}. ${h.text}`}>
+              <li key={a.name} className={`hchip ${h.state}`} title={`${a.name}: ${STATE_WORDS[h.state]}. ${h.text}`}>
                 <span className="hchip-icon" aria-hidden="true">{a.icon}</span>
                 <span className="hchip-body"><b>{a.name}</b><span className="hchip-text">{h.text || "nothing to do"}</span></span>
                 <span className="hchip-state"><i aria-hidden="true" /> {h.ago ?? STATE_WORDS[h.state]}</span>
