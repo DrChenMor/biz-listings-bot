@@ -22,7 +22,7 @@ test("a confidentiality form is a Sign task: one tap opens the form, and the tic
 });
 
 test("the agent's email has no tick: Tom answers it in the email itself", () => {
-  const m = todoMeta({ kind: "proposal", key: "proposal:4", at: "", draft: 4, question: "Can I ask Jo for a call?", body: "Hi", to: "jo@x.com" }, "/b/x");
+  const m = todoMeta({ kind: "proposal", key: "proposal:4", at: "", draft: 4, template: "Agent reply", question: "Can I ask Jo for a call?", body: "Hi", to: "jo@x.com" }, "/b/x");
   assert.equal(m.check, "none");
   assert.equal(m.title, "Can I ask Jo for a call?");
   assert.equal(m.group, "email");

@@ -1,5 +1,5 @@
 /** Loads what's waiting for Tom on many deals at once (rules in waiting.ts). Server only. */
-import { db, today } from "./db";
+import { db, nameOf, PASSED, today } from "./db";
 import { followUpsDue } from "./followups";
 import type { FollowUp } from "./steps";
 import { type ActionRow, type DraftRow, type MailRow, type Waiting, waitingItems } from "./waiting";
@@ -13,6 +13,26 @@ export async function tomsFollowUps(): Promise<Map<string, FollowUp | null>> {
   const [due, { data: agentDeals }] = await Promise.all([followUpsDue(), db().from("enquiries").select("business_id")]);
   const agentOnIt = new Set((agentDeals ?? []).map((e) => e.business_id as string));
   return new Map(due.filter((d) => !agentOnIt.has(d.id)).map((d) => [d.id, d.next]));
+}
+
+/**
+ * Emails to the broker still waiting for Tom's yes on deals he has passed on. The deal has left his list, but the email
+ * hasn't gone: three of them sat unseen from 16 Dec because the Dashboard skips passed deals. Old questions on a passed
+ * deal stay hidden: nobody needs those answers now.
+ */
+export async function passedEmails(): Promise<{ id: string; name: string; w: Waiting }[]> {
+  const month = new Date(Date.now() - 30 * 864e5).toISOString();
+  const { data: drafts } = await db().from("drafts").select("id, business_id, template, status, in_gmail_at, gmail_message_id, error, question, body, recipients, made_at")
+    .eq("status", "proposed").neq("template", "Questions").gte("made_at", month);
+  const ids = [...new Set((drafts ?? []).map((d) => d.business_id as string))];
+  if (!ids.length) return [];
+  const { data: passed } = await db().from("tracking").select("business_id, display_name, businesses(name)").in("business_id", ids).eq("stage", PASSED).is("archived_at", null);
+  return ((passed ?? []) as unknown as { business_id: string; display_name: string | null; businesses: { name: string } | null }[]).flatMap((t) => {
+    // One email a deal: the newest.
+    const mine = ((drafts ?? []) as DraftRow[]).filter((d) => d.business_id === t.business_id).sort((a, b) => b.id - a.id).slice(0, 1);
+    return waitingItems({ stage: PASSED, meetingOn: null, mail: [], drafts: mine, actions: [], today: today(), now: Date.now() })
+      .map((w) => ({ id: t.business_id, name: nameOf(t.businesses ?? { name: t.business_id }, t), w: w.kind === "proposal" ? { ...w, template: "pass" } : w }));
+  });
 }
 
 export async function waitingFor(ids: string[], follows: Map<string, FollowUp | null> = new Map()): Promise<Map<string, Waiting[]>> {

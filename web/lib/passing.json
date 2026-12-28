@@ -1,0 +1,23 @@
+{
+ "about": "The words that mean Tom (or Chen) is passing on a business. bizbot/broker/passing.json and web/lib/passing.json are the same file twice (the website ships only web/); tests/test_passing.py checks they match.",
+ "skip_sentence": "\\b(?:if|unless|maybe|might|perhaps|whether|should (?:i|we))\\b|\\bor pass\\b|\\bpass or\\b|(?:^|\\s)(?:אם|אולי)\\s",
+ "split": "[,;:()]|\\s+-\\s+|\\s+(?:and|but|so|because|since|then)\\s+",
+ "not_passing": "(?:\\bnot|n't|\\bnever|\\bcannot)\\s+(?:(?:going|want|wanting|ready|planning|to|yet|be|sure|i|we|think|should)\\s+)*pass",
+ "someone_else": "\\b(?:they|he|she|broker|brokers|seller|sellers|owner|owners|buyer|landlord|bank|accountant)(?:'s|'ll|'re|'d)?(?:\\s+(?:is|are|will|may|has|have|wants?|decided|to|had))*\\s+pass",
+ "passing": [
+  "\\b(?:i|we|tom|chen)(?:'ll|'d|'m|'re|'ve|'s)?(?:\\s+(?:will|would|want|wants|wanna|like|love|rather|prefer|going|gonna|decided|have|has|just|need|to|am|are|is|be|do|definitely|probably|think|should|better))*\\s+pass(?:ing|ed)?(?:\\s+(?:on\\s+)?(?:it|this|that|(?:this|that|the|both|these)\\s+(?:one|ones|business|businesses|deal|deals|opportunity|listing|company|gym|shop|studio|clinic|practice|cafe)))?(?:\\s+(?:please|thanks|thank you|for now|at this stage|this time|now|sorry|too|as well|instead|again|any ?more))*$",
+  "^(?:ok(?:ay)?|yes|no|sorry|it's|its|a|hard|please|let's|lets|just|will|want|wants|going|to|\\s)*pass(?:ing|ed)?(?:\\s+(?:on\\s+)?(?:it|this|that|(?:this|that|the|both|these)\\s+(?:one|ones|business|businesses|deal|deals|opportunity|listing|company|gym|shop|studio|clinic|practice|cafe)))?(?:\\s+(?:please|thanks|thank you|for now|at this stage|this time|now|sorry|too|as well|instead|again|any ?more))*$",
+  "\\bpass(?:ing)?\\s+on\\s+(?:it|this|that|(?:this|that|the|both|these)\\s+(?:one|ones|business|businesses|deal|deals|opportunity|listing|company|gym|shop|studio|clinic|practice|cafe))(?!\\s+(?:emails?|messages?|info|information|numbers?|details?|files?|documents?|docs?|notes?|news|thanks|regards|nda|questions?|offers?|contacts?|links?|request|feedback|word|figures?|costs?)\\b)(?:\\s+(?!to\\b)\\S+)*$",
+  "(?:^|\\b(?:i|we|tom|chen)(?:'ll|'d|'m|'re|'ve|'s)?(?:\\s+(?:will|would|want|wants|wanna|like|love|rather|prefer|going|gonna|decided|have|has|just|need|to|am|are|is|be|do|definitely|probably|think|should|better))*\\s+|\\bto\\s+)pass(?:ing)?\\s+on\\s+(?!(?:my|his|her|their|your|our|a|an)\\b)(?!(?:(?:the|this|that|these|any|some|all)\\s+)?(?:\\S+\\s+)?(?:emails?|messages?|info|information|numbers?|details?|files?|documents?|docs?|notes?|news|thanks|regards|nda|questions?|offers?|contacts?|links?|request|feedback|word|figures?|costs?)\\b)(?!(?:\\S+\\s+)*to\\b)\\S+",
+  "\\b(?:tell|let|email|message|inform|notify|send)\\b.*\\bpass(?:ing)?(?:\\s+(?:please|thanks|thank you|for now|at this stage|this time|now|sorry|too|as well|instead|again|any ?more))*$",
+  "(?:^|\\b(?:i|we)(?:'m|'re|\\s+am|\\s+are)\\s+)(?:sorry\\s+|just\\s+|really\\s+)*(?:not|no longer)\\s+interested(?:\\s+in\\s+(?:it|this|(?:it|this|that|(?:this|that|the|both|these)\\s+(?:one|ones|business|businesses|deal|deals|opportunity|listing|company|gym|shop|studio|clinic|practice|cafe))))?(?:\\s+(?:please|thanks|thank you|for now|at this stage|this time|now|sorry|too|as well|instead|again|any ?more))*$",
+  "(?:^|\\b(?:it|this|that|(?:it|this|that|(?:this|that|the|both|these)\\s+(?:one|ones|business|businesses|deal|deals|opportunity|listing|company|gym|shop|studio|clinic|practice|cafe)))(?:'s|\\s+is|s)?\\s+)(?:just\\s+|really\\s+)?not\\s+(?:a\\s+|the\\s+)?(?:good|right)\\s+fit\\b",
+  "(?:^|\\b(?:it|this|that|(?:it|this|that|(?:this|that|the|both|these)\\s+(?:one|ones|business|businesses|deal|deals|opportunity|listing|company|gym|shop|studio|clinic|practice|cafe)))(?:'s|\\s+is|s)?\\s+)(?:just\\s+|really\\s+)?not\\s+for\\s+(?:us|me)(?:\\s+(?:please|thanks|thank you|for now|at this stage|this time|now|sorry|too|as well|instead|again|any ?more))*$",
+  "(?:לוותר|מוותר|מוותרת|מוותרים|נוותר|אוותר|ויתרתי|ויתרנו)",
+  "(?:^|\\s)(?:לעשות|עושה|עושים|נעשה|אעשה)\\s+(?:pass|פאס|פס)(?:\\s|$)",
+  "^(?:pass|פאס)(?:\\s+על\\s+.*)?$",
+  "לא\\s+מתאים\\s+(?:לי|לנו)",
+  "לא\\s+(?:מעוניין|מעוניינת|מעוניינים)(?:\\s+(?:יותר|בזה|בעסק|בעסק הזה))*$"
+ ],
+ "not_passing_hebrew": "לא\\s+(?:(?:רוצה|רוצים|מוכן|מוכנים)\\s+)?(?:לוותר|מוותר|נוותר|אוותר|לעשות)"
+}

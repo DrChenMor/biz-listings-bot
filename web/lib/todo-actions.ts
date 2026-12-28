@@ -6,7 +6,8 @@ import { db, link } from "./db";
 import { startWorkflow, wakeAgentsNow } from "./github";
 import { logEvent } from "./log";
 import { logTodo } from "./todo-log";
-import { afterAgentDone } from "./actions";
+import { afterAgentDone, passDeal, unpassDeal } from "./actions";
+import { saysPass } from "./passing";
 
 /** What the To do list knows about a task when Tom taps it. */
 export type TodoRef = { id: string; key: string; kind: string; agentKind?: string | null; title: string; at: string };
@@ -25,7 +26,7 @@ function refresh(id: string): void {
  * Done or Not needed, from the To do list's tick. Kept by key so the task doesn't come back. "I've done it" on a
  * confidentiality form (next) starts the agent's run, which proposes the next email.
  */
-export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next = false, why: string | null = null): Promise<{ compose: number | null }> {
+export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next = false, why: string | null = null): Promise<{ compose: number | null; passedFrom?: string | null }> {
   const reason = why?.trim().slice(0, 300) || null;
   const who = await requireUser();
   const decided = { status: decision, decided_by: who, decided_at: new Date().toISOString() };
@@ -50,6 +51,15 @@ export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next
   // The reason goes in the learning log with the task's name, so the agents (and we) see what went wrong.
   const detail = { ...(next ? { agent_next: true } : {}), ...(reason ? { why: reason } : {}) };
   await logTodo({ by: who, business_id: ref.id, item_key: ref.key, item_kind: ref.kind, agent_kind: ref.agentKind, event: decision, title: ref.title, since: ref.at, detail: Object.keys(detail).length ? detail : null });
+  // "Not needed: I will pass on this business" is about the deal (18 Dec). On "is this email about this deal?"
+  // only the word pass itself counts: "not for us" there means the email.
+  if (reason && saysPass(reason) && (ref.agentKind !== "which_deal" || /pass|וותר|פאס/i.test(reason))) {
+    const passed = await passDeal(ref.id, reason);
+    if (passed.from) {
+      refresh(ref.id);
+      return { compose: passed.compose, passedFrom: passed.from };
+    }
+  }
   if (ask && decision === "done" && next) {
     const started = await startWorkflow("agent-replies.yml");
     if (started.problem) await logEvent("error", `Couldn't start the agent's next step: ${started.problem}`, ref.id, who, link(ref.id));
@@ -62,8 +72,9 @@ export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next
 }
 
 /** Undo on the To do list: the task comes back as it was. */
-export async function todoReopen(ref: TodoRef): Promise<void> {
+export async function todoReopen(ref: TodoRef, passedFrom: string | null = null): Promise<void> {
   const who = await requireUser();
+  if (passedFrom) await unpassDeal(ref.id, passedFrom);
   const ask = /^ask:(\d+)$/.exec(ref.key);
   const { error } = ask
     ? await db().from("actions").update({ status: "open", decided_by: null, decided_at: null }).eq("id", Number(ask[1])).eq("business_id", ref.id)

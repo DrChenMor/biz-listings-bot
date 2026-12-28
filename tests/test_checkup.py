@@ -54,6 +54,25 @@ def test_stuck_work_and_a_sleeping_mac_are_named():
     assert len(checkup._load(db, checkup.HEALTH_KEY, {})["problems"]) == 3
 
 
+def test_sends_that_keep_breaking_are_named_and_the_mac_is_not_called_asleep():
+    # 28 Dec: every send broke for nine hours. Maia only said the Mac may be asleep, then nothing.
+    db = desk()
+    db.tables["enquiries"] = [{"id": n, "status": "Queued", "updated_at": "2026-12-17T00:00:00+00:00"} for n in (1, 2)]
+    runs(db, "Sender", ["error", "error", "error", "run"])
+    db.tables["app_log"] += [{"who": "Sender (cloud)", "kind": "run", "what": "Sender (cloud): put 0", "path": "agent", "detail": None,
+                              "at": "2026-12-17T03:30:00+00:00"}]
+    found = {p["key"].split(":")[0] + ":" + p["agent"]: p["what"] for p in checkup.problems(db, NOW)}
+    assert found["broke:Sender"] == "The Mac Sender broke on its last 3 runs, and 2 enquiries are waiting"
+    assert "mac_sender:Sender" not in found
+
+
+def test_a_sender_still_working_through_a_long_queue_is_not_asleep():
+    db = desk()
+    db.tables["enquiries"] = [{"id": 1, "status": "Queued", "updated_at": "2026-12-17T00:00:00+00:00"}]
+    runs(db, "Sender", ["run", "run"])
+    assert not [p for p in checkup.problems(db, NOW) if p["agent"] == "Sender"]
+
+
 def test_a_mac_that_is_off_while_chen_is_away_is_not_a_fault():
     db = desk()
     db.tables["enquiries"] = [{"id": 1, "status": "Queued", "updated_at": "2026-12-17T00:00:00+00:00"}]

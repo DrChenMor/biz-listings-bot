@@ -88,7 +88,7 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
           </span>
         </form>
       ) : w.kind === "proposal" ? (
-        <ProposalForm draft={w.draft} business={id} body={w.body} back={back} since={w.at} approve={approveProposal} decline={declineProposal} />
+        <ProposalForm draft={w.draft} business={id} body={w.body} back={back} since={w.at} canPass={w.template !== "pass" && w.template !== "gone"} approve={approveProposal} decline={declineProposal} />
       ) : (
         <div className="actions">
           {w.kind === "docs" ? (

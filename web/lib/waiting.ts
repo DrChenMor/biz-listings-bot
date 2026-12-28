@@ -41,7 +41,7 @@ export type Waiting =
   | { kind: "meeting"; key: string; at: string; day: string }
   | { kind: "follow"; key: string; at: string; next: FollowUp }
   | { kind: "draft"; key: string; at: string; draft: number; template: string; days: number; message: string | null; failed: string | null }
-  | { kind: "proposal"; key: string; at: string; draft: number; question: string; body: string; to: string }
+  | { kind: "proposal"; key: string; at: string; draft: number; template: string; question: string; body: string; to: string }
   | { kind: "ask"; key: string; at: string; action: number; title: string; detail: string | null; by: string; payload?: AgentPayload | null };
 
 /** A draft left in Gmail this many days is worth a nudge (after 14 it counts as not sent, see outcomes.ts). */
@@ -105,7 +105,7 @@ export function waitingItems(p: {
 
   for (const d of p.drafts) {
     if (d.status === "proposed") {
-      items.push({ kind: "proposal", key: `proposal:${d.id}`, at: d.made_at ?? new Date(p.now).toISOString(), draft: d.id,
+      items.push({ kind: "proposal", key: `proposal:${d.id}`, at: d.made_at ?? new Date(p.now).toISOString(), draft: d.id, template: d.template,
         question: d.question || "Can I send this reply?", body: d.body ?? "", to: (d.recipients ?? []).join(", ") });
       continue;
     }

@@ -20,7 +20,7 @@ KEEP_TASKS = 40
 
 # The agents that run in the cloud every 30 minutes, with Maia: an error twice running is a fault in the code.
 CLOUD = ("Mail sorter", "Reply reader", "Sent check", "Deal tracker", "Margaret", "Reply writer", "Task router",
-         "Follow-ups", "Starter", "Coach", "Maia", "Document reader", "After-meeting agent", "NDA checker", "Sender")
+         "Follow-ups", "Starter", "Coach", "Maia", "Document reader", "After-meeting agent", "NDA checker", "Sender (cloud)")
 
 
 def _at(value) -> datetime | None:
@@ -55,14 +55,22 @@ def problems(db, now: datetime) -> list[dict]:
     for agent, rows in by_agent.items():
         if len(rows) >= 2 and all(r["kind"] == "error" for r in rows[:2]):
             detail = rows[0].get("detail") or ""
+            in_a_row = next((n for n, r in enumerate(rows) if r["kind"] != "error"), len(rows))
             found.append({"key": f"broke:{agent}:{detail.split(':')[0]}", "kind": "code", "agent": agent,
-                          "what": f"{agent} broke on its last {sum(1 for r in rows if r['kind'] == 'error')} runs", "detail": detail})
+                          "what": f"{agent} broke on its last {in_a_row} runs", "detail": detail})
 
     perth = now.astimezone(PERTH)
     queued = db.rows("enquiries", status="eq.Queued", select="id,updated_at")
     old = [q for q in queued if (_at(q.get("updated_at")) or now) < now - timedelta(hours=2)]
     # Chen away: his Mac is likely off, and the queue waits for it on purpose (it catches up when he's back).
-    if old and 10 <= perth.hour < 20 and not away.away_now(db, "Chen", now):
+    # A Sender that ran in the last hour is awake: either it's working through the queue two at a time, or it's breaking,
+    # which is its own problem above (the Dashboard says so too).
+    sender = by_agent.get("Sender") or []
+    awake = bool(sender) and (_at(sender[0]["at"]) or now) > now - timedelta(minutes=70)
+    for p in found:
+        if p["agent"] == "Sender" and queued:
+            p["what"] = f"The Mac Sender broke on its last {p['what'].split()[-2]} runs, and {len(queued)} {'enquiry is' if len(queued) == 1 else 'enquiries are'} waiting"
+    if old and not awake and 10 <= perth.hour < 20 and not away.away_now(db, "Chen", now):
         found.append({"key": "mac_sender", "kind": "ops", "agent": "Sender",
                       "what": f"{len(old)} enquiries have waited over 2 hours to send: the Mac Sender may be asleep or off"})
     sending = [e for e in db.rows("enquiries", status="eq.Sending", select="id,updated_at") if (_at(e.get("updated_at")) or now) < now - timedelta(hours=1)]

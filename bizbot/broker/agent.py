@@ -30,29 +30,45 @@ def send_queued(db: Database, live: bool, limit: int | None = None) -> int:
     """One pulse: a few enquiries, oldest first, each to a different site, with a short human pause between them."""
     rows = db.rows("enquiries", status="eq.Queued", order="requested_at", limit="200")
     buyer = buyers.load(live)
-    rows = held_for_tom(db, rows, buyer)
+    broke: list[Exception] = []
+    rows = held_for_tom(db, rows, buyer, broke)
     # A correction goes before new enquiries: the broker already has the wrong words.
     rows.sort(key=lambda e: e.get("detail") != OWN_MESSAGE)
-    queued = _spread(rows, db, limit or SEND_LIMIT)
+    limit = limit or SEND_LIMIT
+    # A few to spare: one that breaks before it's sent gives its place to the next, so it can't hold up the queue.
+    queued = _spread(rows, db, limit + SPARE)
     if not queued:
+        if broke:
+            raise broke[0]
         return 0
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=False)
+        worked = 0
         for n, enquiry in enumerate(queued):
+            if worked >= limit:
+                break
             if n:
                 time.sleep(random.uniform(*PAUSE_SECONDS))
             # Each enquiry in a clean session: a site can't carry one listing's message into the next (bsale did).
             context = browser.new_context()
             try:
                 _send(db, context.new_page(), enquiry, buyer, live)
+                worked += 1
+            except Exception as e:  # noqa: BLE001 - the next enquiry still goes; the run ends as broken, so it's seen
+                log.error("One enquiry broke (%s), so the Sender went on to the next", type(e).__name__)
+                broke.append(e)
+                worked += enquiry.get("status") != "Queued"  # it reached the site, so it counts towards this pulse
             finally:
                 context.close()
         browser.close()
-    return len(queued)
+    if broke:
+        raise broke[0]
+    return worked
 
 
+SPARE = 3
 PAUSE_SECONDS = (25, 90)
 
 # Brokers whose enquiries Tom reads before they go (Tom, 16 Dec: Bonza asked things of him, so he wants to see what the
@@ -74,36 +90,46 @@ def _read_first(db: Database, business: dict) -> bool:
     return any(w and w in text for w in words)
 
 
-def held_for_tom(db: Database, queued: list[dict], buyer: Buyer) -> list[dict]:
-    """The enquiries free to send now. One to a broker Tom reads first waits for his yes on a task showing the exact
-    words; once he says yes those words go unchanged, and his "Not needed" stops it."""
+def held_for_tom(db: Database, queued: list[dict], buyer: Buyer, broke: list[Exception] | None = None) -> list[dict]:
+    """The enquiries free to send now (see _free_to_send). One that can't be checked waits, and the rest still go."""
     free = []
     for e in queued:
-        business = (db.rows("businesses", id=f"eq.{e['business_id']}") or [None])[0]
-        if not business or e.get("detail") == OWN_MESSAGE or not _read_first(db, business):
-            free.append(e)
-            continue
-        key = f"{READ_TASK}:{e['id']}:{e.get('follow_ups') or 0}"
-        task = (db.rows("actions", business_id=f"eq.{e['business_id']}", key=f"eq.{key}") or [None])[0]
-        if task is None:
-            message = fit_message(enquiry_message(business, buyer, follow_up=bool(e.get("follow_ups"))), MAX_MESSAGE.get(business.get("site") or ""))
-            which = f"follow-up {e['follow_ups']}" if e.get("follow_ups") else "first enquiry"
-            seller = (business.get("seller") or "the broker").split("/")[0].strip()[:40]
-            db.save("actions", {
-                "business_id": e["business_id"], "key": key, "kind": "ask", "proposed_by": "Agent", "status": "open",
-                "title": f"Read the {which} to {seller} before it goes"[:200],
-                "detail": f"You asked to read what goes to {seller} first. These are the exact words for the listing's form. "
-                          "Tick it and the Sender sends them on its next run (8am to 8pm); Not needed stops it.",
-                "payload": {"kind": READ_TASK, "enquiry_id": e["id"], "message": message, "follow_ups": e.get("follow_ups") or 0,
-                            "links": [{"url": business.get("url"), "purpose": "form", "label": "The listing"}]},
-            }, "business_id,key")
-            db.log(e["business_id"], f"Waiting for Tom to read the {which} before it goes", agent="Sender")
-        elif task.get("status") in ("done", "approved"):
-            e["approved_message"] = (task.get("payload") or {}).get("message")
-            free.append(e)
-        elif task.get("status") == "skipped":
-            db.set_status(e, "Stopped", "Tom read it and said not to send it")
+        try:
+            free += _free_to_send(db, e, buyer)
+        except Exception as error:  # noqa: BLE001
+            if broke is None:
+                raise
+            broke.append(error)
     return free
+
+
+def _free_to_send(db: Database, e: dict, buyer: Buyer) -> list[dict]:
+    """This enquiry, when it's free to send now. One to a broker Tom reads first waits for his yes on a task showing the exact
+    words; once he says yes those words go unchanged, and his "Not needed" stops it."""
+    business = (db.rows("businesses", id=f"eq.{e['business_id']}") or [None])[0]
+    if not business or e.get("detail") == OWN_MESSAGE or not _read_first(db, business):
+        return [e]
+    key = f"{READ_TASK}:{e['id']}:{e.get('follow_ups') or 0}"
+    task = (db.rows("actions", business_id=f"eq.{e['business_id']}", key=f"eq.{key}") or [None])[0]
+    if task is None:
+        message = fit_message(enquiry_message(business, buyer, follow_up=bool(e.get("follow_ups"))), MAX_MESSAGE.get(business.get("site") or ""))
+        which = f"follow-up {e['follow_ups']}" if e.get("follow_ups") else "first enquiry"
+        seller = (business.get("seller") or "the broker").split("/")[0].strip()[:40]
+        db.save("actions", {
+            "business_id": e["business_id"], "key": key, "kind": "ask", "proposed_by": "Agent", "status": "open",
+            "title": f"Read the {which} to {seller} before it goes"[:200],
+            "detail": f"You asked to read what goes to {seller} first. These are the exact words for the listing's form. "
+                      "Tick it and the Sender sends them on its next run (8am to 8pm); Not needed stops it.",
+            "payload": {"kind": READ_TASK, "enquiry_id": e["id"], "message": message, "follow_ups": e.get("follow_ups") or 0,
+                        "links": [{"url": business.get("url"), "purpose": "form", "label": "The listing"}]},
+        }, "business_id,key")
+        db.log(e["business_id"], f"Waiting for Tom to read the {which} before it goes", agent="Sender")
+    elif task.get("status") in ("done", "approved"):
+        e["approved_message"] = (task.get("payload") or {}).get("message")
+        return [e]
+    elif task.get("status") == "skipped":
+        db.set_status(e, "Stopped", "Tom read it and said not to send it")
+    return []
 
 
 def _spread(queued: list[dict], db: Database, limit: int) -> list[dict]:

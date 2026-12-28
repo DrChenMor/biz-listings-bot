@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { saveStatusNote } from "@/lib/actions";
 
@@ -26,6 +27,8 @@ export function StatusNote({ id, note, at, by, compact = false }: { id: string; 
   const [ask, setAsk] = useState(false);
   const [state, setState] = useState<"" | "saving" | "saved" | "failed">("");
   const [, start] = useTransition();
+  const router = useRouter();
+  const path = usePathname();
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const dirty = editing && draft.trim() !== (shown.note ?? "");
@@ -43,12 +46,14 @@ export function StatusNote({ id, note, at, by, compact = false }: { id: string; 
     setState("saving");
     setAsk(false);
     start(async () => {
-      const result = await saveStatusNote(id, text).catch(() => ({ ok: false as const, at: undefined, by: undefined }));
+      const result = await saveStatusNote(id, text).catch(() => ({ ok: false as const, at: undefined, by: undefined, passed: false, compose: null }));
       if (result.ok) {
         setShown({ note: text || null, at: text ? result.at ?? null : null, by: text ? result.by ?? null : null });
         setEditing(false);
         setState("saved");
         setTimeout(() => setState(""), 3000);
+        // "I will pass on this one" moves the deal, and opens the email to the broker.
+        if (result.passed) router.replace(`${path}?cheer=${result.compose ? `pass&compose=${result.compose}` : "passed"}`, { scroll: false });
       } else {
         setState("failed");
       }

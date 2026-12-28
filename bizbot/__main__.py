@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import platform
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -289,7 +290,8 @@ def agent_replies() -> int:
             ("Mail sorter", lambda: f"checked {sorter.run(db, drive=drive)} emails."),
             ("Reply reader", lambda: f"read {replies.run(db)} new replies."),
             ("Sent check", lambda: f"read {sentcheck.run(db)} copies of sent enquiries."),
-            ("Sender", lambda: "put {} stuck enquiries on Tom's list; recorded {} he sent himself.".format(*agent.stuck_tasks(db))),
+            # Its own name in the run log: as "Sender" its half-hourly success hid that the Mac's sends had stopped (28 Dec).
+            ("Sender (cloud)", lambda: "put {} stuck enquiries on Tom's list; recorded {} he sent himself.".format(*agent.stuck_tasks(db))),
             ("Deal tracker", lambda: f"looked again at {tracker.run(db)} deals that changed."),
             ("Margaret", lambda: f"planned {secretary.run(db)} new emails."),
             ("Reply writer", lambda: f"proposed {replies.after_done(db)} next steps after Tom's done tasks."),
@@ -409,8 +411,14 @@ def run_steps(db, steps: list) -> list[str]:
             said = step()
             print(said)
             db.run_log(agent_name, said)
-        except AgentError:
-            raise
+        except AgentError as e:
+            # Its words can hold a deal's details (the database repeats what it refused) and the cloud log is public, so
+            # only the type, the code and the lines. It used to end the whole run with nothing written down: nine hours of
+            # failed sends on 28 Dec left no trace, and one agent's bad query stopped every agent after it.
+            code = re.search(r"\(HTTP \d+\)", str(e))
+            logging.error("The %s broke: %s %s", agent_name, where_it_broke(e), code.group(0) if code else "")
+            db.run_log(agent_name, "broke this run", ok=False, detail=where_it_broke(e))
+            broke.append(f"{agent_name} ({type(e).__name__})")
         except Exception as e:  # noqa: BLE001
             logging.exception("The %s broke", agent_name)
             db.run_log(agent_name, "broke this run", ok=False, detail=where_it_broke(e))

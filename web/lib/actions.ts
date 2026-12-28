@@ -18,6 +18,8 @@ import { sendApproved } from "./send-now";
 import { BUYER_FIELDS } from "./buyer-fields";
 import { buttonTemplate, compose, queueDraft } from "./drafts";
 import { buttonFor } from "./steps";
+import { saysPass } from "./passing";
+import { KEEPING } from "./said-pass";
 import { addAsk, parseAsks } from "./desk-asks";
 import { DEFAULT_TEMPLATES, tidyPlaceholders, unknownPlaceholders } from "./templates";
 
@@ -66,6 +68,12 @@ async function moveTo(id: string, stage: string, who: string, extra: Record<stri
 function saved(url: string): string {
   const [path, hash] = url.split("#");
   return `${path}${path.includes("?") ? "&" : "?"}saved=1${hash ? `#${hash}` : ""}`;
+}
+
+/** The address to return to after Tom passes: a cheer, and the email to the broker open to send when there is one. */
+function passedTo(url: string, compose: number | null): string {
+  const [path, hash] = url.split("#");
+  return `${path}${path.includes("?") ? "&" : "?"}cheer=${compose ? `pass&compose=${compose}` : "passed"}${hash ? `#${hash}` : ""}`;
 }
 
 function back(form: FormData, otherwise: string): string {
@@ -333,6 +341,10 @@ export async function setNextStep(form: FormData): Promise<void> {
   const id = String(form.get("id"));
   const step = String(form.get("step") || "").trim();
   const due = String(form.get("due") || "") || null;
+  if (!due && saysPass(step)) {
+    const passed = await passDeal(id, step);
+    if (passed.from) redirect(passedTo(link(id), passed.compose));
+  }
   await saveTracking(id, { next_step: step || null, next_due: due, owner: who });
   if (step) await note(id, who, `Next step: ${step}`);
   redirect(link(id));
@@ -343,7 +355,8 @@ export async function addNote(form: FormData): Promise<void> {
   const id = String(form.get("id"));
   const text = String(form.get("text") || "").trim();
   if (text) await note(id, who, text);
-  redirect(link(id));
+  const passed = saysPass(text) ? await passDeal(id, text) : null;
+  redirect(passed?.from ? passedTo(link(id), passed.compose) : link(id));
 }
 
 /**
@@ -649,7 +662,7 @@ export async function saveSettings(form: FormData): Promise<void> {
  * Called from the card, the quick view and the business page; answers instead of redirecting, so the line updates in
  * place. Each change is kept in the history.
  */
-export async function saveStatusNote(id: string, text: string): Promise<{ ok: boolean; at?: string; by?: string; problem?: string }> {
+export async function saveStatusNote(id: string, text: string): Promise<{ ok: boolean; at?: string; by?: string; problem?: string; passed?: boolean; compose?: number | null }> {
   const who = await requireUser();
   const note_ = text.replace(/\s+/g, " ").trim().slice(0, 200) || null;
   const at = new Date().toISOString();
@@ -657,6 +670,10 @@ export async function saveStatusNote(id: string, text: string): Promise<{ ok: bo
     .eq("business_id", id).select("business_id");
   if (error || !data?.length) return { ok: false, problem: error?.message ?? "This business isn't in the pipeline." };
   await note(id, who, note_ ? `Status: ${note_}` : "Cleared the status note");
+  if (saysPass(note_)) {
+    const passed = await passDeal(id, note_ ?? "");
+    if (passed.from) return { ok: true, at, by: who, passed: true, compose: passed.compose };
+  }
   await wakeAgentsNow(who, link(id)).catch(() => {});
   return { ok: true, at, by: who };
 }
@@ -738,6 +755,12 @@ export async function askOnDeal(form: FormData): Promise<void> {
   const who = await requireUser();
   const id = String(form.get("id"));
   const text = String(form.get("text") || "").replace(/\s+/g, " ").trim().slice(0, 300);
+  // "Send an email to pass on this business" is his decision made: the deal moves and the email opens now, with no wait
+  // for an agent (two deals sat for days as tasks).
+  if (saysPass(text)) {
+    const passed = await passDeal(id, text, { again: true });
+    if (passed.from || passed.compose) redirect(passedTo(back(form, `${link(id)}#actions`), passed.compose));
+  }
   if (text) {
     const { error } = await db().from("actions").insert({ business_id: id, kind: "ask", title: text, proposed_by: who });
     if (error) throw new Error(error.message);
@@ -871,7 +894,69 @@ export async function declineProposal(form: FormData): Promise<void> {
   await note(id, who, `Said no: ${d.question ?? d.subject}${why ? ` (${why})` : ""}`);
   await logTodo({ by: who, business_id: id, item_key: `proposal:${d.id}`, item_kind: "proposal", agent_kind: "reply", event: "declined",
     title: d.question ?? d.subject, detail: why ? { why } : null, since: String(form.get("since") || "") || null });
+  // "No, I want to pass" is an answer about the deal, not only the email (on one deal he said it twice, and nothing moved).
+  if (form.get("pass") === "yes" || saysPass(why)) {
+    const passed = await passDeal(id, why);
+    if (passed.from) redirect(passedTo(back(form, `${link(id)}#actions`), passed.compose));
+  }
   redirect(saved(back(form, `${link(id)}#actions`)));
+}
+
+/** The "Pass on the business" button beside an email. Its own action: React drops a button's name and value when the button has an action. */
+export async function passOnProposal(form: FormData): Promise<void> {
+  form.set("pass", "yes");
+  await declineProposal(form);
+}
+
+/**
+ * Tom is passing on the business, wherever he said it (a no to an email, "Not needed", a typed task, a note): the deal
+ * moves to Passed now, his words are kept as a lesson, and his Not for us email is ready for his yes. Returns the stage
+ * it left (null when it had already passed, so nothing changed) and the email to open.
+ * again: open the email even when the deal had already passed. email: false when the broker already knows.
+ */
+export async function passDeal(id: string, said: string, opts: { again?: boolean; email?: boolean } = {}): Promise<{ from: string | null; compose: number | null }> {
+  const who = await requireUser();
+  const { data: t } = await db().from("tracking").select("stage, archived_at").eq("business_id", id).maybeSingle();
+  if (!t || t.archived_at) return { from: null, compose: null };
+  const from = t.stage === PASSED ? null : (t.stage as string);
+  const words = said.replace(/\s+/g, " ").trim().slice(0, 200);
+  if (opts.email === false) {
+    // Maia writes the email for a deal moved to Passed unless this is here (after_toms_changes in manager.py).
+    const { error } = await db().from("actions").upsert({ business_id: id, key: "pass_email", kind: "ask", title: "Passed without an email to the broker",
+      proposed_by: "Deal desk", status: "done", decided_by: who, decided_at: new Date().toISOString() }, { onConflict: "business_id,key" });
+    if (error) throw new Error(error.message);
+  }
+  if (from) {
+    await moveTo(id, PASSED, who);
+    await note(id, who, words ? `Passed, from these words: "${words}"` : "Passed on the business");
+    await db().from("agent_lessons").insert({ business_id: id, kind: "continue", question: `Go on with this deal? It was at ${from}`, answer: "no", note: words || null, decided_by: who });
+  }
+  const compose = opts.email !== false && (from || opts.again) ? await decisionEmail(id, "pass") : null;
+  return { from, compose };
+}
+
+/** Undo on a pass: the deal goes back to the stage it left, and the unsent email to the broker is dropped. */
+export async function unpassDeal(id: string, stage: string): Promise<void> {
+  const who = await requireUser();
+  const { data: t } = await db().from("tracking").select("stage").eq("business_id", id).maybeSingle();
+  if (t?.stage !== PASSED || !STAGES.includes(stage)) return;
+  await db().from("drafts").update({ status: "cancelled" }).eq("business_id", id).eq("template", "pass").eq("status", "proposed");
+  await db().from("agent_lessons").delete().eq("business_id", id).eq("kind", "continue").eq("answer", "no").eq("question", `Go on with this deal? It was at ${stage}`);
+  await moveTo(id, stage, who);
+}
+
+/** The tidy-up on the Dashboard: the ticked deals Tom already said he's passing on move to Passed, or one stays. */
+export async function tidyPassed(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const keep = String(form.get("keep") || "");
+  if (keep) {
+    await note(keep, who, KEEPING);
+    redirect(saved("/"));
+  }
+  for (const id of form.getAll("deal").map(String)) {
+    await passDeal(id, String(form.get(`said:${id}`) || ""), { email: form.get(`email:${id}`) === "yes" });
+  }
+  redirect("/?cheer=tidied#todo");
 }
 
 const DECISION_TEMPLATE: Record<string, string> = { meet: "meet_times", more: "more_info", pass: "pass", gone: "gone" };
@@ -925,7 +1010,7 @@ async function proposeEmail(id: string, template: string, question: string, extr
   try {
     // Never the same email twice (Rockingham, 14 Dec: Meet and the analyst's "Let's meet" both sent one to Bonza). One
     // of this kind already waiting opens again; one already on its way or sent this week means no new one.
-    const since = new Date(Date.now() - 7 * 864e5).toISOString();
+    const since = new Date(Date.now() - (template === "pass" || template === "gone" ? 60 : 7) * 864e5).toISOString();
     const { data: same } = await db().from("drafts").select("id, status").eq("business_id", id).eq("template", template)
       .in("status", ["proposed", "queued", "sending", "in_gmail", "sent"]).gte("made_at", since).order("id", { ascending: false }).limit(1);
     if (same?.length) return same[0].status === "proposed" ? same[0].id : null;
@@ -943,15 +1028,15 @@ async function proposeEmail(id: string, template: string, question: string, extr
 }
 
 /** A proposed email, for the window that opens after a decision. */
-export async function proposalToSend(draftId: number): Promise<{ id: number; business_id: string; to: string; subject: string; body: string; question: string; name: string } | null> {
+export async function proposalToSend(draftId: number): Promise<{ id: number; business_id: string; to: string; subject: string; body: string; question: string; name: string; canPass: boolean } | null> {
   await requireUser();
-  const { data: d } = await db().from("drafts").select("id, business_id, recipients, subject, body, question, status").eq("id", draftId).maybeSingle();
+  const { data: d } = await db().from("drafts").select("id, business_id, recipients, subject, body, question, status, template").eq("id", draftId).maybeSingle();
   if (!d || d.status !== "proposed") return null;
   const [{ data: b }, { data: t }] = await Promise.all([
     db().from("businesses").select("name").eq("id", d.business_id).maybeSingle(),
-    db().from("tracking").select("display_name").eq("business_id", d.business_id).maybeSingle(),
+    db().from("tracking").select("display_name, stage").eq("business_id", d.business_id).maybeSingle(),
   ]);
-  return { id: d.id, business_id: d.business_id, to: (d.recipients ?? []).join(", "), subject: d.subject ?? "", body: d.body ?? "",
+  return { canPass: Boolean(t) && t?.stage !== PASSED, id: d.id, business_id: d.business_id, to: (d.recipients ?? []).join(", "), subject: d.subject ?? "", body: d.body ?? "",
     question: d.question ?? "Send this email?", name: t?.display_name || b?.name || "" };
 }
 

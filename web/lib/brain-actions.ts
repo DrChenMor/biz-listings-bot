@@ -3,6 +3,8 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "./auth";
 import { db } from "./db";
+import { passDeal } from "./actions";
+import { saysPass } from "./passing";
 
 /** The agents a rule can be for (the names they use for the AI budget), plus every agent. */
 const AGENTS = ["all", "Mail sorter", "Reply reader", "Reply writer", "NDA check", "Document reader", "Deal analyst", "Deal tracker", "Meeting analyst", "Task router", "Margaret"];
@@ -89,5 +91,8 @@ export async function storyFeedback(form: FormData): Promise<void> {
   }
   const { headers } = await import("next/headers");
   const from = (await headers()).get("referer");
+  // Said in "what's wrong?" too: he's passing on the deal, whatever the agent did.
+  const passed = businessId && !good && saysPass(why) ? await passDeal(businessId, why) : null;
+  if (passed?.from) redirect(`${from ? new URL(from).pathname : "/"}?cheer=${passed.compose ? `pass&compose=${passed.compose}` : "passed"}`);
   redirect(from ? new URL(from).pathname + new URL(from).search : "/");
 }

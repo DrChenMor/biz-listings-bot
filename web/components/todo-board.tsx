@@ -19,10 +19,11 @@ export type TodoItem = {
   startOpen?: boolean;
 };
 
-type Toast = { item: TodoItem; decision: "done" | "skipped" } | null;
+type Toast = { item: TodoItem; decision: "done" | "skipped"; passedFrom?: string | null } | null;
 
 // One tap says why a task wasn't needed; the agents read these and stop making the same kind of task.
 const WHY = ["Already done", "Not relevant any more", "About a different business", "The agent got it wrong"];
+const PASSING = "I'm passing on the business";
 
 // The badge for tasks answered inside the card: repeat arrows for every day, a spark for decisions, an envelope for emails.
 const BADGE: Record<string, string> = {
@@ -114,7 +115,14 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
     startTransition(() => {
       // An email that goes with it (Pass and email the broker) opens in the send window, ready to send.
       void todoClose(item.ref, decision, item.meta.check === "next" && decision === "done", reason)
-        .then((r) => { if (r?.compose) router.replace(`${window.location.pathname}?compose=${r.compose}${window.location.hash}`, { scroll: false }); });
+        .then((r) => {
+          if (r?.passedFrom) { // his reason was that he's passing: say so, with time to undo it
+            if (toastTimer.current) clearTimeout(toastTimer.current);
+            setToast({ item, decision, passedFrom: r.passedFrom });
+            toastTimer.current = setTimeout(() => setToast(null), 15_000);
+          }
+          if (r?.compose) router.replace(`${window.location.pathname}?compose=${r.compose}${window.location.hash}`, { scroll: false });
+        });
     });
     if (toastTimer.current) clearTimeout(toastTimer.current);
     setToast({ item, decision });
@@ -123,11 +131,14 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
 
   function undo() {
     if (!toast) return;
-    const { item, decision } = toast;
+    const { item, decision, passedFrom } = toast;
     setToast(null);
     for (const set of [setChecked, setLeaving, setGone]) set((s) => drop(s, item.uid));
     if (decision === "done") setDoneHere((n) => Math.max(0, n - 1));
-    startTransition(() => { void todoReopen(item.ref); });
+    startTransition(async () => {
+      await todoReopen(item.ref, passedFrom ?? null);
+      if (passedFrom) router.replace(`${window.location.pathname}${window.location.hash}`, { scroll: false }); // closes the goodbye email
+    });
   }
 
   function logLink(item: TodoItem, e: React.MouseEvent) {
@@ -207,6 +218,7 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
                               <span className="tb-why-q">Why isn&apos;t it needed? It helps the agent learn.</span>
                               <div className="tb-why-chips">
                                 {WHY.map((w) => <button key={w} type="button" className="tb-chip" onClick={() => close(item, "skipped", w)}>{w}</button>)}
+                                {m.group !== "daily" && item.deal?.stage !== "Passed" ? <button type="button" className="tb-chip passchip" onClick={() => close(item, "skipped", PASSING)}>{PASSING}</button> : null}
                               </div>
                               <form className="tb-why-own" onSubmit={(e) => { e.preventDefault(); close(item, "skipped", why || null); }}>
                                 <input className="input" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} autoFocus
@@ -312,7 +324,7 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
 
       {toast ? (
         <div className="tb-toast" role="status" key={toast.item.uid}>
-          <span>{toast.decision === "done" ? (toast.item.meta.agentKind === "not_available" ? "Passed. The email to the broker is open to send." : toast.item.meta.check === "next" ? "Done. The agent takes the next step." : "Done") : "Removed"}</span>
+          <span>{toast.decision === "done" ? (toast.item.meta.agentKind === "not_available" ? "Passed. The email to the broker is open to send." : toast.item.meta.check === "next" ? "Done. The agent takes the next step." : "Done") : toast.passedFrom ? "Passed on the business" : "Removed"}</span>
           <button type="button" onClick={undo}>Undo</button>
         </div>
       ) : null}

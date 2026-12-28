@@ -3,7 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { approveProposal, declineProposal, proposalToSend } from "@/lib/actions";
+import { approveProposal, declineProposal, passOnProposal, proposalToSend } from "@/lib/actions";
 
 type Proposal = NonNullable<Awaited<ReturnType<typeof proposalToSend>>>;
 
@@ -24,6 +24,7 @@ export function SendNow() {
   useEffect(() => {
     if (!id) { setP(null); return; }
     let live = true;
+    setSending(false); // the window stays open when one email leads to the next (a no that turned into a pass)
     void proposalToSend(id).then((found) => { if (live) { setP(found); setBody(found?.body ?? ""); setTo(found?.to ?? ""); } });
     return () => { live = false; };
   }, [id]);
@@ -58,7 +59,10 @@ export function SendNow() {
           <div className="sn-buttons">
             <button type="submit" className="btn sn-send" disabled={blank || noTo || sending}>{sending ? "Sending..." : "Send now"}</button>
             <button type="button" className="btn ghost" onClick={close}>Not now</button>
-            <button type="submit" formAction={declineProposal} className="sn-drop" formNoValidate>Don&apos;t send</button>
+            <span className="sn-no">
+              <button type="submit" formAction={declineProposal} className="sn-drop" formNoValidate>Don&apos;t send</button>
+              {p.canPass ? <button type="submit" formAction={passOnProposal} className="btn passbtn" formNoValidate>Pass on the business</button> : null}
+            </span>
           </div>
           <span className="lsub">It goes from your Gmail, in the same thread, with your Gmail signature added. Your changes teach the agent how you write.</span>
         </form>

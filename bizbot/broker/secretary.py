@@ -100,7 +100,7 @@ def run(db, ask=gemini.ask, now: datetime | None = None) -> int:
                    story=mail_story(mail), title=mail_title(mail))
             continue
         try:
-            plan(db, mail, tracking, settings, rules, ask)
+            plan(db, mail, tracking, settings, rules, ask, now)
             planned += 1
         except BudgetBlocked:
             log.info("The AI budget said no, so the secretary stopped. It tries again next run.")
@@ -110,7 +110,8 @@ def run(db, ask=gemini.ask, now: datetime | None = None) -> int:
     return planned
 
 
-def plan(db, mail: dict, tracking: dict, settings: dict, rules: str, ask) -> dict:
+def plan(db, mail: dict, tracking: dict, settings: dict, rules: str, ask, at: datetime | None = None) -> dict:
+    at = at or datetime.now(timezone.utc)
     business_id = mail["business_id"]
     business = (db.rows("businesses", id=f"eq.{business_id}") or [{}])[0]
     name = tracking.get("display_name") or business.get("name") or "this deal"
@@ -122,7 +123,7 @@ def plan(db, mail: dict, tracking: dict, settings: dict, rules: str, ask) -> dic
             for a in db.rows("activity", business_id=f"eq.{business_id}", at=f"gt.{mail.get('sent_at') or mail['saved_at']}",
                              who="in.(Tom,Chen)", order="at", limit="8")]
     prompt = (f"{PROMPT}\n\nTom's style guide:\n{(settings.get('agent_style') or 'Short, warm and plain.')[:1500]}{rules}\n\n"
-              f"Today is {datetime.now(PERTH):%a %d %b %Y} (Perth). The email came {_when(mail.get('sent_at'))}.\n"
+              f"Today is {at.astimezone(PERTH):%a %d %b %Y} (Perth). The email came {_when(mail.get('sent_at'))}.\n"
               f"The deal: {name}, at stage {tracking.get('stage') or 'not set'}."
               + (f" Where it stands: {tracking['where_now']}" if tracking.get("where_now") else "")
               + f"\nAlready waiting on Tom for this deal: {'; '.join(open_asks + proposed) or 'nothing'}"
@@ -141,7 +142,7 @@ def plan(db, mail: dict, tracking: dict, settings: dict, rules: str, ask) -> dic
         "deal_note": gemini.no_dashes(str(answer.get("deal_note") or ""))[:120],
     }
     _save(db, mail, out)
-    now = datetime.now(timezone.utc).isoformat()
+    now = at.isoformat()
     # The note on the deal card, unless this email is filed under several deals of the broker's (it may not be this one's).
     shared = len(db.rows("mail", gmail_id=f"eq.{mail['gmail_id']}", select="business_id")) > 1
     if out["deal_note"] and not shared:
