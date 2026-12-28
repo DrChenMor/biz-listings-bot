@@ -1289,3 +1289,25 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .tidy input[type="checkbox"] { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--pink); flex: none; }
 .tidy-email { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .tidy-email input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+
+/* ---------- Next moves, on trial (step 2 of the 28 Dec plan) ---------- */
+.mv-trial { vertical-align: middle; margin-left: 6px; padding: 4px 11px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, #fff); color: var(--accent-dark); font: 600 13px var(--font-body), sans-serif; }
+.mv-filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.mv-group { margin-top: 20px; } .mv-group > h2 { margin-bottom: 10px; }
+.mv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 12px; }
+.mv-card { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 15px; border: 1px solid color-mix(in srgb, var(--tone) 28%, #fff); border-radius: 18px; background: color-mix(in srgb, var(--tone) 6%, #fff); overflow-wrap: anywhere; }
+.mv-card p { margin: 0; }
+.mv-name { color: var(--ink); font-weight: 700; text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .mv-name:hover { text-decoration: underline; }
+.mv-tags { display: flex; gap: 6px; }
+.mv-stage, .mv-late { padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+.mv-stage { background: color-mix(in srgb, var(--tone) 14%, #fff); color: color-mix(in srgb, var(--tone) 70%, #000); }
+.mv-late { background: #fdeaf1; color: #a81650; }
+.mv-text { font-size: 16px; font-weight: 600; line-height: 1.35; }
+.mv-answers { font-size: 14px; } .mv-why-text { font-size: 13px; color: var(--quiet); }
+.mv-list { margin-top: auto !important; padding-top: 9px; border-top: 1px solid color-mix(in srgb, var(--tone) 20%, #fff); font-size: 13px; }
+.mv-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .mv-two form { display: contents; }
+.mv-two .btn { width: 100%; height: 44px; padding: 0 6px; border-radius: 999px; font-size: 15px; white-space: nowrap; }
+.mv-why { display: grid; gap: 8px; } .mv-why .input { width: 100%; }
+.mv-said { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 600; }
+.mv-said .yes { color: #17683a; } .mv-said .no { color: #a81650; }
+.mv-said .linkish { flex: none; border: 0; background: none; padding: 10px 4px; font: inherit; color: var(--accent-dark); text-decoration: underline; cursor: pointer; }
