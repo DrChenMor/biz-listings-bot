@@ -36,14 +36,15 @@ export type AgentPayload = {
   sign?: { state: "queued" | "working" | "done" | "stopped"; note?: string; requested_by?: string; requested_at?: string };
 };
 
-export type Waiting =
+/** due: the Perth day it was planned for (YYYY-MM-DD), when it was. */
+export type Waiting = { due?: string } & (
   | { kind: "docs"; key: string; at: string; who: string; files: string[]; thread: string | null }
   | { kind: "reply"; key: string; at: string; who: string; subject: string; thread: string | null }
   | { kind: "meeting"; key: string; at: string; day: string }
   | { kind: "follow"; key: string; at: string; next: FollowUp }
   | { kind: "draft"; key: string; at: string; draft: number; template: string; days: number; message: string | null; failed: string | null }
   | { kind: "proposal"; key: string; at: string; draft: number; template: string; question: string; body: string; to: string }
-  | { kind: "ask"; key: string; at: string; action: number; title: string; detail: string | null; by: string; payload?: AgentPayload | null };
+  | { kind: "ask"; key: string; at: string; action: number; title: string; detail: string | null; by: string; payload?: AgentPayload | null });
 
 /** A draft left in Gmail this many days is worth a nudge (after 14 it counts as not sent, see outcomes.ts). */
 export const DRAFT_WAIT_DAYS = 2;
@@ -75,6 +76,10 @@ export function senderName(header: string | null): string {
 export function waitingItems(p: {
   stage: string; meetingOn: string | null; mail: MailRow[]; drafts: DraftRow[]; actions: ActionRow[];
   followUp?: FollowUp | null; today: string; now: number;
+  /** The days tasks were planned for, by key (schedule.ts). */
+  plans?: Map<string, string>;
+  /** Also the ones planned for a later day, each with its due. Otherwise they wait out of sight until their day. */
+  planned?: boolean;
 }): Waiting[] {
   const closed = new Set(p.actions.filter((a) => a.key && a.status !== "open").map((a) => a.key as string));
   const items: Waiting[] = [];
@@ -124,14 +129,18 @@ export function waitingItems(p: {
 
   for (const a of p.actions) {
     // Asks typed by Tom or Chen have no key; the agent's items have one (so it never adds the same twice) and show too.
-    // A task Tom planned for a later day waits there (the Coming up card on Today) and comes back on the day.
-    const later = a.payload?.due_on && a.payload.due_on > new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Perth" });
-    if (a.status === "open" && (!a.key || a.proposed_by === "Agent") && !later) {
+    if (a.status === "open" && (!a.key || a.proposed_by === "Agent")) {
       items.push({ kind: "ask", key: `ask:${a.id}`, at: a.created_at, action: a.id, title: a.title, detail: a.detail, by: a.proposed_by, payload: a.payload ?? null });
     }
   }
 
+  // A task planned for a later day waits there (the calendar) and comes back on the day.
   return items.filter((i) => !closed.has(i.key))
+    .map((i) => {
+      const due = (i.kind === "ask" ? i.payload?.due_on : null) ?? p.plans?.get(i.key);
+      return due ? { ...i, due } : i;
+    })
+    .filter((i) => p.planned || !i.due || i.due <= p.today)
     .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.at.localeCompare(a.at));
 }
 

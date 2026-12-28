@@ -33,7 +33,7 @@ export type Tracking = {
   expenses: number | null; profit: number | null; under_management: string | null; approached_on: string | null; followed_up_on: string | null;
   drive_folder_id: string | null; display_name: string | null; archived_at: string | null; archived_by: string | null;
   status_note?: string | null; status_note_at?: string | null; status_note_by?: string | null;
-  meeting_on?: string | null;
+  meeting_on?: string | null; where_now?: string | null;
 };
 
 /** The business's real name once someone has set it, or else the listing's headline. */

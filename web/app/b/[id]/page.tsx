@@ -14,6 +14,10 @@ import { DealCardForm, WorksheetsCard } from "@/components/deal-card";
 import { Fold } from "@/components/fold";
 import { OverviewCard } from "@/components/overview";
 import { DriveCard } from "@/components/drive-card";
+import { FilesBox, GlanceBox } from "@/components/deal-side";
+import { PlannedLine } from "@/components/later";
+import { stageHistory } from "@/lib/stage-history";
+import { todoMeta } from "@/lib/todo-meta";
 import { FlipbookCard } from "@/components/flipbook-card";
 import { CommunicationCard, ContactsCard } from "@/components/mail-cards";
 import { ReviewMark } from "@/components/review-mark";
@@ -26,8 +30,8 @@ import { SaveButton } from "@/components/save-button";
 import { Suspense } from "react";
 import { addNote, archiveBusiness, deleteBusiness, restoreBusiness, setNextStep } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
-import { tomsFollowUps, waitingFor } from "@/lib/waiting-load";
-import { Business, BY_HAND, db, dealCard, Fact, link, money, nameOf, PASSED, STAGES, Tracking, when } from "@/lib/db";
+import { readPlans, tomsFollowUps, waitingFor } from "@/lib/waiting-load";
+import { Business, BY_HAND, db, dealCard, Fact, link, money, nameOf, PASSED, STAGES, today, Tracking, when } from "@/lib/db";
 import { senderName } from "@/lib/waiting";
 import { dealMoves, showsMoves } from "@/lib/next-move-load";
 import { tone } from "@/lib/stage-look";
@@ -62,7 +66,7 @@ export default async function BusinessPage({ params, searchParams }: {
   const now = Date.now();
   const name = nameOf(b, tracking);
   const live = Boolean(tracking && !tracking.archived_at);
-  const [{ data: review }, { data: nameData }, { data: ev }, { data: mail, count: mails }, { data: people }, { data: notes }, moves] = await Promise.all([
+  const [{ data: review }, { data: nameData }, { data: ev }, { data: mail, count: mails }, { data: people }, { data: notes }, moves, spansOf, plans] = await Promise.all([
     db().from("reviews").select("mark").eq("business_id", id).maybeSingle(),
     db().from("name_suggestions").select("id, business_id, name, source, evidence").eq("business_id", id).eq("status", "new").order("found_at"),
     db().from("evaluations").select("summary, analysis, at, files").eq("business_id", id).maybeSingle(),
@@ -71,9 +75,16 @@ export default async function BusinessPage({ params, searchParams }: {
     db().from("meeting_notes").select("id").eq("business_id", id).limit(1),
     // The page still opens if the next move can't be worked out: its tasks show as before.
     live ? showsMoves(user).then((on) => (on ? dealMoves(id) : [])).catch((e) => { console.error("next move", e); return []; }) : [],
+    tracking ? stageHistory([{ business_id: id, stage: tracking.stage }]) : new Map(),
+    live ? readPlans() : [],
   ]);
   const followUp = tracking?.stage === "Approached" && live ? (await tomsFollowUps()).get(id) ?? null : null;
-  const waiting = live ? (await waitingFor([id], new Map([[id, followUp]]))).get(id) ?? [] : null;
+  const every = live ? (await waitingFor([id], new Map([[id, followUp]]), true)).get(id) ?? [] : null;
+  const waiting = every?.filter((w) => !w.due || w.due <= today()) ?? null;
+  // What he put off: it isn't on the list, but it's never out of sight here.
+  const question = plans.find((p) => p.id === id && p.due > today() && p.key === `move:${moves[0]?.move.state}`);
+  const later = [...(every ?? []).filter((w) => w.due && w.due > today()).map((w) => ({ key: w.key, day: w.due!, title: todoMeta(w, link(id)).title })),
+    ...(question ? [{ key: question.key, day: question.due, title: question.title }] : [])];
   const mark = tracking?.archived_at ? "Archived" : tracking?.stage === "Passed" ? "Passed" : tracking ? "In pipeline" : review?.mark ?? "Not reviewed";
 
   // What each closed row says about its inside.
@@ -130,8 +141,16 @@ export default async function BusinessPage({ params, searchParams }: {
       {b.route === "Needs a pharmacist" ? <p className="note warn">In WA, only pharmacists and certain companies and partnerships they control can own a pharmacy.</p> : null}
       <NameSuggestions suggestions={(nameData ?? []) as NameSuggestion[]} back={link(b.id)} />
 
-      {waiting ? <ActionsBox business={b} name={name} items={waiting} deal={moves[0] ?? null} stage={tracking!.stage}
+      <div className="bp-grid">
+      <div className="bp-now">
+      {waiting ? <ActionsBox business={b} name={name} items={waiting} deal={question ? null : moves[0] ?? null} stage={tracking!.stage}
         email={theirs ? `/mail/${theirs.gmail_id}` : null} review={read?.headline ?? null} /> : null}
+      {later.map((p) => <PlannedLine key={p.key} task={{ id: b.id, key: p.key, title: p.title }} day={p.day} />)}
+      </div>
+      <aside className="bp-side">
+        <FilesBox id={b.id} tracking={tracking} />
+        <GlanceBox business={b} tracking={tracking} person={people?.[0] ?? null} spans={spansOf.get(id) ?? []} today={today()} where={tracking?.where_now?.replace(/ Tom next: .*$/, "") || null} />
+      </aside>
 
       <div className="folds">
         {tracking && (ev || tracking.drive_folder_id) ? (
@@ -155,7 +174,7 @@ export default async function BusinessPage({ params, searchParams }: {
           </Fold>
         ) : null}
         {tracking ? (
-          <Fold id="files" anchors={["flipbook"]} start={Boolean(query.flipbook)} icon={<FolderOpen />} title="Files" summary={tracking.drive_folder_id ? "The Drive folder, and flipbooks to PDF" : "No Drive folder yet"}>
+          <Fold id="files" anchors={["flipbook"]} start={Boolean(query.flipbook)} icon={<FolderOpen />} title="All files" summary={tracking.drive_folder_id ? "New Sheet or Doc, and flipbooks to PDF" : "No Drive folder yet: the first file makes it"}>
             <Suspense fallback={<p className="lsub">Loading the folder…</p>}><DriveCard business={b} tracking={tracking} /></Suspense>
             <Suspense fallback={null}><FlipbookCard id={b.id} tracking={tracking} result={query.flipbook} /></Suspense>
           </Fold>
@@ -229,6 +248,7 @@ export default async function BusinessPage({ params, searchParams }: {
             <p className="lsub">Archive takes it off every list and moves its Drive folder to Passed. Restore brings it back.</p>
           </Fold>
         ) : null}
+      </div>
       </div>
       </div>
     </Shell>

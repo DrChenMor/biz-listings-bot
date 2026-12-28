@@ -6,9 +6,9 @@ import { startWorkflow } from "./github";
 
 /**
  * The deal's Drive folder, made in Acquisitions by the agent when there's none yet, so a broker's documents always have
- * somewhere to go. Null when it can't be made (Drive not connected); the reason is logged.
+ * somewhere to go, or for Tom's own (who) when he drops a file. Null when it can't be made (Drive not connected); the reason is logged.
  */
-export async function ensureFolder(businessId: string): Promise<string | null> {
+export async function ensureFolder(businessId: string, who?: string): Promise<string | null> {
   const { data: t } = await db().from("tracking").select("drive_folder_id, display_name").eq("business_id", businessId).maybeSingle();
   if (t?.drive_folder_id) return t.drive_folder_id;
   const { data: b } = await db().from("businesses").select("name").eq("id", businessId).maybeSingle();
@@ -19,10 +19,10 @@ export async function ensureFolder(businessId: string): Promise<string | null> {
     const folder = await createFolder(root, name);
     forgetFolders();
     await db().from("tracking").upsert({ business_id: businessId, drive_folder_id: folder, updated_at: new Date().toISOString() });
-    await db().from("activity").insert({ business_id: businessId, who: "Agent", text: `Made the Drive folder ${name} for the broker's documents` });
+    await db().from("activity").insert({ business_id: businessId, who: who ?? "Agent", text: who ? `Made the Drive folder ${name}` : `Made the Drive folder ${name} for the broker's documents` });
     return folder;
   } catch (e) {
-    await logEvent("problem", "The agent couldn't make a Drive folder for a broker's documents", (e as Error).message, "Agent", `/b/${businessId}`);
+    await logEvent("problem", who ? "Couldn't make a Drive folder" : "The agent couldn't make a Drive folder for a broker's documents", (e as Error).message, who ?? "Agent", `/b/${businessId}`);
     return null;
   }
 }

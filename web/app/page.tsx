@@ -2,7 +2,13 @@ import Link from "next/link";
 import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
 import { Hello } from "@/components/hello";
-import { db, nameOf, PASSED } from "@/lib/db";
+import { deskAgenda } from "@/lib/agenda-load";
+import { db, link, nameOf, PASSED, STAGES, today } from "@/lib/db";
+import { type DealMove, dealMoves, showsMoves } from "@/lib/next-move-load";
+import type { Entry } from "@/lib/schedule";
+import { stageHistory } from "@/lib/stage-history";
+import { ControlRoom } from "@/components/control-room";
+import type { Lane } from "@/components/timeline-board";
 import { spendingAlert } from "@/lib/budget";
 import { ORDER } from "@/lib/waiting";
 import { passedEmails, tomsFollowUps, waitingFor } from "@/lib/waiting-load";
@@ -10,7 +16,7 @@ import { sendingAlarm } from "@/lib/sending-alarm";
 import { PassEmails, passEmails, PassTidy, saidPassOn } from "@/components/pass-card";
 import { DeskBox, Heartbeat } from "@/components/desk-box";
 import { type QuickRow, StageTiles } from "@/components/quick-list";
-import { type DealCard, DealCards } from "@/components/deal-cards";
+import type { DealCard } from "@/components/deal-cards";
 import { Fold } from "@/components/fold";
 import { dealCards } from "@/lib/deal-cards-load";
 import { dailyReview, doneToday, todoItems } from "@/components/todo-items";
@@ -46,8 +52,15 @@ export default async function Dashboard() {
   ]);
   const working = ((pipe ?? []) as unknown as (QuickRow & { businesses: { name: string }; waiting_on: string | null; where_now: string | null })[]).filter((r) => r.stage !== PASSED);
   const nameById = new Map(working.map((r) => [r.business_id, nameOf(r.businesses, r)]));
-  const waitingMap = await waitingFor(working.map((r) => r.business_id), follows);
-  const todo = [...waitingMap].flatMap(([id, items]) => items.map((w) => ({ id, w })))
+  const day = today();
+  const [everything, moves] = await Promise.all([
+    waitingFor(working.map((r) => r.business_id), follows, true), // his planned tasks too, for the calendar
+    showsMoves(user).then((yes) => (yes ? dealMoves() : [] as DealMove[])).catch(() => [] as DealMove[]),
+  ]);
+  const [agenda, lanesOf] = await Promise.all([deskAgenda(everything, new Map(moves.map((m) => [m.id, m.move.state]))), stageHistory(working)]);
+  const later = new Map<string, Entry[]>();
+  for (const e of agenda) if (e.deal && e.kind === "task" && e.day! > day) later.set(e.deal.id, [...(later.get(e.deal.id) ?? []), e]);
+  const todo = [...everything].flatMap(([id, items]) => items.filter((w) => !w.due || w.due <= day).map((w) => ({ id, w })))
     .sort((a, b) => ORDER.indexOf(a.w.kind) - ORDER.indexOf(b.w.kind) || b.w.at.localeCompare(a.w.at));
   const onPassCard = new Set(passes.map((p) => p.business_id)); // the pass card has these: not twice
   const [tasks, done, daily] = await Promise.all([
@@ -58,22 +71,33 @@ export default async function Dashboard() {
   const toReview = daily.startOpen ? Number(/\d+/.exec(daily.meta.title)?.[0] ?? 0) : 0;
   const deals = working.map((r) => ({ id: r.business_id, name: nameById.get(r.business_id) ?? r.business_id, stage: r.stage, waitingOn: r.waiting_on, where: r.where_now, note: r.status_note ?? null }));
   const said = await saidPassOn(deals); // on the pass card, so not on a small card of their own as well
-  const today: DealCard[] = toReview ? [{ id: "new", name: `${toReview} new ${toReview === 1 ? "business" : "businesses"} to look at`, stage: null, href: null, group: "you", who: "You", live: false,
-    line: "Interested, or not for us?", more: 0, go: null, buttons: null, body: daily.detail }] : [];
-  const cards = [...today, ...(await dealCards(user, deals, tasks)).filter((c) => !said.some((x) => x.id === c.id))];
+  const review: DealCard[] = toReview ? [{ id: "new", name: `${toReview} new ${toReview === 1 ? "business" : "businesses"} to look at`, stage: null, href: null, group: "you", who: "You", live: false,
+    line: "Interested, or not for us?", more: 0, go: null, buttons: null, body: daily.detail, task: null }] : [];
+  const all = await dealCards(deals, tasks, moves, later);
+  const cards = [...review, ...all.filter((c) => !said.some((x) => x.id === c.id))];
   const yours = cards.filter((c) => c.group === "you").length;
+  // The tasks with no day yet, for the calendar's tray: every one on his list, and the questions.
+  const known = new Set(agenda.map((e) => e.uid));
+  const dealOf = new Map(all.filter((c) => c.stage !== PASSED).map((c) => [c.id, { id: c.id, name: c.name, stage: c.stage, href: c.href! }]));
+  const loose: Entry[] = [...tasks.map((t) => ({ id: t.ref.id, key: t.ref.key, title: t.meta.title })), ...all.flatMap((c) => (c.task?.key.startsWith("move:") ? [c.task] : []))]
+    .filter((t) => dealOf.has(t.id) && !known.has(`${t.id}|${t.key}`))
+    .map((t) => ({ uid: `${t.id}|${t.key}`, day: null, kind: "task", title: t.title, deal: dealOf.get(t.id)!, key: t.key, href: `${link(t.id)}#actions` }));
+  const place = new Map(all.map((c, i) => [c.id, i]));
+  const lanes: Lane[] = working.map((r) => {
+    const c = all.find((x) => x.id === r.business_id);
+    const move = moves.find((m) => m.id === r.business_id)?.move;
+    return { id: r.business_id, name: nameById.get(r.business_id) ?? r.business_id, stage: r.stage, href: link(r.business_id), who: c?.who ?? "No one yet", live: c?.live ?? false, group: c?.group ?? "waiting",
+      spans: lanesOf.get(r.business_id) ?? [], back: move?.until && move.whose !== "tom" ? { day: move.until, text: move.text } : null };
+  }).sort((a, b) => STAGES.indexOf(b.stage) - STAGES.indexOf(a.stage) || (place.get(a.id) ?? 999) - (place.get(b.id) ?? 999)); // furthest along first
 
   return (
     <Shell user={user} active="/">
-      <Hello user={user} tasks={yours - today.length} fresh={toReview} />
+      <Hello user={user} tasks={yours - review.length} fresh={toReview} />
       {aiAlert ? <p className="note warn">{aiAlert} <Link href="/ai">See AI spending</Link></p> : null}
       {sending ? <p className="note warn" role="alert">{sending} <Link href="/agent">See the agents</Link></p> : null}
       <PassEmails rows={passes} />
       <PassTidy rows={said} />
-      <section className="dc-wrap" id="todo" aria-label="Your businesses">
-        <DealCards cards={cards} />
-        <Suspense fallback={null}><Heartbeat done={done} /></Suspense>
-      </section>
+      <ControlRoom cards={cards} entries={[...agenda, ...loose]} lanes={lanes} today={day} beat={<Suspense fallback={null}><Heartbeat done={done} /></Suspense>} />
       <Suspense fallback={null}><DeskBox /></Suspense>
       <div className="folds home-folds">
         <Fold id="stages" icon={<Workflow />} title="Pipeline" summary={`${working.length} businesses, by stage`}>

@@ -5,7 +5,9 @@ import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 import type { CardFace, Group } from "@/lib/deal-cards";
+import type { PlanRef } from "@/lib/schedule";
 import { tone } from "@/lib/stage-look";
+import { DRAG } from "./calendar-board";
 
 export type DealCard = CardFace & {
   id: string; name: string; stage: string | null; href: string | null; more: number;
@@ -14,6 +16,8 @@ export type DealCard = CardFace & {
   /** The answers to the question, when that's what the card asks. */
   buttons: ReactNode;
   body: ReactNode;
+  /** The first thing it asks, so the card can be dragged onto a day. */
+  task: PlanRef | null;
 };
 
 const GROUPS: { key: Group; label: string; none: string }[] = [
@@ -26,11 +30,12 @@ const GROUPS: { key: Group; label: string; none: string }[] = [
  * The Dashboard: one small closed card a business. Its stage, its name, one line, and who has it. A tap opens it in
  * place, across the row, with the status and the buttons; everything else stays small.
  */
-export function DealCards({ cards }: { cards: DealCard[] }) {
+export function DealCards({ cards, limit }: { cards: DealCard[]; limit?: number }) {
   const count = (g: Group) => cards.filter((c) => c.group === g).length;
   const [picked, setPicked] = useState<Group | null>(null);
   const shown = picked ?? GROUPS.find((g) => count(g.key))?.key ?? "you";
   const [open, setOpen] = useState<string | null>(null);
+  const [every, setEvery] = useState(false);
 
   // The browser morphs the cards from where they were to where they go. Without that, or with motion turned off, it just opens.
   function change(go: () => void) {
@@ -40,21 +45,23 @@ export function DealCards({ cards }: { cards: DealCard[] }) {
   }
 
   const mine = cards.filter((c) => c.group === shown);
+  const listed = limit && !every ? mine.slice(0, limit) : mine;
   return (
     <div className="dcs">
       <div className="dc-tabs" role="tablist" aria-label="Businesses">
         {GROUPS.map((g) => (
-          <button key={g.key} type="button" role="tab" aria-selected={shown === g.key} className={shown === g.key ? "on" : ""} onClick={() => change(() => { setPicked(g.key); setOpen(null); })}>
+          <button key={g.key} type="button" role="tab" aria-selected={shown === g.key} className={shown === g.key ? "on" : ""} onClick={() => change(() => { setPicked(g.key); setOpen(null); setEvery(false); })}>
             {g.label}<span>{count(g.key)}</span>
           </button>
         ))}
       </div>
       {mine.length ? (
         <ul className="dc-grid">
-          {mine.map((c, i) => {
+          {listed.map((c, i) => {
             const isOpen = open === c.id;
             return (
-              <li key={c.id} className={`dc${isOpen ? " open" : ""}`} style={{ "--tone": tone(c.stage), viewTransitionName: `dc-${shown}-${i}` } as React.CSSProperties}>
+              <li key={c.id} className={`dc${isOpen ? " open" : ""}`} style={{ "--tone": tone(c.stage), viewTransitionName: `dc-${shown}-${i}` } as React.CSSProperties}
+                draggable={Boolean(c.task && !isOpen)} onDragStart={(e) => { if (!c.task) return; e.dataTransfer.setData(DRAG, `${c.task.id}|${c.task.key}`); e.dataTransfer.effectAllowed = "move"; }}>
                 <button type="button" className="dc-top" aria-expanded={isOpen} onClick={() => change(() => setOpen(isOpen ? null : c.id))}>
                   <span className="dc-row">
                     <span className="dc-stage">{c.stage ?? "Every day"}</span>
@@ -77,6 +84,7 @@ export function DealCards({ cards }: { cards: DealCard[] }) {
           })}
         </ul>
       ) : <p className="dc-none">{GROUPS.find((g) => g.key === shown)!.none}</p>}
+      {mine.length > listed.length ? <button type="button" className="btn dc-all" onClick={() => change(() => setEvery(true))}>Show all {mine.length}</button> : null}
     </div>
   );
 }

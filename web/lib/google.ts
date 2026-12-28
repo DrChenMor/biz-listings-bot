@@ -432,7 +432,7 @@ export type CalendarEvent = { day: string; time?: string; title: string; link: s
 export async function calendarEvents(fromDay: string, days: number): Promise<CalendarEvent[]> {
   const start = new Date(`${fromDay}T00:00:00+08:00`);
   const end = new Date(start.getTime() + days * 86_400_000);
-  const q = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "60" });
+  const q = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "250" });
   const data = await (await google(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${q}`)).json();
   type Ev = { summary?: string; status?: string; htmlLink?: string; start?: { dateTime?: string; date?: string } };
   return ((data.items ?? []) as Ev[]).filter((e) => e.status !== "cancelled" && (e.start?.dateTime || e.start?.date)).map((e) => {

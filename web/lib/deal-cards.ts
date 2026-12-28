@@ -13,6 +13,8 @@ export type CardFacts = {
   working: { agent: string; text: string; at: string } | null;  // the newest step an agent left open
   waitingOn: string | null;                                     // the tracker's: tom, broker, seller, nobody
   where: string | null; note: string | null; stage: string;
+  /** What he planned for a later day, when nothing else is his now. */
+  planned?: { day: string; title: string } | null;
 };
 export type CardFace = { group: Group; who: string; live: boolean; line: string };
 
@@ -26,6 +28,7 @@ export function cardFace(f: CardFacts, now: number): CardFace {
   if (f.tasks.length) return { group: "you", who: busy ? busy.agent : "You", live: Boolean(busy), line: f.tasks[0] };
   if (busy) return { group: "agents", who: busy.agent, live: true, line: first(busy.text) };
   if (f.enquiry?.status === "Queued") return { group: "agents", who: "Sender", live: false, line: f.enquiry.follow_ups ? `Follow-up ${f.enquiry.follow_ups} is in the queue` : "The first enquiry is in the queue" };
+  if (f.planned) return { group: "waiting", who: `You, ${f.planned.day}`, live: false, line: f.planned.title };
   if (f.move) {
     if (f.move.whose === "tom" && !f.move.until) return { group: "you", who: "You", live: false, line: f.move.text };
     if (f.move.whose === "agent") return { group: "agents", who: "Agents", live: false, line: f.move.text };

@@ -12,6 +12,7 @@ import { acquisitionsId, businessFolders, folderName, forgetFolders, passedId } 
 import { addCalendarEvent, binFile, connection, createFolder, createGoogleFile, disconnect, DriveDisconnected, moveFile, renameFile, saveDoc, startUpload } from "./google";
 import { isKind, SHEETS, worksheetHtml } from "./worksheets";
 import { logEvent } from "./log";
+import { ensureFolder, readSoon } from "./deal-folder";
 import { queueFlipbook } from "./flipbook-queue";
 import { startFlipbookBot, startWorkflow, wakeAgentsNow } from "./github";
 import { logTodo } from "./todo-log";
@@ -242,23 +243,46 @@ export async function createDriveFolder(form: FormData): Promise<void> {
 }
 
 /**
- * Where the browser should send a file for the business's folder. Problems come back as words to show, because the
- * website hides a server error's message from the browser.
+ * Where the browser should send a file for the business's folder. No folder yet: it's made now, and a business that isn't
+ * in the pipeline goes on the Shortlist (that alone never writes to anyone). Problems come back as words to show, because
+ * the website hides a server error's message from the browser.
  */
 export async function beginUpload(id: string, name: string, type: string, size: number): Promise<{ address?: string; problem?: string }> {
   const who = await requireUser();
+  if (!size) return { problem: "That's empty, or a folder. Drop the files themselves." };
+  if (!(await connection())) return { problem: "Google Drive isn't connected. Connect it on Sources." };
   const { data: tracked } = await db().from("tracking").select("drive_folder_id").eq("business_id", id).maybeSingle();
-  if (!tracked?.drive_folder_id) return { problem: "Link this business to its Drive folder first." };
+  if (!tracked) {
+    const { data: b } = await db().from("businesses").select("id").eq("id", id).maybeSingle();
+    if (!b) return { problem: "That business isn't on the desk." };
+    await saveTracking(id, { stage: "Shortlist", owner: who });
+    await note(id, who, "Moved to Shortlist (a file was added)");
+  }
+  const folder = tracked?.drive_folder_id ?? await ensureFolder(id, who);
+  if (!folder) return { problem: "Google Drive didn't make its folder. Try again in a minute." };
   const host = (await headers()).get("host") ?? "";
-  const origin = `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
+  const origin = `${/^(localhost|127\.0\.0\.1)/.test(host) ? "http" : "https"}://${host}`;
   try {
-    const address = await startUpload(tracked.drive_folder_id, name.replace(/[\\/]+/g, "-").slice(0, 200), type, size, origin);
-    await note(id, who, `Added ${name} to the Drive folder`);
-    return { address };
+    return { address: await startUpload(folder, name.replace(/[\\/]+/g, "-").slice(0, 200), type, size, origin) };
   } catch (e) {
     await logEvent("problem", `Couldn't upload ${name}`, e instanceof Error ? e.message : String(e), who, link(id));
     return { problem: e instanceof DriveDisconnected ? e.message : "Google Drive didn't take the file. Try again in a minute." };
   }
+}
+
+/** From here on the document reader reads new files by itself (AUTO_STAGES in bizbot/documents.py). */
+const READS_FILES = ["Documents in", "First meet", "Deal analysis", "Deal bundle", "Pitch / offer"];
+
+/** The files are in Drive: note it in the history, and have them read now instead of at the next half hour. */
+export async function uploaded(id: string, names: string[]): Promise<{ reading: boolean }> {
+  const who = await requireUser();
+  const files = (Array.isArray(names) ? names : []).filter((n) => typeof n === "string" && n).slice(0, 30).map((n) => n.slice(0, 120));
+  if (!files.length) return { reading: false };
+  await note(id, who, `Added ${files.join(", ")} to the Drive folder`);
+  const { data: t } = await db().from("tracking").select("stage, archived_at").eq("business_id", id).maybeSingle();
+  const reading = Boolean(t && !t.archived_at && READS_FILES.includes(t.stage));
+  if (reading) await readSoon(id, who);
+  return { reading };
 }
 
 /**

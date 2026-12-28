@@ -91,9 +91,11 @@ def facts(db, since: datetime, now: datetime) -> dict:
     open_tasks = db.rows("actions", status="eq.open", select="business_id,payload")
     proposed = db.rows("drafts", status="eq.proposed", select="business_id")
 
+    # A task planned for a later day isn't his yet; from its day on it is.
+    today = now.astimezone(PERTH).date().isoformat()
     per_deal: dict[str, int] = {}
     for a in open_tasks:
-        if a.get("business_id") and not (a.get("payload") or {}).get("due_on"):
+        if a.get("business_id") and str((a.get("payload") or {}).get("due_on") or "") <= today:
             per_deal[a["business_id"]] = per_deal.get(a["business_id"], 0) + 1
     busiest = sorted(per_deal.items(), key=lambda kv: -kv[1])[:6]
     names = _names(db, [b for b, _ in busiest] + [m["business_id"] for m in moves])

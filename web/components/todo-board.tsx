@@ -9,9 +9,12 @@ import { todoClose, todoReopen, todoSeen, type TodoRef } from "@/lib/todo-action
 import { GROUPS, type Group, type TodoMeta } from "@/lib/todo-meta";
 import { tone } from "@/lib/stage-look";
 import { Info } from "./info";
+import { Later, perthToday, usePlanned } from "./later";
 
 export type TodoItem = {
   uid: string; ref: TodoRef; meta: TodoMeta; ago: string;
+  /** The day it was planned for, once that day has come. */
+  due?: string;
   deal: { id?: string; name: string; href: string; stage?: string | null; where?: string | null } | null;
   /** The task's own buttons and links (the agent's email, the form signer, Gmail), rendered on the server. */
   detail: ReactNode;
@@ -131,6 +134,16 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
     toastTimer.current = setTimeout(() => { setToast(null); if (refreshAfter) router.refresh(); }, 6000);
   }
 
+  /** Planned for a later day: it slides away like Done. If the day didn't save, or it's undone, it comes back. */
+  function plan(item: TodoItem) {
+    setLeaving((l) => add(l, item.uid));
+    setTimeout(() => setGone((g) => add(g, item.uid)), LEAVE_MS);
+  }
+  usePlanned((news) => {
+    const uid = `${news.ref.id}|${news.ref.key}`;
+    if ("problem" in news || news.day === null || news.day <= perthToday()) for (const set of [setLeaving, setGone]) set((s) => drop(s, uid));
+  });
+
   function undo() {
     if (!toast) return;
     const { item, decision, passedFrom } = toast;
@@ -184,7 +197,7 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
                       {m.sub ? <span className="tb-sub">{m.sub}</span> : null}
                     </div>
                     {m.quick ? (
-                      m.quick.expand ? (
+                      m.quick.expand ? isOpen ? null : (
                         <button type="button" className="tb-quick" onClick={(e) => { e.stopPropagation(); if (!open.has(item.uid)) toggle(item); }}>{m.quick.label}</button>
                       ) : m.quick.outside ? (
                         <a className="tb-quick" href={m.quick.href} target="_blank" rel="noreferrer"
@@ -214,7 +227,7 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
                           <Feedback business={item.deal.id} agent={agentOf(m.agentKind)} item={`The task: ${m.title}`}
                             about="this task" hint="What's off? e.g. wrong number" />
                         ) : null}
-                        {m.check === "none" ? null : (
+                        {m.check === "none" ? (item.ref.id && item.deal?.stage !== "Passed" ? <div className="tb-foot"><Later task={{ id: item.ref.id, key: item.ref.key, title: m.title }} was={item.due ?? null} onPlanned={() => plan(item)} /></div> : null) : (
                           asking === item.uid ? (
                             <div className="tb-why">
                               <span className="tb-why-q">Why isn&apos;t it needed? It helps the agent learn.</span>
@@ -235,6 +248,7 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
                                 {m.agentKind === "not_available" ? "Pass and email the broker" : m.check === "next" ? "I've done it" : "Done"}
                               </button>
                               <button type="button" className="tb-skip" onClick={() => { setAsking(item.uid); setWhy(""); }}>Not needed</button>
+                              {item.ref.id && item.deal?.stage !== "Passed" ? <Later task={{ id: item.ref.id, key: item.ref.key, title: m.title }} was={item.due ?? null} onPlanned={() => plan(item)} /> : null}
                             </div>
                           )
                         )}

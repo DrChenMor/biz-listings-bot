@@ -39,14 +39,16 @@ export async function todoItems(entries: { id: string; name: string; w: Waiting 
     const href = link(id);
     const thread = (w.kind === "docs" || w.kind === "reply") && w.thread ? followUpLink(name, [], w.thread) : null;
     const meta = todoMeta(w, href, thread);
+    // The review says the same line right below: once is enough.
+    if (meta.group === "decide" && reviewOf.get(id)?.headline === meta.sub) meta.sub = null;
     return {
       uid: `${id}|${w.key}`,
       ref: { id, key: w.key, kind: w.kind, agentKind: meta.agentKind, title: meta.title, at: w.at },
-      meta, ago: ago(w.at, now),
+      meta, ago: ago(w.at, now), due: w.due,
       deal: opts.withDeal ? { id, name, href: `${href}#actions`, stage: stageOf.get(id) ?? null, where: (whereOf.get(id) ?? "").replace(/ Tom next: .*$/, "") || null } : null,
       detail: (
         <>
-        {w.kind === "ask" && w.payload?.kind === "decide" && reviewOf.has(id) ? <ReviewBlock review={reviewOf.get(id)!} where={whereOf.get(id)} /> : null}
+        {w.kind === "ask" && w.payload?.kind === "decide" && reviewOf.has(id) ? <ReviewBlock review={reviewOf.get(id)!} short /> : null}
         <WaitingRow id={id} name={name} w={w} back={opts.back} inCard business={opts.business}
           followPreview={w.kind === "follow" ? followPreview : null} followProblem={w.kind === "follow" ? followProblem : null} />
         </>

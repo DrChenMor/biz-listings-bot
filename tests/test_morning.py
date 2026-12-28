@@ -68,3 +68,11 @@ def test_chen_away_holds_nothing():
     db = desk()
     db.tables["settings"].append({"key": away.KEY, "value": json.dumps([{"who": "Chen", "from": "2026-12-14", "until": "2026-12-31"}])})
     assert away.holding(db, MONDAY_7AM) is None
+
+
+def test_a_planned_task_counts_from_its_own_day():
+    db = desk()
+    db.add("actions", {"business_id": "cre:2", "status": "open", "payload": {"due_on": "2026-12-21"}})  # today in Perth, not yet in UTC
+    db.add("actions", {"business_id": "cre:2", "status": "open", "payload": {"due_on": "2026-12-22"}})
+    needs = morning.facts(db, datetime(2026, 12, 19, tzinfo=timezone.utc), MONDAY_7AM)["needs"]
+    assert needs["tasks"] == 2 and {d["id"]: d["tasks"] for d in needs["deals"]} == {"seek:1": 1, "cre:2": 1}

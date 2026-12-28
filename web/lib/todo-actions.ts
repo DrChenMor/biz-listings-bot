@@ -8,6 +8,7 @@ import { logEvent } from "./log";
 import { logTodo } from "./todo-log";
 import { afterAgentDone, passDeal, unpassDeal } from "./actions";
 import { saysPass } from "./passing";
+import { planRow } from "./schedule";
 
 /** What the To do list knows about a task when Tom taps it. */
 export type TodoRef = { id: string; key: string; kind: string; agentKind?: string | null; title: string; at: string };
@@ -38,6 +39,7 @@ export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next
       { onConflict: "business_id,key" },
     );
   if (error) throw new Error(error.message);
+  if (!ask) await db().from("settings").delete().eq("key", planRow(ref.id, ref.key)); // it's closed: its planned day goes too
   // "Is this email about this deal?" Done means yes; Not needed means it's about another business.
   if (ask && ref.agentKind === "which_deal") {
     const { data: act } = await db().from("actions").select("payload").eq("id", Number(ask[1])).maybeSingle();

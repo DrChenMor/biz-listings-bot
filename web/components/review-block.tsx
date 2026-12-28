@@ -13,18 +13,23 @@ function Points({ title, items }: { title: string; items: string[] }) {
   return <div><h3>{title}</h3><ul className="points">{items.map((item) => <li key={item}>{item}</li>)}</ul></div>;
 }
 
-export function ReviewBlock({ review, where }: { review: Review; where?: string | null }) {
-  return (
-    <div className={`review rec-${review.recommend}`}>
-      <span className="review-tag">The agent&apos;s review · {REC[review.recommend] ?? review.recommend}</span>
-      {where ? <p className="review-where"><b>Where it stands:</b> {where}</p> : null}
-      <p className="review-head">{review.headline}</p>
+/** short: on a task card, the headline and the counts; the points open with a tap. */
+export function ReviewBlock({ review, where, short = false }: { review: Review; where?: string | null; short?: boolean }) {
+  const count = (n: number | undefined, word: string) => (n ? `${n} ${word}` : null);
+  const cols = (
       <div className="review-cols">
         <Points title="Good" items={review.good} />
         <Points title="Worries" items={review.worries} />
         <Points title="Still missing" items={review.missing} />
         <Points title={review.after_meeting ? "Questions still open" : "Ask the owner"} items={review.meeting_questions} />
       </div>
+  );
+  return (
+    <div className={`review rec-${review.recommend}`}>
+      <span className="review-tag">The agent&apos;s review · {REC[review.recommend] ?? review.recommend}</span>
+      {where ? <p className="review-where"><b>Where it stands:</b> {where}</p> : null}
+      <p className="review-head">{review.headline}</p>
+      {short ? <details className="review-why"><summary>{[count(review.good?.length, "good"), count(review.worries?.length, review.worries?.length === 1 ? "worry" : "worries"), count(review.missing?.length, "missing")].filter(Boolean).join(", ") || "See the points"}</summary>{cols}</details> : cols}
     </div>
   );
 }

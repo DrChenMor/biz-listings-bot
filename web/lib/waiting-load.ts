@@ -1,6 +1,7 @@
 /** Loads what's waiting for Tom on many deals at once (rules in waiting.ts). Server only. */
 import { db, nameOf, PASSED, today } from "./db";
 import { followUpsDue } from "./followups";
+import { PLAN, type Plan, readPlan } from "./schedule";
 import type { FollowUp } from "./steps";
 import { type ActionRow, type DraftRow, type MailRow, type Waiting, waitingItems } from "./waiting";
 
@@ -35,10 +36,17 @@ export async function passedEmails(): Promise<{ id: string; name: string; w: Wai
   });
 }
 
-export async function waitingFor(ids: string[], follows: Map<string, FollowUp | null> = new Map()): Promise<Map<string, Waiting[]>> {
+/** Every task planned for a day, except the agents' own tasks (their day is on the task). */
+export async function readPlans(): Promise<Plan[]> {
+  const { data } = await db().from("settings").select("value").like("key", `${PLAN}%`).limit(1000);
+  return (data ?? []).flatMap((r) => readPlan(r.value) ?? []);
+}
+
+/** What waits for Tom on each business. planned: also what he planned for a later day, each with its due. */
+export async function waitingFor(ids: string[], follows: Map<string, FollowUp | null> = new Map(), planned = false): Promise<Map<string, Waiting[]>> {
   const out = new Map<string, Waiting[]>();
   if (!ids.length) return out;
-  const [{ data: tracked, error }, { data: mail }, { data: drafts }, { data: actions }] = await Promise.all([
+  const [{ data: tracked, error }, { data: mail }, { data: drafts }, { data: actions }, plans] = await Promise.all([
     db().from("tracking").select("business_id, stage, meeting_on").in("business_id", ids),
     db().from("mail").select("gmail_id, business_id, thread_id, sent_at, incoming, sender, subject, attachments, checked")
       .in("business_id", ids).order("sent_at", { ascending: false }).limit(3000),
@@ -46,6 +54,7 @@ export async function waitingFor(ids: string[], follows: Map<string, FollowUp | 
       .in("business_id", ids).in("status", ["in_gmail", "failed", "proposed"]),
     db().from("actions").select("id, business_id, key, kind, title, detail, proposed_by, status, created_at, payload")
       .in("business_id", ids).or("status.eq.open,key.not.is.null"),
+    readPlans(),
   ]);
   if (error) throw new Error(error.message);
   const now = Date.now();
@@ -53,7 +62,8 @@ export async function waitingFor(ids: string[], follows: Map<string, FollowUp | 
   for (const t of tracked ?? []) {
     const id = t.business_id as string;
     out.set(id, waitingItems({
-      stage: t.stage, meetingOn: t.meeting_on, today: day, now, followUp: follows.get(id) ?? null,
+      stage: t.stage, meetingOn: t.meeting_on, today: day, now, followUp: follows.get(id) ?? null, planned,
+      plans: new Map(plans.filter((p) => p.id === id).map((p) => [p.key, p.due])),
       mail: ((mail ?? []) as MailRow[]).filter((m) => m.business_id === id),
       drafts: ((drafts ?? []) as DraftRow[]).filter((d) => d.business_id === id),
       actions: ((actions ?? []) as ActionRow[]).filter((a) => a.business_id === id),
