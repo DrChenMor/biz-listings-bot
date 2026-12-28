@@ -7,14 +7,10 @@ import { SaveButton } from "./save-button";
 
 /**
  * In the pipeline: the stage and the dates (the overview has its own box). Not yet in the pipeline: the overview and a
- * stage, to add it. Then the business's three worksheets.
+ * stage, to add it. The business's three worksheets have their own card.
  */
-export async function DealCardForm({ business, tracking }: { business: Business; tracking: Tracking | null }) {
-  const { data: sheets } = await db().from("worksheets").select("kind, updated_at").eq("business_id", business.id);
-  const saved = Object.fromEntries((sheets ?? []).map((s) => [s.kind, s.updated_at]));
-
+export function DealCardForm({ business, tracking }: { business: Business; tracking: Tracking | null }) {
   return (
-    <>
       <section className="card"><h2>{tracking ? "Stage and dates" : "Add to pipeline"}</h2>
         {/* Keyed on what the buttons change, so a stale stage can't be saved back over a button's move. */}
         <form action={saveDealCard} className="fieldgrid" key={`${tracking?.stage}|${tracking?.approached_on}|${tracking?.followed_up_on}`}>
@@ -29,6 +25,13 @@ export async function DealCardForm({ business, tracking }: { business: Business;
         </form>
         {tracking ? <p className="lsub">Tom&apos;s emails to the contacts update these dates by themselves each morning.</p> : null}
       </section>
+  );
+}
+
+export async function WorksheetsCard({ business }: { business: Business }) {
+  const { data: sheets } = await db().from("worksheets").select("kind, updated_at").eq("business_id", business.id);
+  const saved = Object.fromEntries((sheets ?? []).map((s) => [s.kind, s.updated_at]));
+  return (
       <section className="card"><h2>Worksheets</h2>
         {Object.values(SHEETS).map((sheet) => (
           <Link className="item" key={sheet.kind} href={`${link(business.id)}/sheet/${sheet.kind}`}>
@@ -37,6 +40,5 @@ export async function DealCardForm({ business, tracking }: { business: Business;
           </Link>
         ))}
       </section>
-    </>
   );
 }

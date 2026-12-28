@@ -1,3 +1,5 @@
+import { Bot, CalendarDays, Calculator, Ellipsis, FileText, Flag, FolderOpen, History, Mail, Store, Users } from "lucide-react";
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { dial, phones } from "@/lib/phone";
 import { notFound } from "next/navigation";
@@ -8,7 +10,8 @@ import { AgentFunnel } from "@/components/agent-funnel";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ActionsBox } from "@/components/actions-box";
 import { DealButtonsCard } from "@/components/deal-buttons";
-import { DealCardForm } from "@/components/deal-card";
+import { DealCardForm, WorksheetsCard } from "@/components/deal-card";
+import { Fold } from "@/components/fold";
 import { OverviewCard } from "@/components/overview";
 import { DriveCard } from "@/components/drive-card";
 import { FlipbookCard } from "@/components/flipbook-card";
@@ -24,7 +27,10 @@ import { Suspense } from "react";
 import { addNote, archiveBusiness, deleteBusiness, restoreBusiness, setNextStep } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
 import { tomsFollowUps, waitingFor } from "@/lib/waiting-load";
-import { Business, BY_HAND, db, Fact, link, nameOf, routeClass, Tracking, when } from "@/lib/db";
+import { Business, BY_HAND, db, dealCard, Fact, link, money, nameOf, PASSED, STAGES, Tracking, when } from "@/lib/db";
+import { senderName } from "@/lib/waiting";
+import { dealMoves, showsMoves } from "@/lib/next-move-load";
+import { tone } from "@/lib/stage-look";
 import { Feedback } from "@/components/feedback";
 
 export const dynamic = "force-dynamic";
@@ -54,66 +60,133 @@ export default async function BusinessPage({ params, searchParams }: {
     storiesFor(id),
   ]);
   const now = Date.now();
-  const broker = b.route === "Via broker";
   const name = nameOf(b, tracking);
-  const { data: review } = await db().from("reviews").select("mark").eq("business_id", id).maybeSingle();
-  const { data: nameData } = await db().from("name_suggestions").select("id, business_id, name, source, evidence").eq("business_id", id).eq("status", "new").order("found_at");
-  const followUp = tracking?.stage === "Approached" && !tracking.archived_at
-    ? (await tomsFollowUps()).get(id) ?? null : null;
-  const waiting = tracking && !tracking.archived_at ? (await waitingFor([id], new Map([[id, followUp]]))).get(id) ?? [] : null;
+  const live = Boolean(tracking && !tracking.archived_at);
+  const [{ data: review }, { data: nameData }, { data: ev }, { data: mail, count: mails }, { data: people }, { data: notes }, moves] = await Promise.all([
+    db().from("reviews").select("mark").eq("business_id", id).maybeSingle(),
+    db().from("name_suggestions").select("id, business_id, name, source, evidence").eq("business_id", id).eq("status", "new").order("found_at"),
+    db().from("evaluations").select("summary, analysis, at, files").eq("business_id", id).maybeSingle(),
+    db().from("mail").select("gmail_id, sender, incoming, sent_at", { count: "exact" }).eq("business_id", id).order("sent_at", { ascending: false }).limit(20),
+    db().from("contacts").select("name, email, phone").eq("business_id", id).order("added_at"),
+    db().from("meeting_notes").select("id").eq("business_id", id).limit(1),
+    // The page still opens if the next move can't be worked out: its tasks show as before.
+    live ? showsMoves(user).then((on) => (on ? dealMoves(id) : [])).catch((e) => { console.error("next move", e); return []; }) : [],
+  ]);
+  const followUp = tracking?.stage === "Approached" && live ? (await tomsFollowUps()).get(id) ?? null : null;
+  const waiting = live ? (await waitingFor([id], new Map([[id, followUp]]))).get(id) ?? [] : null;
   const mark = tracking?.archived_at ? "Archived" : tracking?.stage === "Passed" ? "Passed" : tracking ? "In pipeline" : review?.mark ?? "Not reviewed";
 
+  // What each closed row says about its inside.
+  const day = (at: string) => when(at).replace(` ${new Date(now).getFullYear()}`, "");
+  const read = (ev?.analysis ?? null) as { headline?: string } | null;
+  const said = read?.headline ?? (ev?.summary as { headline?: string } | null)?.headline ?? null;
+  const last = mail?.[0];
+  const theirs = mail?.find((m) => m.incoming);
+  const card = dealCard(b, tracking);
+  const figures = [card.asking ? `Asking ${money(card.asking)}` : null, card.profit ? `profit ${money(card.profit)}` : null].filter(Boolean).join(", ");
+  const phone = phones(b.phone)[0];
+  const met = STAGES.indexOf(tracking?.stage ?? "") >= STAGES.indexOf("First meet") || Boolean(tracking?.meeting_on) || Boolean(notes?.length);
+  const elsewhere = b.also_on ?? [];
+  const canAgent = b.kind === "sale" && b.site !== BY_HAND;
+
   return (
-    <Shell user={user} active="/find">
-      <Link href="/find">Back to Find</Link>
-      <div className="bhead">
-        <div>
-          <h1>{name}</h1>
-          {name !== b.name ? <p className="headline">Listed as: {b.name}</p> : null}
-          {tracking && !tracking.archived_at ? <div style={{ margin: "6px 0 10px", maxWidth: 560 }}>
-            <StatusNote id={b.id} note={tracking.status_note ?? null} at={tracking.status_note_at ?? null} by={tracking.status_note_by ?? null} />
-            <span className="notright-line">
-              {tracking.status_note ? <Feedback business={b.id} agent="Deal tracker" item={`The note: ${tracking.status_note}`} about="the note" label="Note" hint="What's off in the note?" /> : null}
-              <Feedback business={b.id} agent="Deal tracker" item={`The stage: ${tracking.stage}`} about="the stage" label="Stage" hint="What's off? e.g. no documents yet" />
-            </span></div> : null}
-          <p className="lede" style={{ marginBottom: 8 }}>{[b.types[0], b.suburb, b.status].filter(Boolean).join(" · ")}</p>
-          <span className="actions"><span className={routeClass(b.route)}>{b.route}</span><ReviewMark key={mark} id={b.id} mark={mark} name={name} /></span>
-        </div>
-        <div className="actions">
-          {phones(b.phone)[0] ? <a className="btn primary" href={`tel:${dial(phones(b.phone)[0])}`}>Call {phones(b.phone)[0]}</a> : null}
-          {b.url ? <a className="btn" href={b.url} target="_blank" rel="noreferrer">Original listing</a> : null}
+    <Shell user={user} active={tracking ? "/pipeline" : "/find"}>
+      <div className="bp" key={b.id}>
+      <Link href={tracking ? "/pipeline" : "/find"} className="bp-back">{tracking ? "Pipeline" : "Find"}</Link>
+      <header className="bp-head">
+        <h1>{name}</h1>
+        <div className="bp-links">
+          {phone ? <a className="btn" href={`tel:${dial(phone)}`} title={phone}>Call</a> : null}
+          {b.url ? <a className="btn" href={b.url} target="_blank" rel="noreferrer">Listing</a> : null}
           {b.map_url ? <a className="btn" href={b.map_url} target="_blank" rel="noreferrer">Map</a> : null}
         </div>
-      </div>
+        <p className="bp-line">
+          {live ? <a href="#stage" className="bp-stage" style={{ "--tone": tone(tracking!.stage) } as CSSProperties}>{tracking!.stage}</a>
+            : <ReviewMark key={mark} id={b.id} mark={mark} name={name} />}
+          <span>{[b.suburb, b.route, b.status === "For sale" ? null : b.status].filter(Boolean).join(" · ")}</span>
+        </p>
+        {live ? (
+          <div className="bp-note">
+            <StatusNote compact id={b.id} note={tracking!.status_note ?? null} at={tracking!.status_note_at ?? null} by={tracking!.status_note_by ?? null} />
+            {tracking!.status_note ? <Feedback business={b.id} agent="Deal tracker" item={`The note: ${tracking!.status_note}`} about="the note" hint="What's off in the note?" /> : null}
+          </div>
+        ) : null}
+      </header>
+
       {driveNote ? <p className="note warn" role="status">{driveNote}</p> : null}
       {query.drive === "made" && query.file?.startsWith("https://docs.google.com/") ? (
         <p className="note" role="status">Made in the Drive folder. <a href={query.file} target="_blank" rel="noreferrer"><b>Open it</b></a></p>
       ) : null}
-      {draftBlocked ? <p className="note warn" role="status">The draft wasn&apos;t made. The Next move card says what&apos;s missing.</p> : null}
-      <Suspense fallback={null}><AgentFunnel id={b.id} stage={tracking?.stage ?? null} /></Suspense>
-      {stories.length ? (
-        <section className="card" id="agents"><h2>Agents on this deal</h2>
-          <p className="lsub">Each email, task and enquiry, step by step. Open one to see every step and who did it.</p>
-          <StoryList stories={stories} now={now} />
-        </section>
-      ) : null}
-      <NameSuggestions suggestions={(nameData ?? []) as NameSuggestion[]} back={link(b.id)} />
+      {query.draft === "nudge" ? <p className="note" role="status">That email already went to them this week, so I didn&apos;t write a second one. You can call, or <a href="#mail">read the emails</a>.</p>
+        : query.draft === "write" ? <p className="note warn" role="status">The email couldn&apos;t be started. Try again in a minute.</p>
+        : draftBlocked ? <p className="note warn" role="status">The draft wasn&apos;t made. <a href="#stage">Stage and next step</a> says what&apos;s missing.</p> : null}
       {tracking?.archived_at ? (
         <div className="note warn archived" role="status">
           <span>Archived {when(tracking.archived_at)}{tracking.archived_by ? ` by ${tracking.archived_by}` : ""}. It's hidden from Pipeline, Today and Find.</span>
           <form action={restoreBusiness}><input type="hidden" name="id" value={b.id} /><button type="submit" className="btn">Restore</button></form>
         </div>
       ) : null}
-      {b.same_as ? <p className="note">This is the same business as <Link href={link(b.same_as)}>another listing</Link>, which is the one shown in Find.</p> : null}
-      {b.also_on?.length ? <p className="note">Also listed (or posted again) on {b.also_on.map((c, i) => <span key={c.id}>{i ? ", " : ""}{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.site}{c.where ? ` (${c.where})` : ""}</a> : c.site}</span>)}.</p> : null}
-      {broker ? <p className="note">This listing stays with the broker. Contact goes through them.</p> : null}
+      {b.on_sheet || b.site === BY_HAND ? null : <p className="note warn">The listing is gone from its site, so it may be sold.</p>}
       {b.route === "Needs a pharmacist" ? <p className="note warn">In WA, only pharmacists and certain companies and partnerships they control can own a pharmacy.</p> : null}
-      {b.on_sheet || b.site === BY_HAND ? null : <p className="note warn">This business has left the Sheet, so it may be sold or gone.</p>}
-      <div className="twocol">
-        <div className="stack">
-          {tracking ? <OverviewCard business={b} tracking={tracking} /> : null}
-          {tracking ? <Suspense fallback={null}><DocSummary id={b.id} folder={tracking.drive_folder_id ?? null} /></Suspense> : null}
-          {tracking ? <Suspense fallback={null}><MeetingCard id={b.id} stage={tracking.stage ?? null} meetingOn={tracking.meeting_on ?? null} /></Suspense> : null}
+      <NameSuggestions suggestions={(nameData ?? []) as NameSuggestion[]} back={link(b.id)} />
+
+      {waiting ? <ActionsBox business={b} name={name} items={waiting} deal={moves[0] ?? null} stage={tracking!.stage}
+        email={theirs ? `/mail/${theirs.gmail_id}` : null} review={read?.headline ?? null} /> : null}
+
+      <div className="folds">
+        {tracking && (ev || tracking.drive_folder_id) ? (
+          <Fold id="review" anchors={["documents"]} icon={<FileText />} title="Review and documents" summary={said ?? (ev ? `Read ${day(ev.at)}` : "Nothing read yet")}>
+            <Suspense fallback={<p className="lsub">Loading…</p>}><DocSummary id={b.id} folder={tracking.drive_folder_id ?? null} /></Suspense>
+          </Fold>
+        ) : null}
+        {tracking && met ? (
+          <Fold id="after-meeting" anchors={["meeting"]} icon={<CalendarDays />} title="Meeting" summary={notes?.length ? "Your notes are in" : tracking.meeting_on ? day(tracking.meeting_on) : "Add your notes"}>
+            <Suspense fallback={<p className="lsub">Loading…</p>}><MeetingCard id={b.id} stage={tracking.stage ?? null} meetingOn={tracking.meeting_on ?? null} /></Suspense>
+          </Fold>
+        ) : null}
+        {mails ? (
+          <Fold id="mail" icon={<Mail />} title="Emails" summary={`${mails}, last ${last!.incoming ? `from ${senderName(last!.sender ?? "") || "them"}` : "from Tom"} ${day(last!.sent_at)}`}>
+            <Suspense fallback={<p className="lsub">Loading…</p>}><CommunicationCard id={b.id} /></Suspense>
+          </Fold>
+        ) : null}
+        {tracking ? (
+          <Fold id="people" anchors={["contacts"]} icon={<Users />} title="Contacts" summary={people?.length ? people.map((p) => p.name || p.email || p.phone).slice(0, 2).join(", ") + (people.length > 2 ? ` and ${people.length - 2} more` : "") : "No one yet, so their emails aren't copied"}>
+            <Suspense fallback={<p className="lsub">Loading…</p>}><ContactsCard id={b.id} name={name} listed={b.name} /></Suspense>
+          </Fold>
+        ) : null}
+        {tracking ? (
+          <Fold id="files" anchors={["flipbook"]} start={Boolean(query.flipbook)} icon={<FolderOpen />} title="Files" summary={tracking.drive_folder_id ? "The Drive folder, and flipbooks to PDF" : "No Drive folder yet"}>
+            <Suspense fallback={<p className="lsub">Loading the folder…</p>}><DriveCard business={b} tracking={tracking} /></Suspense>
+            <Suspense fallback={null}><FlipbookCard id={b.id} tracking={tracking} result={query.flipbook} /></Suspense>
+          </Fold>
+        ) : null}
+        {tracking ? (
+          <Fold id="numbers" icon={<Calculator />} title="Numbers and worksheets" summary={figures || "Nothing filled in yet"}>
+            <OverviewCard business={b} tracking={tracking} />
+            <WorksheetsCard business={b} />
+          </Fold>
+        ) : null}
+        <Fold id="stage" icon={<Flag />} title={tracking ? "Stage and next step" : "Add to the pipeline"}
+          summary={tracking ? tracking.next_step || (tracking.approached_on ? `Approached ${day(tracking.approached_on)}` : `At ${tracking.stage}`) : "Its stage and what we know"}>
+          {live ? <Feedback business={b.id} agent="Deal tracker" item={`The stage: ${tracking!.stage}`} about="the stage" label={`${tracking!.stage} is right`} hint="What's off? e.g. no documents yet" /> : null}
+          <DealCardForm business={b} tracking={tracking} />
+          {live && tracking!.stage !== PASSED ? <DealButtonsCard business={b} tracking={tracking!} /> : null}
+          {tracking ? (
+            <section className="card"><h2>Next step</h2>
+              <form action={setNextStep} className="stack">
+                <input type="hidden" name="id" value={b.id} />
+                <label className="field">What's next<input className="input" name="step" defaultValue={tracking.next_step ?? ""} /></label>
+                <label className="field">When<input className="input" type="date" name="due" defaultValue={tracking.next_due ?? ""} /></label>
+                <SaveButton className="btn">Save next step</SaveButton>
+              </form>
+            </section>
+          ) : null}
+        </Fold>
+        <Fold id="listing" start={!tracking} icon={<Store />} title="The listing" summary={[b.types[0], b.facts.length ? `${b.facts.length} ${b.facts.length === 1 ? "fact" : "facts"}` : null].filter(Boolean).join(", ") || b.name}>
+          {name !== b.name ? <p className="lsub">Listed as: {b.name}</p> : null}
+          {b.route === "Via broker" ? <p className="lsub">This listing stays with the broker. Contact goes through them.</p> : null}
+          {b.same_as ? <p className="lsub">This is the same business as <Link href={link(b.same_as)}>another listing</Link>, which is the one shown in Find.</p> : null}
+          {elsewhere.length ? <p className="lsub">Also listed (or posted again) on {elsewhere.map((c, i) => <span key={c.id}>{i ? ", " : ""}{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.site}{c.where ? ` (${c.where})` : ""}</a> : c.site}</span>)}.</p> : null}
           <section className="card"><h2>What we know</h2>
             {b.facts.map((f: Fact) => (
               <div className="fact" key={f.label}>
@@ -123,51 +196,40 @@ export default async function BusinessPage({ params, searchParams }: {
             ))}
           </section>
           {b.description ? <section className="card"><h2>In their words</h2><div className="writing">{b.description.replace(/\*\*/g, "")}</div></section> : null}
-        </div>
-        <div className="stack">
-          {waiting ? <ActionsBox business={b} name={name} items={waiting} /> : null}
-          {tracking && !tracking.archived_at ? <DealButtonsCard business={b} tracking={tracking} /> : null}
-          <DealCardForm business={b} tracking={tracking} />
-          {/* Drive and email are the slow parts: the rest of the page shows first, these follow in a moment. */}
-          <Suspense fallback={<section className="card loadingcard"><h2>Drive folder</h2>Loading the folder…</section>}>
-            <DriveCard business={b} tracking={tracking} />
-          </Suspense>
-          <Suspense fallback={null}><FlipbookCard id={b.id} tracking={tracking} result={query.flipbook} /></Suspense>
-          {tracking ? <Suspense fallback={<section className="card loadingcard"><h2>Contacts</h2>Loading…</section>}>
-            <ContactsCard id={b.id} name={name} listed={b.name} /></Suspense> : null}
-          <Suspense fallback={null}><CommunicationCard id={b.id} /></Suspense>
-          {tracking && !tracking.archived_at ? (
-            <div className="dsmall">
+        </Fold>
+        {stories.length || canAgent ? (
+          <Fold id="agents" icon={<Bot />} title="What the agents did" summary={stories.length ? `${stories.length} job${stories.length === 1 ? "" : "s"}, last: ${stories[0].title}` : "Nothing yet"}>
+            <Suspense fallback={null}><AgentFunnel id={b.id} stage={tracking?.stage ?? null} /></Suspense>
+            {stories.length ? <StoryList stories={stories} now={now} /> : null}
+            {canAgent ? <AgentCard business={b} /> : null}
+          </Fold>
+        ) : null}
+        <Fold id="history" icon={<History />} title="History and notes" summary={log?.[0] ? `${day(log[0].at)}: ${log[0].text}` : "Add a note, like a call you made"}>
+          <form action={addNote} className="nx-tell">
+            <input type="hidden" name="id" value={b.id} />
+            <input className="input" name="text" aria-label="Add a note" placeholder="Add a note, like a call you made" />
+            <button type="submit" className="btn">Add</button>
+          </form>
+          <div>{log?.map((l: any) => <div className="log" key={l.id}><span className="ldate">{when(l.at)} · {l.who}</span>{l.text}</div>)}</div>
+        </Fold>
+        {live ? (
+          <Fold id="more" icon={<Ellipsis />} title="Archive or delete">
+            <div className="actions">
               <form action={archiveBusiness}>
                 <input type="hidden" name="id" value={b.id} /><input type="hidden" name="move_folder" value="yes" />
-                <button type="submit" className="plain dark" title="Takes it off every list and moves its Drive folder to Passed. Restore brings it back.">Archive</button>
+                <button type="submit" className="btn">Archive</button>
               </form>
               <form action={deleteBusiness}>
                 <input type="hidden" name="id" value={b.id} /><input type="hidden" name="sure" value="yes" /><input type="hidden" name="back" value="/pipeline" />
-                <ConfirmButton className="plain danger" question={b.site === BY_HAND
+                <ConfirmButton className="btn danger" question={b.site === BY_HAND
                   ? `Delete ${name}? Its card, worksheets and notes are removed from the website. The Drive folder stays.`
                   : `Delete ${name}? It leaves the pipeline with its card and worksheets, and is marked Not for us in Find. The Drive folder stays.`}>Delete</ConfirmButton>
               </form>
             </div>
-          ) : null}
-          {b.kind === "sale" && b.site !== BY_HAND ? <AgentCard business={b} /> : null}
-          <section className="card"><h2>Next step</h2>
-            <form action={setNextStep} className="stack">
-              <input type="hidden" name="id" value={b.id} />
-              <label className="field">What's next<input className="input" name="step" defaultValue={tracking?.next_step ?? ""} /></label>
-              <label className="field">When<input className="input" type="date" name="due" defaultValue={tracking?.next_due ?? ""} /></label>
-              <SaveButton className="btn">Save next step</SaveButton>
-            </form>
-          </section>
-          <section className="card" id="history"><h2>History</h2>
-            <form action={addNote} className="actions">
-              <input type="hidden" name="id" value={b.id} />
-              <input className="input" name="text" aria-label="Add a note" placeholder="Add a note, like a call you made" style={{ flex: "1 1 180px" }} />
-              <button type="submit" className="btn">Add</button>
-            </form>
-            {log?.map((l: any) => <div className="log" key={l.id}><span className="ldate">{when(l.at)} · {l.who}</span>{l.text}</div>)}
-          </section>
-        </div>
+            <p className="lsub">Archive takes it off every list and moves its Drive folder to Passed. Restore brings it back.</p>
+          </Fold>
+        ) : null}
+      </div>
       </div>
     </Shell>
   );

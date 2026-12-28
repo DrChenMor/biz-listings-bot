@@ -1,15 +1,19 @@
 import Link from "next/link";
+import { onTheCard } from "@/lib/move-buttons";
+import type { DealMove } from "@/lib/next-move-load";
+import { MoveTag, NextMove, PassButton } from "./next-move";
 import { planTask,
   approveProposal, archiveBusiness, askOnDeal, cancelDraft, closeWaiting, decideDeal, declineProposal, draftFollowUp, pressButton, requestSigning, retryDraft, setStage,
 } from "@/lib/actions";
 import { RefreshWhile } from "./refresh-while";
-import { type Business, db, link, when } from "@/lib/db";
+import { type Business, db, link, PASSED, when } from "@/lib/db";
 import type { Composed } from "@/lib/drafts";
 import { draftLink, followUpLink } from "@/lib/mail";
 import { headline, type Waiting } from "@/lib/waiting";
 import { Preview, Problem, templateName } from "./deal-buttons";
 import { NdaDrop } from "./nda-drop";
 import { ProposalForm } from "./proposal-form";
+import { SaveButton } from "./save-button";
 import { TodoBoard } from "./todo-board";
 import { todoItems } from "./todo-items";
 
@@ -170,31 +174,29 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
 }
 
 /**
- * The Actions box: everything on this deal that's waiting for Tom, each with what to do about it. Worked out from the
- * emails, drafts, stage and dates, plus anything Tom, Chen or the agent added. Nothing the agent proposes happens until
- * someone says yes.
+ * The top of the business page: whose move it is, the one question with its buttons, any task cards on this deal, and a
+ * line to tell the agents anything. When a task card already asks the question, the card is the question.
  */
-const WAITING_WORDS: Record<string, string> = { tom: "Waiting on you", broker: "Waiting on the broker", seller: "Waiting on the seller", nobody: "Where it stands" };
-
-export async function ActionsBox({ business, name, items }: { business: Business; name: string; items: Waiting[] }) {
+export async function ActionsBox({ business, name, items, deal, stage, email, review }: {
+  business: Business; name: string; items: Waiting[]; deal: DealMove | null; stage: string; email: string | null; review: string | null;
+}) {
   const id = business.id;
   const back = `${link(id)}#actions`;
-  const [cards, { data: tracked }] = await Promise.all([
-    todoItems(items.map((w) => ({ id, name, w })), { back, withDeal: false, business }),
-    db().from("tracking").select("where_now, waiting_on, where_at").eq("business_id", id).maybeSingle(),
-  ]);
-
+  const cards = await todoItems(items.map((w) => ({ id, name, w })), { back, withDeal: false, business });
+  const deciding = items.some((w) => w.kind === "ask" && w.payload?.kind === "decide");
+  const ask = deal && !onTheCard(deal.move, items.length, deciding) ? deal : null;
   return (
-    <section className="card" id="actions">
-      <h2>To do on this deal</h2>
-      {tracked?.where_now ? (
-        <p className="where-now"><span className="where-tag">{WAITING_WORDS[tracked.waiting_on ?? ""] ?? "Where it stands"}</span> {tracked.where_now}</p>
-      ) : null}
-      <TodoBoard items={cards} showFilters={false} empty="Nothing waiting on this deal. Replies, documents, follow-ups and the agent's questions show up here." />
-      <form action={askOnDeal} className="actions tb-add">
+    <section className="card nx-card" id="actions">
+      <h2 className="nx-head">{ask ? "Next move" : items.length ? "Next move" : stage === PASSED ? "Passed" : "Nothing for you right now"}
+        {ask ? <MoveTag move={ask.move} /> : items.length ? <span className="nx-tag you">Your move</span> : null}</h2>
+      {ask ? <NextMove deal={ask} email={email} review={ask.move.state === "review" || ask.move.state === "after_meeting" ? review : null} /> : null}
+      {items.length ? <TodoBoard items={cards} showFilters={false} empty="All done here." /> : null}
+      {!ask && stage !== PASSED && !deciding && !items.some((w) => w.kind === "proposal") ? <PassButton id={id} back={back} /> : null}
+      {!ask && !items.length ? <p className="nx-why">{stage === PASSED ? <>You passed on this one. To bring it back, <a href="#stage">change its stage</a>.</> : `It's at ${stage}. Replies, documents and the agents' questions show up here.`}</p> : null}
+      <form action={askOnDeal} className="nx-tell">
         <input type="hidden" name="id" value={id} /><input type="hidden" name="back" value={back} />
-        <input className="input" name="text" maxLength={300} placeholder="Tell the agents: ask for the lease, read the new file, follow up, meeting on 18/12…" aria-label="Add a task for the agents on this deal" style={{ flex: "1 1 240px" }} />
-        <button type="submit" className="btn">Add</button>
+        <input className="input" name="text" maxLength={300} placeholder="Tell the agents anything…" aria-label="Tell the agents what to do on this deal" />
+        <SaveButton className="btn">Send</SaveButton>
       </form>
     </section>
   );

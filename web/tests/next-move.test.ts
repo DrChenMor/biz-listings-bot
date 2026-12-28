@@ -160,3 +160,18 @@ test("the desk's rows become the facts: the agent sends only where it can use th
   assert.deepEqual([f.name, f.seller, f.agentSends], ["Test Studio", "Jo Broker", true]);
   assert.equal(toFacts(rows, [])[0].agentSends, false);
 });
+
+test("every answer leads on: a reminder or a call counts at once, before the email is copied back", () => {
+  const quiet = { stage: "NDA signed", mail: [mail({ incoming: false, sent_at: "2026-12-15T02:00:00Z" })] };
+  assert.equal(move(quiet).state, "documents_late");
+  assert.deepEqual([move({ ...quiet, drafts: [draft({ status: "queued", template: "reminder", made_at: "2026-12-28T01:00:00Z" })] }).state], ["documents"]);
+  assert.equal(move({ ...quiet, note: { text: "Called them", by: "Tom", at: "2026-12-28T01:00:00Z" } }).state, "documents");
+  // An answer on its way from the desk settles their email.
+  const wrote = { stage: "NDA signed", mail: [mail({})] };
+  assert.equal(move(wrote).state, "reply");
+  assert.notEqual(move({ ...wrote, drafts: [draft({ status: "queued", template: "write", made_at: "2026-12-28T01:00:00Z" })] }).state, "reply");
+  // The Sender couldn't finish the form, and he called instead.
+  const stuck = { enquiry: enquiry({ status: "Needs you" }), approachedOn: "2026-12-27" };
+  assert.equal(move(stuck).state, "send_form");
+  assert.notEqual(move({ ...stuck, note: { text: "Called them", by: "Tom", at: "2026-12-28T01:00:00Z" } }).state, "send_form");
+});

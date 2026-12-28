@@ -18,7 +18,7 @@ export const TEAM: { name: string; icon: string; job: string; brain: "cheap" | "
     asks: "Every email waits for your yes. Your edits teach it." },
   { name: "NDA checker", when: "When a broker sends an NDA", logs: "NDA signer",  icon: "🖊️", helper: "NDA check", brain: "strong",
     job: "Reads an NDA and signs only a plain one.",
-    reads: "The NDA.", asks: "When the NDA has anything unusual: you sign those and drop the file on the task. The desk saves it in Drive and emails it back to the broker." },
+    reads: "The NDA.", asks: "When the NDA has anything unusual: you sign those and drop the file on the task. The desk saves it in Drive and emails it back to the broker. When the NDA is a form on a website, the broker is told by itself once it's signed." },
   { name: "Link fetcher", when: "In the cloud, every 30 minutes", logs: "Document reader",  icon: "🔗", brain: "none",
     job: "Saves the files from a broker's links into the deal's Drive folder. A FlipHTML5 flipbook is saved as a PDF.",
     reads: "The links in the email.", asks: "When a link needs a sign-in or won't download." },

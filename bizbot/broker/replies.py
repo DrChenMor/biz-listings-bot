@@ -332,8 +332,8 @@ def templates(db, business: dict, mail: dict, settings: dict) -> str:
               "missing": "(a short list of what's still missing)"}
     out = []
     for key, t in DEFAULTS.items():
-        if key in ("nda_signed", "nda_done"):
-            continue  # these two say the NDA is signed, so only the desk's own steps send them, never the writer
+        if key in ("nda_signed", "nda_done", "write"):
+            continue  # two say the NDA is signed, so only the desk's own steps send them. The third is a blank for Tom to fill
         subject, body = (saved[key]["subject"], saved[key]["body"]) if key in saved else (t["subject"], t["body"])
         fill = lambda text: re.sub(r"\{\{\s*([a-z_]+)\s*\}\}", lambda m: values.get(m.group(1), m.group(0)), text)
         out.append(f"### {key}: {t['name']} ({t['when']})\nSubject: {fill(subject)}\n{fill(body).rstrip()}")

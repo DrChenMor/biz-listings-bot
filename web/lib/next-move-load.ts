@@ -23,15 +23,27 @@ export type DealMove = { id: string; name: string; stage: string; move: Move; vo
 export const VOTES = "next_move_votes";
 export const moveKey = (m: Move) => `${m.state}|${m.whose}|${m.text}`;
 
+export const SHOW_TOM = "next_moves_for_tom";
+/** The questions are on trial until Chen has checked them: he sees them on every business, and Tom once Chen says so. */
+export async function showsMoves(user: string): Promise<boolean> {
+  if (user === "Chen") return true;
+  const { data } = await db().from("settings").select("value").eq("key", SHOW_TOM).maybeSingle();
+  return data?.value === "true";
+}
+
 export async function readVotes(): Promise<Record<string, Vote>> {
   const { data } = await db().from("settings").select("value").eq("key", VOTES).maybeSingle();
   try { return JSON.parse(data?.value ?? "{}"); } catch { return {}; }
 }
 
-export async function dealMoves(): Promise<DealMove[]> {
-  const tracking = await all<DeskRows["tracking"][number]>((a, b) => db().from("tracking")
-    .select("business_id, display_name, stage, approached_on, followed_up_on, meeting_on, next_step, next_due, status_note, status_note_by, status_note_at")
-    .is("archived_at", null).neq("stage", PASSED).order("business_id").range(a, b));
+/** Every active deal's next move, or just one deal's (its page doesn't need what's on the list: it shows the list). */
+export async function dealMoves(only?: string): Promise<DealMove[]> {
+  const tracking = await all<DeskRows["tracking"][number]>((a, b) => {
+    const rows = db().from("tracking")
+      .select("business_id, display_name, stage, approached_on, followed_up_on, meeting_on, next_step, next_due, status_note, status_note_by, status_note_at")
+      .is("archived_at", null).neq("stage", PASSED);
+    return (only ? rows.eq("business_id", only) : rows).order("business_id").range(a, b);
+  });
   const ids = tracking.map((t) => t.business_id);
   if (!ids.length) return [];
   const rows = <T,>(table: string, columns: string, order: string) =>
@@ -45,9 +57,9 @@ export async function dealMoves(): Promise<DealMove[]> {
     rows<DeskRows["evaluations"][number]>("evaluations", "business_id, at, analysis", "at"),
     rows<DeskRows["worksheets"][number]>("worksheets", "business_id, kind, updated_at", "updated_at"),
     rows<DeskRows["activity"][number]>("activity", "business_id, who, text, at", "at"),
-    readVotes(), tomsFollowUps(),
+    readVotes(), only ? new Map() : tomsFollowUps(),
   ]);
-  const waiting = await waitingFor(ids, follows);
+  const waiting = only ? new Map() : await waitingFor(ids, follows);
   const day = today();
   return toFacts({ tracking, businesses, mail, actions, drafts, enquiries, evaluations, worksheets, activity }, AGENT_SITES).flatMap((f) => {
     const move = nextMove(f, day);

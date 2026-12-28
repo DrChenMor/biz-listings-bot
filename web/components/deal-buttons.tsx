@@ -37,7 +37,7 @@ export function Problem({ text, business }: { text: string; business: Business }
   return (
     <div className="note warn">{text}{" "}
       {text.includes("Templates") ? <Link href="/templates">Open Templates</Link> : null}
-      {text.includes("Contacts") && AGENT_SITES.includes(business.site) ? " Or ask the agent to send the listing's enquiry form, further down." : null}
+      {text.includes("Contacts") && AGENT_SITES.includes(business.site) ? " Or ask the agent to send the listing's enquiry form, under What the agents did." : null}
       {text.includes("Contacts") && listed ? (
         <form action={addContact} className="actions" style={{ marginTop: 6 }}>
           <input type="hidden" name="id" value={business.id} /><input type="hidden" name="email" value={listed} />
@@ -63,7 +63,7 @@ export async function DealButtonsCard({ business, tracking }: { business: Busine
   const problem = preview ? draftProblem(preview) : null;
 
   return (
-    <section className="card"><h2>Next move</h2>
+    <section className="card"><h2>Move it on</h2>
       {button ? (
         <>
           <p className="lsub">{button.template
@@ -77,7 +77,7 @@ export async function DealButtonsCard({ business, tracking }: { business: Busine
             {button.template ? null : <Link className="btn" href={`${link(business.id)}/sheet/bundle`}>Deal bundle worksheet</Link>}
           </form>
         </>
-      ) : <p className="lsub">No button at {tracking.stage}: use the stage menu below.</p>}
+      ) : <p className="lsub">No button at {tracking.stage}: use the stage menu above.</p>}
 
       {["NDA signed", "Documents in", "First meet"].includes(tracking.stage) ? (
         <form action={setMeeting} className="actions" style={{ marginTop: 12 }}>

@@ -31,6 +31,8 @@ export function StatusNote({ id, note, at, by, compact = false }: { id: string; 
   const path = usePathname();
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  // A button on the page, or an agent, changed it meanwhile.
+  useEffect(() => { setShown({ note, at, by }); }, [note, at, by]);
   const dirty = editing && draft.trim() !== (shown.note ?? "");
 
   function close() {

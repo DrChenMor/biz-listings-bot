@@ -79,6 +79,16 @@ export const DEFAULT_TEMPLATES: Record<string, Template> = {
     body: "Hi {{first_name}},\n\nI haven't heard back about {{listing_name}}, so this is my last nudge. If anything changes, "
       + "I'm still interested and you can reach me here." + sign,
   },
+  reminder: {
+    name: "Reminder", when: "Send a reminder, on a business where they've gone quiet",
+    subject: "{{business}}: checking in",
+    body: "Hi {{first_name}},\n\nJust checking in on {{business}}. Is there any news on your side?" + sign,
+  },
+  write: {
+    name: "Write to them", when: "Write to them, on a business. You fill in the words",
+    subject: "{{business}}",
+    body: "Hi {{first_name}},\n\n[what you want to say]" + sign,
+  },
   nda_signed: {
     name: "Signed NDA", when: "Tom drops the signed NDA on its task. It goes back to the broker with the file attached",
     subject: "{{business}}: signed NDA",

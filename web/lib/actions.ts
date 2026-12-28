@@ -974,6 +974,41 @@ export async function tidyPassed(form: FormData): Promise<void> {
   redirect("/?cheer=tidied#todo");
 }
 
+/**
+ * The buttons on a business's next move that aren't a stage button or the big decision: pass, keep it, a reminder, an
+ * email in his own words, or "I did it". Each one leaves a fact behind, so the next question comes up by itself.
+ */
+export async function answerMove(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id") || "");
+  const choice = String(form.get("do") || "");
+  const here = back(form, `${link(id)}#actions`);
+  if (choice === "pass") {
+    const passed = await passDeal(id, "", { again: true });
+    redirect(passedTo(here, passed.compose));
+  }
+  if (choice === "keep") { await note(id, who, KEEPING); redirect(saved(here)); }
+  const { data: t } = await db().from("tracking").select("stage, status_note, next_step, approached_on").eq("business_id", id).maybeSingle();
+  if (!t) redirect(here);
+  const [path, hash] = here.split("#");
+  const follow = /^follow_up_[123]$/.test(choice);
+  if (choice === "nudge" || choice === "write" || follow) {
+    const draft = follow ? await proposeEmail(id, choice, "Send this follow-up?") : choice === "nudge" ? await proposeEmail(id, "reminder", "Send this reminder?") : await proposeEmail(id, "write", "What do you want to say?", {}, 0);
+    redirect(`${path}${path.includes("?") ? "&" : "?"}${draft ? `compose=${draft}` : `draft=${choice === "write" ? "write" : "nudge"}`}#${hash ?? "actions"}`);
+  }
+  if (choice === "done" && form.get("state") === "own_step") {
+    await saveTracking(id, { next_step: null, next_due: null });
+    await note(id, who, `Did it: ${t.next_step ?? "the next step"}`);
+    redirect(saved(here));
+  }
+  const said = { called: "Called them", sent: "Sent the enquiry myself", bundle_ready: "The deal bundle is ready", done: `Done: ${t.status_note ?? "the last step"}`.slice(0, 200) }[choice];
+  if (!said) redirect(here);
+  if (choice === "sent" && !t.approached_on) await saveTracking(id, { approached_on: today() });
+  await saveTracking(id, { status_note: said, status_note_at: new Date().toISOString(), status_note_by: who });
+  await note(id, who, `Status: ${said}`);
+  redirect(saved(here));
+}
+
 const DECISION_TEMPLATE: Record<string, string> = { meet: "meet_times", more: "more_info", pass: "pass", gone: "gone" };
 const DECISION_QUESTION: Record<string, string> = {
   meet: "Send this to ask for a meeting?", more: "Send this to ask for what's missing?", pass: "Send this to let them know you're passing?",
@@ -1021,13 +1056,14 @@ export async function afterAgentDone(id: string, actionId: number): Promise<numb
 }
 
 /** An email from Tom's template, saved for the Send now window (nothing goes until Tom presses Send). Its id, or null. */
-async function proposeEmail(id: string, template: string, question: string, extra: Record<string, string> = {}): Promise<number | null> {
+async function proposeEmail(id: string, template: string, question: string, extra: Record<string, string> = {}, quietDays = template === "pass" || template === "gone" ? 60 : 7): Promise<number | null> {
   try {
     // Never the same email twice (Rockingham, 14 Dec: Meet and the analyst's "Let's meet" both sent one to Bonza). One
     // of this kind already waiting opens again; one already on its way or sent this week means no new one.
-    const since = new Date(Date.now() - (template === "pass" || template === "gone" ? 60 : 7) * 864e5).toISOString();
+    // quietDays 0: his own words, so only one he hasn't finished opens again.
+    const since = new Date(Date.now() - (quietDays || 60) * 864e5).toISOString();
     const { data: same } = await db().from("drafts").select("id, status").eq("business_id", id).eq("template", template)
-      .in("status", ["proposed", "queued", "sending", "in_gmail", "sent"]).gte("made_at", since).order("id", { ascending: false }).limit(1);
+      .in("status", quietDays ? ["proposed", "queued", "sending", "in_gmail", "sent"] : ["proposed"]).gte("made_at", since).order("id", { ascending: false }).limit(1);
     if (same?.length) return same[0].status === "proposed" ? same[0].id : null;
     const c = await compose(id, template, extra);
     const { data, error } = await db().from("drafts").insert({

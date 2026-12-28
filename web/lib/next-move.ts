@@ -67,6 +67,7 @@ export function nextMove(f: Facts, today: string): Move | null {
   const lastOut = mail.find((m) => !m.incoming) ?? null;
   const lastIn = real.find((m) => m.incoming) ?? null;
   const who = (lastIn ? senderName(lastIn.sender).split("|")[0].trim() : f.seller) || "The broker";
+  const them = who.replace(/^The broker$/, "the broker");
   const open = f.tasks.filter((t) => t.status === "open");
   const kind = (t: Task) => t.payload?.kind ?? "";
   const task = (...kinds: string[]) => open.find((t) => kinds.includes(kind(t)));
@@ -105,15 +106,19 @@ export function nextMove(f: Facts, today: string): Move | null {
 
   // 5. The emails name a day to pick it up again. Tom's own promise is his move on that day; theirs is waited for.
   const since = newest(lastOut?.sent_at, lastIn?.sent_at);
-  const promise = lastOut?.body ? comesBack(lastOut.body, perth(lastOut.sent_at)) : null;
-  const newMail = lastIn && lastIn.sent_at > (lastOut?.sent_at ?? "") ? lastIn : null;
+  // What he did since, that no copied email shows yet: an email on its way from here, or his own note ("Called them").
+  const ownNote = f.note && f.note.by !== "Agent" && f.note.by ? f.note : null;
+  const written = f.drafts.filter((d) => ["queued", "sending", "sent"].includes(d.status)).map((d) => d.made_at ?? "").sort().pop() ?? "";
+  const named = lastOut?.body ? comesBack(lastOut.body, perth(lastOut.sent_at)) : null;
+  const promise = named && !(written > lastOut!.sent_at) && !(ownNote && ownNote.at > lastOut!.sent_at && !TO_DO.test(ownNote.text) && perth(ownNote.at) >= named) ? named : null;
+  const newMail = lastIn && lastIn.sent_at > (lastOut?.sent_at ?? "") && !(written > lastIn.sent_at) ? lastIn : null;
   const offer = (text: string, why: string, until: string | null = null) =>
     tom("offer_answer", text, [{ key: "accept", label: "Accept" }, { key: "counter", label: "Send a counter" }, PASS], why, until);
   if (promise && !(newMail && (newMail.plan?.needs_tom === true || perth(newMail.sent_at) >= promise))) {
     const why = `Your email on ${short(perth(lastOut!.sent_at))} named the week of ${short(promise)}`;
     // At the offer they had already written: what he owes them is an answer to that.
-    if (f.stage === "Pitch / offer" && lastIn) return offer(`You told ${who} you'd get back to them. What do you want to say to their offer?`, why, promise);
-    return tom("promised", `You told ${who} you'd be back in touch. Write to them now?`, [{ key: "write", label: "Write to them" }, { key: "called", label: "I called them" }, PASS],
+    if (f.stage === "Pitch / offer" && lastIn) return offer(`You told ${them} you'd get back to them. What do you want to say to their offer?`, why, promise);
+    return tom("promised", `You told ${them} you'd be back in touch. Write to them now?`, [{ key: "write", label: "Write to them" }, { key: "called", label: "I called them" }, PASS],
       why, promise);
   }
   const theirs = newMail?.body ? comesBack(newMail.body, perth(newMail.sent_at)) : null;
@@ -123,7 +128,6 @@ export function nextMove(f: Facts, today: string): Move | null {
 
   // 6. The review is ready and he hasn't chosen yet. Asked as the real question, whatever the broker's latest reminder says.
   const decide = task("decide");
-  const ownNote = f.note && f.note.by !== "Agent" && f.note.by ? f.note : null;
   const chose = f.review ? newest(f.history.find((h) => DECIDED.test(h.text) && h.at > f.review!.at)?.at, ownNote && ownNote.at > f.review.at ? ownNote.at : null,
     lastOut && lastOut.sent_at > f.review.at ? lastOut.sent_at : null) : "";
   if (["NDA signed", "Documents in"].includes(f.stage) && f.review && (decide || !chose)) {
@@ -165,12 +169,13 @@ export function nextMove(f: Facts, today: string): Move | null {
     const n = f.enquiry.follow_ups ?? 0;
     return agent("sending", n ? `The Sender sends follow-up ${n}` : "The Sender sends the first enquiry", addDays(perth(f.enquiry.updated_at), 1), `In the queue since ${short(perth(f.enquiry.updated_at))}`);
   }
-  if (unsent && EARLY.includes(f.stage)) {
+  const handled = ownNote && !TO_DO.test(ownNote.text) && ownNote.at > (f.enquiry?.updated_at ?? "");
+  if (unsent && !handled && EARLY.includes(f.stage)) {
     return tom("send_form", "The site blocked the agent. Send it yourself, or call?", [{ key: "sent", label: "I sent it" }, { key: "called", label: "I called them" }, PASS], "The Sender couldn't finish the form");
   }
 
   // 11. Nothing special: what this stage waits for.
-  const contact = perth(newest(since, f.followedUpOn, f.approachedOn, ownNote?.at) || today);
+  const contact = perth(newest(since, written, f.followedUpOn, f.approachedOn, ownNote?.at) || today);
   const quiet = (state: string, text: string, why: string, late: string) => wait(state, text, addDays(contact, CHASE_DAYS), why, { text: late });
   switch (f.stage) {
     case "Shortlist":
@@ -179,14 +184,14 @@ export function nextMove(f: Facts, today: string): Move | null {
     case "NDA signed": {
       const file = documentsIn(f, mail);
       if (file) return reading(file, today, { tom, agent });
-      return quiet("documents", `${who} sends the documents`, `The NDA is signed. Last contact ${short(contact)}`, `No documents from ${who} yet. Chase them?`);
+      return quiet("documents", `${who} sends the documents`, `The NDA is signed. Last contact ${short(contact)}`, `No documents from ${them} yet. Chase them?`);
     }
     case "Documents in":
       if (!f.review) return reading(documentsIn(f, mail) ?? contact, today, { tom, agent });
       return quiet("answer", `${who} answers you`, `You chose on ${short(perth(chose))}. Last contact ${short(contact)}`, `${who} hasn't answered. Chase them?`);
     case "First meet":
       if (notesIn) return tom("after_meeting", "Build the deal bundle, or pass?", [{ key: "bundle", label: "Build the bundle" }, { key: "ask", label: "Ask the owner more" }, PASS], "Your meeting notes are in");
-      return quiet("meeting_time", `${who} offers a time to meet`, `Last contact ${short(contact)}`, `No meeting time from ${who} yet. Chase them?`);
+      return quiet("meeting_time", `${who} offers a time to meet`, `Last contact ${short(contact)}`, `No meeting time from ${them} yet. Chase them?`);
     case "Deal analysis":
       return tom("after_meeting", "Build the deal bundle, or pass?", [{ key: "bundle", label: "Build the bundle" }, { key: "ask", label: "Ask the owner more" }, PASS], "It's at Deal analysis, and nothing else is open");
     case "Deal bundle":
