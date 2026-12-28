@@ -4,6 +4,7 @@
  * drift from the facts. Rules, not AI. The first rule that fits wins, so the order below is the order of importance.
  * On trial (28 Dec 2026): it only shows on the /next page. Nothing on the Dashboard uses it yet.
  */
+import { isNda } from "./nda.ts";
 import { addDays } from "./agenda-rules.ts";
 import { comesBack } from "./comes-back.ts";
 import { type HistoryRow, saidPass } from "./said-pass.ts";
@@ -226,11 +227,10 @@ function approached(f: Facts, today: string, say: Say & { who: string }): Move {
 
 /** The day the broker's documents came in: by email, or a file Tom put in the folder. The NDA itself isn't one. */
 function documentsIn(f: Facts, mail: Mail[]): string | null {
-  const nda = /\bnda\b|non[- ]?disclosure|confidential(?:ity)? (?:agreement|deed|undertaking)|confidentiality-deed/i;
   const file = /^Added (.+\.(?:pdf|xlsx?|docx?|csv|pptx?)) to the Drive folder/i;
   const days = [
-    ...mail.filter((m) => m.incoming && documents(m.attachments).some((a) => !nda.test(a))).map((m) => perth(m.sent_at)),
-    ...f.history.filter((h) => { const m = file.exec(h.text); return m && !nda.test(m[1]); }).map((h) => perth(h.at)),
+    ...mail.filter((m) => m.incoming && documents(m.attachments).some((a) => !isNda(a))).map((m) => perth(m.sent_at)),
+    ...f.history.filter((h) => { const m = file.exec(h.text); return m && !isNda(m[1]); }).map((h) => perth(h.at)),
   ].sort();
   return days.pop() ?? null;
 }

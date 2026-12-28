@@ -3,6 +3,7 @@
  * Reading folders stays with the robot account (lib/drive.ts). Needs GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET.
  * Server only.
  */
+import { type EmailFile, rawEmail } from "./raw-email";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { db } from "./db";
 import { logEvent } from "./log";
@@ -246,21 +247,25 @@ export async function canSendMail(): Promise<boolean> {
   return Boolean(data && !data.broken_at && String(data.scopes ?? "").includes("gmail.send"));
 }
 
-/** The email as Gmail wants it: plain text, the subject and body encoded so any character survives. */
-export function rawEmail(d: { to: string[]; subject: string; body: string; inReplyTo?: string; references?: string }): string {
-  const b64 = (t: string) => Buffer.from(t, "utf8").toString("base64");
-  const head = [`To: ${d.to.join(", ")}`, `Subject: ${/^[\x20-\x7e]*$/.test(d.subject) ? d.subject : `=?UTF-8?B?${b64(d.subject)}?=`}`];
-  if (d.inReplyTo) head.push(`In-Reply-To: ${d.inReplyTo}`, `References: ${d.references ? `${d.references} ` : ""}${d.inReplyTo}`);
-  head.push("MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64");
-  const body = b64(d.body.replace(/\r?\n/g, "\r\n")).replace(/(.{76})/g, "$1\r\n");
-  return `${head.join("\r\n")}\r\n\r\n${body}`;
+/** Gmail answered no, so nothing was sent. Any other failure while sending may have gone. */
+export class GmailRefused extends Error {}
+
+/** A file in Drive: its name, type, size and the folders it's in. */
+export async function driveFile(id: string): Promise<{ id: string; name: string; type: string; size: number; parents: string[] }> {
+  const f = await (await google(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?fields=id,name,mimeType,size,parents,trashed&supportsAllDrives=true`)).json();
+  if (f.trashed) throw new Error("That file is in Drive's bin.");
+  return { id: f.id, name: f.name ?? "", type: f.mimeType ?? "application/octet-stream", size: Number(f.size ?? 0), parents: f.parents ?? [] };
+}
+
+export async function driveBytes(id: string): Promise<Buffer> {
+  return Buffer.from(await (await google(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`)).arrayBuffer());
 }
 
 /**
  * Sends an email from the connected Gmail, as a reply in its thread when there is one (same subject with one "Re:",
- * and the headers that keep it in the thread). Returns Gmail's ids.
+ * and the headers that keep it in the thread), with files attached if given. Returns Gmail's ids.
  */
-export async function sendMail(d: { to: string[]; subject: string; body: string; threadId?: string | null }): Promise<{ id: string; threadId: string }> {
+export async function sendMail(d: { to: string[]; subject: string; body: string; threadId?: string | null; files?: EmailFile[] }): Promise<{ id: string; threadId: string }> {
   const auth = { Authorization: `Bearer ${await accessToken()}` };
   let subject = d.subject;
   let inReplyTo: string | undefined;
@@ -276,13 +281,28 @@ export async function sendMail(d: { to: string[]; subject: string; body: string;
       references = h.references;
     }
   }
-  const raw = Buffer.from(rawEmail({ to: d.to, subject, body: d.body, inReplyTo, references })).toString("base64url");
-  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
-    method: "POST", cache: "no-store", headers: { ...auth, "Content-Type": "application/json" },
-    body: JSON.stringify({ raw, ...(inReplyTo && d.threadId ? { threadId: d.threadId } : {}) }),
-  });
+  const raw = rawEmail({ to: d.to, subject, body: d.body, inReplyTo, references, files: d.files });
+  const thread = inReplyTo && d.threadId ? { threadId: d.threadId } : {};
+  let response: Response;
+  if (d.files?.length) {
+    // Big emails go through Gmail's upload address, which takes up to 35 MB.
+    const edge = `send-${randomBytes(12).toString("hex")}`;
+    response = await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart", {
+      method: "POST", cache: "no-store", headers: { ...auth, "Content-Type": `multipart/related; boundary=${edge}` },
+      body: `--${edge}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(thread)}\r\n--${edge}\r\nContent-Type: message/rfc822\r\n\r\n${raw}\r\n--${edge}--`,
+    });
+  } else {
+    response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+      method: "POST", cache: "no-store", headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ raw: Buffer.from(raw).toString("base64url"), ...thread }),
+    });
+  }
+  if (!response.ok) {
+    const why = await response.json().then((j) => j?.error?.message as string | undefined).catch(() => undefined);
+    const words = `Gmail said no: ${why ?? response.status}`;
+    throw response.status < 500 ? new GmailRefused(words) : new Error(words);
+  }
   const data = await response.json();
-  if (!response.ok) throw new Error(`Gmail said no: ${data.error?.message ?? response.status}`);
   return { id: data.id, threadId: data.threadId };
 }
 

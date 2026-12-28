@@ -1,5 +1,6 @@
 "use client";
 
+import { Paperclip } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -32,6 +33,7 @@ export function SendNow() {
   function close() {
     const next = new URLSearchParams(params.toString());
     next.delete("compose");
+    next.delete("unsent");
     router.replace(`${path}${next.size ? `?${next}` : ""}${window.location.hash}`, { scroll: false });
   }
 
@@ -53,6 +55,8 @@ export function SendNow() {
             <span>To</span>
             <input className="input" name="to" value={to} onChange={(e) => setTo(e.target.value)} placeholder="broker@example.com" aria-label="Send to" />
           </label>
+          {p.file ? <p className="sn-file"><Paperclip aria-hidden="true" />{p.file}</p> : null}
+          {params.get("unsent") ? <p className="note warn" role="alert">It didn&apos;t go, so nothing reached the broker. Try again in a minute. If it keeps happening, reconnect Google on the Sources page.</p> : null}
           {noTo ? <p className="note warn">I don&apos;t have the broker&apos;s email for this deal yet. Type it once: it&apos;s saved to the deal&apos;s contacts.</p> : null}
           <textarea className="input sn-body" name="body" value={body} onChange={(e) => setBody(e.target.value)} rows={12} aria-label="The email" />
           {blank ? <p className="note warn">Fill in the part in [brackets] before sending.</p> : null}

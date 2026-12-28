@@ -23,6 +23,18 @@
     "subject": "Following up: {{listing_name}}",
     "body": "Hi {{first_name}},\n\nI haven't heard back about {{listing_name}}, so this is my last nudge. If anything changes, I'm still interested and you can reach me here.\n\nThanks,\n{{my_name}}"
   },
+  "nda_signed": {
+    "name": "Signed NDA",
+    "when": "Tom drops the signed NDA on its task. It goes back to the broker with the file attached",
+    "subject": "{{business}}: signed NDA",
+    "body": "Hi {{first_name}},\n\nPlease find the signed NDA for {{business}} attached.\n\nCould you please send through the Information Memorandum and the last few years of financials?\n\nThanks,\n{{my_name}}"
+  },
+  "nda_done": {
+    "name": "NDA form done",
+    "when": "The broker's online confidentiality form is signed. This one goes by itself (Tom, 28 Dec)",
+    "subject": "{{business}}: confidentiality agreement",
+    "body": "Hi {{first_name}},\n\nThe confidentiality agreement for {{business}} is signed.\n\nCould you please send through the Information Memorandum and the last few years of financials?\n\nThanks,\n{{my_name}}"
+  },
   "meet": {
     "name": "Meet",
     "when": "Documents in: enough for now, time to meet the owner",

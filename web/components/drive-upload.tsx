@@ -3,20 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { beginUpload } from "@/lib/actions";
+import { sendFile } from "@/lib/send-file";
 
 type Item = { name: string; done: number; status: "sending" | "done" | "failed"; problem?: string };
-
-/** Send one file straight to Google, reporting how far it has got. */
-function send(address: string, file: File, onProgress: (share: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open("PUT", address);
-    request.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-    request.onload = () => (request.status < 300 ? resolve() : reject(new Error(String(request.status))));
-    request.onerror = () => reject(new Error("network"));
-    request.send(file);
-  });
-}
 
 /** Drop files here, or choose them, to add them to the business's Drive folder. */
 export function DriveUpload({ id }: { id: string }) {
@@ -35,7 +24,7 @@ export function DriveUpload({ id }: { id: string }) {
       try {
         const { address, problem } = await beginUpload(id, file.name, file.type, file.size);
         if (!address) { update(start + i, { status: "failed", problem }); return; }
-        await send(address, file, (share) => update(start + i, { done: share }));
+        await sendFile(address, file, (share) => update(start + i, { done: share }));
         update(start + i, { done: 1, status: "done" });
       } catch {
         update(start + i, { status: "failed" });

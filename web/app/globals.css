@@ -1300,6 +1300,16 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .th-why { display: flex; align-items: center; gap: 6px; flex: 1 1 240px; min-width: 0; } .th-why .input { flex: 1; min-width: 0; width: 100%; height: 40px; } .th-why .btn { height: 40px; min-height: 0; padding: 0 14px; border-radius: 999px; }
 @media (prefers-reduced-motion: reduce) { .th-btn { transition: none; } }
 
+/* ---------- Drop the signed NDA (28 Dec) ---------- */
+.nd { display: grid; gap: 8px; margin: 8px 0; min-width: 0; }
+.nd-drop { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 84px; padding: 16px 18px; border: 2px dashed color-mix(in srgb, var(--accent) 38%, #fff); border-radius: 18px; background: color-mix(in srgb, var(--accent) 5%, #fff); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background .15s, border-color .15s; }
+.nd-drop:hover, .nd-drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, #fff); } .nd-drop.small { min-height: 64px; padding: 10px 14px; }
+.nd-drop svg { flex: none; width: 28px; height: 28px; color: var(--accent); pointer-events: none; } .nd-drop span { display: grid; gap: 2px; min-width: 0; pointer-events: none; } .nd-drop small { color: var(--quiet); font-size: 13px; }
+.nd-line { margin: 0; padding: 14px 0; color: var(--quiet); }
+.nd-go { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 18px; border-radius: 18px; background: color-mix(in srgb, var(--mint) 13%, #fff); }
+.nd-what { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; } .nd-what b { font-variant-numeric: tabular-nums; } .nd-what small { color: var(--quiet); font-size: 13px; } .nd-go .btn { flex: none; border-radius: 999px; }
+.sn-file { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; } .sn-file svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
+
 /* ---------- Next moves, on trial (step 2 of the 28 Dec plan) ---------- */
 .mv-trial { vertical-align: middle; margin-left: 6px; padding: 4px 11px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, #fff); color: var(--accent-dark); font: 600 13px var(--font-body), sans-serif; }
 .mv-filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }

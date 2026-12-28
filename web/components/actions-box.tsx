@@ -8,6 +8,7 @@ import type { Composed } from "@/lib/drafts";
 import { draftLink, followUpLink } from "@/lib/mail";
 import { headline, type Waiting } from "@/lib/waiting";
 import { Preview, Problem, templateName } from "./deal-buttons";
+import { NdaDrop } from "./nda-drop";
 import { ProposalForm } from "./proposal-form";
 import { TodoBoard } from "./todo-board";
 import { todoItems } from "./todo-items";
@@ -72,6 +73,14 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
       {w.kind === "draft" && !w.failed ? <span className="lsub">{templateName(w.template)}. Send it from Gmail, or delete it there if it&apos;s not needed.</span> : null}
       {w.kind === "follow" && followPreview ? <Preview c={followPreview} /> : null}
       {w.kind === "follow" && followProblem && business ? <Problem text={followProblem} business={business} /> : null}
+      {w.kind === "ask" && agentKind === "nda" && w.payload?.sign?.state !== "queued" && w.payload?.sign?.state !== "working" ? (
+        w.payload?.nda_url ? (
+          <>
+            <span className="lsub">Once it&apos;s signed, I tell the broker and ask for the documents.</span>
+            <details className="plan"><summary className="plain dark">Signed a copy instead? Drop it here</summary><NdaDrop business={id} action={w.action} small /></details>
+          </>
+        ) : <NdaDrop business={id} action={w.action} />
+      ) : null}
       {w.kind === "ask" && agentKind === "decide" ? (
         <form action={decideDeal} className="decide">
           <input type="hidden" name="id" value={id} /><input type="hidden" name="action" value={w.action} /><input type="hidden" name="back" value={back} />

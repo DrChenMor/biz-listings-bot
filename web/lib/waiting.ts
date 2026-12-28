@@ -5,6 +5,7 @@
  * dismissed item stays gone; most items also go by themselves once the thing is done (Tom replies, the stage moves).
  * The rules are pure, so the tests run them straight in Node.
  */
+import { isNda } from "./nda.ts";
 import type { FollowUp } from "./steps";
 
 export type MailRow = {
@@ -81,8 +82,10 @@ export function waitingItems(p: {
   const lastOut = mail.find((m) => !m.incoming)?.sent_at ?? "";
 
   // Documents: the latest email with real files, while the deal is before Documents in.
-  const docs = DOC_STAGES.has(p.stage) ? mail.find((m) => m.incoming && documents(m.attachments).length) : undefined;
-  if (docs) items.push({ kind: "docs", key: `docs:${docs.gmail_id}`, at: docs.sent_at, who: senderName(docs.sender), files: documents(docs.attachments), thread: docs.thread_id });
+  // An NDA to sign isn't the business's documents arriving.
+  const papers = (m: { attachments: string[] | null }) => documents(m.attachments).filter((f) => !isNda(f));
+  const docs = DOC_STAGES.has(p.stage) ? mail.find((m) => m.incoming && papers(m).length) : undefined;
+  if (docs) items.push({ kind: "docs", key: `docs:${docs.gmail_id}`, at: docs.sent_at, who: senderName(docs.sender), files: papers(docs), thread: docs.thread_id });
 
   // A reply: the latest email from them that came after Tom last wrote. When the agent already read it (its item or its
   // proposed answer is here), that item says what to do instead.

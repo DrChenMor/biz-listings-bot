@@ -441,3 +441,38 @@ def test_a_brokers_homepage_is_never_the_nda_link():
     replies.run(db, gemini_says(kind="nda", links=[{"url": "http://sunsetbrokers.com.au", "purpose": "nda"}]))
     task = db.tables["actions"][0]
     assert "use the button in the email" in task["title"] and "nda_url" not in task["payload"]
+
+
+def signed_on_a_link(**over):
+    db = desk()
+    db.tables["businesses"] = [{"id": "bsale:1", "name": "Test Cleaning"}]
+    m = mail(db, attachments=[], **over)
+    db.add("actions", {"business_id": "bsale:1", "key": "agent:m1", "kind": "ask", "proposed_by": "Agent", "status": "done",
+                       "payload": {"kind": "nda", "gmail_id": "m1", "thread_id": "t1", "nda_url": "https://forms.example/nda"}})
+    return db, m
+
+
+def test_a_form_signed_on_a_link_tells_the_broker_by_itself_once():
+    # Tom, 28 Dec: "it shouldn't ask me that, it should do it automatically".
+    db, _ = signed_on_a_link()
+    ask = gemini_says()
+    assert replies.after_done(db, ask) == 1
+    d = db.tables["drafts"][0]
+    assert (d["status"], d["send"], d["recipients"], d["thread_id"]) == ("queued", True, ["jo@brokers.example"], "t1")
+    assert d["body"].startswith("Hi Jo,\n\nThe confidentiality agreement for Test Cleaning is signed.") and d["body"].endswith("Thanks,\nTom")
+    assert ask.calls == []  # his fixed words, no AI
+    assert replies.after_done(db, ask) == 0 and len(db.tables["drafts"]) == 1
+
+
+def test_tom_is_asked_first_when_he_already_wrote_or_nobody_reads_the_address():
+    db, _ = signed_on_a_link()
+    db.tables["mail"].append({"gmail_id": "out", "business_id": "bsale:1", "incoming": False, "sent_at": "2026-12-11T05:00:00Z", "sender": "Tom", "subject": "Re", "body": "Signed it"})
+    replies.after_done(db, gemini_says())
+    assert [d["status"] for d in db.tables["drafts"]] == ["proposed"]
+    db, _ = signed_on_a_link(sender="Forms <no-reply@forms.example>")
+    replies.after_done(db, gemini_says())
+    assert not any(d.get("send") for d in db.tables["drafts"])
+
+
+def test_the_reply_writer_never_gets_the_two_signed_nda_emails():
+    assert "nda_signed" not in replies.templates(desk(), {}, {}, {}) and "nda_done" not in replies.templates(desk(), {}, {}, {})

@@ -19,6 +19,7 @@ import { BUYER_FIELDS } from "./buyer-fields";
 import { buttonTemplate, compose, queueDraft } from "./drafts";
 import { buttonFor } from "./steps";
 import { saysPass } from "./passing";
+import { SIGNED_NDA } from "./nda";
 import { KEEPING } from "./said-pass";
 import { addAsk, parseAsks } from "./desk-asks";
 import { DEFAULT_TEMPLATES, tidyPlaceholders, unknownPlaceholders } from "./templates";
@@ -854,7 +855,7 @@ export async function approveProposal(form: FormData): Promise<void> {
   const who = await requireUser();
   const id = String(form.get("id") || "");
   const draftId = Number(form.get("draft"));
-  const { data: d, error } = await db().from("drafts").select("id, business_id, body, question, subject, status, recipients").eq("id", draftId).eq("business_id", id).maybeSingle();
+  const { data: d, error } = await db().from("drafts").select("id, business_id, body, question, subject, status, recipients, template").eq("id", draftId).eq("business_id", id).maybeSingle();
   if (error) throw new Error(error.message);
   if (!d || d.status !== "proposed") redirect(back(form, `${link(id)}#actions`));
   const body = String(form.get("body") ?? d.body).replace(/\r\n/g, "\n").trim();
@@ -867,6 +868,17 @@ export async function approveProposal(form: FormData): Promise<void> {
     for (const email of typed) {
       await db().from("contacts").upsert({ business_id: id, email, role: "Broker", added_by: who }, { onConflict: "business_id,email", ignoreDuplicates: true });
     }
+  }
+  // The signed NDA: only the website can attach the file, so it's sent here and never queued for the email copier.
+  if (d.template === SIGNED_NDA) {
+    await db().from("drafts").update({ body, recipients }).eq("id", d.id).eq("status", "proposed");
+    const { sendSigned } = await import("./nda-actions");
+    const result = await sendSigned(d.id);
+    const [path, hash] = back(form, `${link(id)}#actions`).split("#");
+    // "It didn't go" only when that's certain: the email is still here to send. Otherwise another window sent it, or a task says to check Gmail.
+    const { data: still } = result.ok ? { data: null } : await db().from("drafts").select("status").eq("id", d.id).maybeSingle();
+    const say = result.ok ? "sent=now" : still?.status === "proposed" ? `compose=${d.id}&unsent=1` : "";
+    redirect(`${path}${say ? `${path.includes("?") ? "&" : "?"}${say}` : ""}#${hash ?? "actions"}`);
   }
   const { error: saveError } = await db().from("drafts").update({ body, recipients, status: "queued", send: true }).eq("id", d.id).eq("status", "proposed");
   if (saveError) throw new Error(saveError.message);
@@ -1031,7 +1043,7 @@ async function proposeEmail(id: string, template: string, question: string, extr
 }
 
 /** A proposed email, for the window that opens after a decision. */
-export async function proposalToSend(draftId: number): Promise<{ id: number; business_id: string; to: string; subject: string; body: string; question: string; name: string; canPass: boolean } | null> {
+export async function proposalToSend(draftId: number): Promise<{ id: number; business_id: string; to: string; subject: string; body: string; question: string; name: string; canPass: boolean; file: string | null } | null> {
   await requireUser();
   const { data: d } = await db().from("drafts").select("id, business_id, recipients, subject, body, question, status, template").eq("id", draftId).maybeSingle();
   if (!d || d.status !== "proposed") return null;
@@ -1039,7 +1051,8 @@ export async function proposalToSend(draftId: number): Promise<{ id: number; bus
     db().from("businesses").select("name").eq("id", d.business_id).maybeSingle(),
     db().from("tracking").select("display_name, stage").eq("business_id", d.business_id).maybeSingle(),
   ]);
-  return { canPass: Boolean(t) && t?.stage !== PASSED, id: d.id, business_id: d.business_id, to: (d.recipients ?? []).join(", "), subject: d.subject ?? "", body: d.body ?? "",
+  const { data: f } = d.template === SIGNED_NDA ? await db().from("actions").select("payload").eq("business_id", d.business_id).eq("key", `attach:${d.id}`).maybeSingle() : { data: null };
+  return { file: (f?.payload as { name?: string } | undefined)?.name ?? null, canPass: Boolean(t) && t?.stage !== PASSED && d.template !== SIGNED_NDA, id: d.id, business_id: d.business_id, to: (d.recipients ?? []).join(", "), subject: d.subject ?? "", body: d.body ?? "",
     question: d.question ?? "Send this email?", name: t?.display_name || b?.name || "" };
 }
 

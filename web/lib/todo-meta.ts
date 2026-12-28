@@ -91,7 +91,9 @@ export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null
       const first = nda ?? links[0];
       const quick = first ? { label: LINK_WORDS[first.purpose] ?? first.label, href: first.url, outside: true } : null;
       if (agentKind === "nda" || nda || w.payload?.nda_url) {
-        return { ...base, group: "sign", tone: "pink", tag: "Sign", title: w.title, sub: w.detail, agentKind, quick, check: agentKind === "nda" ? "next" : "done" };
+        // No link to sign on: the signed file is dropped on the open card.
+        const drop = agentKind === "nda" && !nda && !w.payload?.nda_url ? { label: "Drop it here", href: `${dealHref}#actions`, outside: false, expand: true } : quick;
+        return { ...base, group: "sign", tone: "pink", tag: "Sign", title: w.title, sub: w.detail, agentKind, quick: drop, check: agentKind === "nda" ? "next" : "done" };
       }
       if (w.by === "Agent") return { ...base, group: "reply", tone: "orange", tag: "Your move", title: w.title, sub: w.detail, agentKind, quick };
       // The task router's answer on Tom's own task: the agents have it, or it's his (its note says why).

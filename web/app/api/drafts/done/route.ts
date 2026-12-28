@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     const { error } = await db().from("drafts").update({ status: "sent", sent_at: new Date().toISOString(), outcome: "as_is", similarity: 1,
       gmail_message_id: body.message_id ?? null, thread_id: draft.thread_id ?? body.thread_id ?? null }).eq("id", draft.id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    await db().from("activity").insert({ business_id: draft.business_id, who: "Email copier", text: `Sent the reply Tom approved: ${draft.subject}`.slice(0, 300) });
+    await db().from("activity").insert({ business_id: draft.business_id, who: "Email copier", text: `${draft.template === "nda_done" ? "Told the broker the form is signed" : "Sent the reply Tom approved"}: ${draft.subject}`.slice(0, 300) });
     return NextResponse.json({ ok: true });
   }
   const change = body.error

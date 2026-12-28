@@ -229,6 +229,9 @@ def after_done(db, ask=gemini.ask) -> int:
         db.patch("actions", {"id": f"eq.{action['id']}"}, {"payload": {**payload, "followed": True}})
         if not mail or not enquiry:
             continue
+        if payload.get("kind") == "nda" and payload.get("nda_url") and tell_signed(db, action["business_id"], mail):
+            proposed += 1
+            continue
         try:
             draft(db, enquiry, mail, step, settings, ask, step=step)
             proposed += 1
@@ -236,6 +239,40 @@ def after_done(db, ask=gemini.ask) -> int:
             db.patch("actions", {"id": f"eq.{action['id']}"}, {"payload": {**payload, "followed": False}})
             break
     return proposed
+
+
+NOBODY = re.compile(r"no-?reply|do-?not-?reply|mailer-daemon|notifications?@", re.I)
+
+
+def tell_signed(db, business_id: str, mail: dict) -> bool:
+    """The broker's online form is signed: tell them and ask for the documents, in Tom's fixed words, without asking him
+    first (Tom, 28 Dec: "it shouldn't ask me that, it should do it automatically"). The only email that goes by itself.
+    False when it can't be sure it's right: nobody reads that address, or Tom already wrote to them. Then he's asked."""
+    to = (re.findall(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+", mail.get("sender") or "") or [""])[0].lower()
+    if not to or NOBODY.search(to):
+        return False
+    if any(d.get("template") in ("nda_done", "nda_signed") and d.get("status") != "cancelled" for d in db.rows("drafts", business_id=f"eq.{business_id}")):
+        return True  # they've been told
+    if any(not m.get("incoming") and str(m.get("sent_at") or "") > str(mail.get("sent_at") or "") for m in db.rows("mail", business_id=f"eq.{business_id}")):
+        return False
+    words = next((t for t in db.rows("templates", key="eq.nda_done") if t.get("key") == "nda_done"), None) or DEFAULTS["nda_done"]
+    tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
+    business = (db.rows("businesses", id=f"eq.{business_id}") or [{}])[0]
+    me = next((r["value"] for r in db.rows("settings", key="eq.my_name") if r.get("key") == "my_name" and r.get("value")), "Tom")
+    sender = re.sub(r"<[^>]*>|\"", "", mail.get("sender") or "").strip()
+    first = sender.split()[0] if sender and "@" not in sender.split()[0] else "there"
+    values = {"first_name": first, "business": tracking.get("display_name") or business.get("name") or "", "listing_name": business.get("name") or "",
+              "listing_link": business.get("url") or "", "my_name": me}
+    body = re.sub(r"\{\{\s*([a-z_]+)\s*\}\}", lambda m: values.get(m.group(1)) or m.group(0), words["body"])
+    if "{{" in body or re.search(r"\[[^\]]*\]", body):
+        return False  # a part is missing: Tom reads it first
+    subject = mail.get("subject") or ""
+    db.add("drafts", {"business_id": business_id, "template": "nda_done", "recipients": [to],
+                      "subject": subject if subject.lower().startswith("re:") else f"Re: {subject}".strip(),
+                      "body": body, "thread_id": mail.get("thread_id"), "made_by": "Agent", "status": "queued", "send": True})
+    db.log(business_id, "Telling the broker the form is signed, and asking for the documents. It goes from Tom's Gmail within 5 minutes.",
+           agent="Reply writer", story=mail_story(mail) if mail.get("gmail_id") else None, title=mail_title(mail) if mail.get("gmail_id") else None)
+    return True
 
 
 def lessons(db, limit: int = 25) -> str:
@@ -295,6 +332,8 @@ def templates(db, business: dict, mail: dict, settings: dict) -> str:
               "missing": "(a short list of what's still missing)"}
     out = []
     for key, t in DEFAULTS.items():
+        if key in ("nda_signed", "nda_done"):
+            continue  # these two say the NDA is signed, so only the desk's own steps send them, never the writer
         subject, body = (saved[key]["subject"], saved[key]["body"]) if key in saved else (t["subject"], t["body"])
         fill = lambda text: re.sub(r"\{\{\s*([a-z_]+)\s*\}\}", lambda m: values.get(m.group(1), m.group(0)), text)
         out.append(f"### {key}: {t['name']} ({t['when']})\nSubject: {fill(subject)}\n{fill(body).rstrip()}")
