@@ -46,10 +46,12 @@ const LEAVE_MS = 380;
  * The To do list: one card per task, closed to a single line, opened with a tap. The tick ticks, the card slides away,
  * and Undo brings it back. Every open, link, tick, Not needed and Undo goes to the learning log.
  */
-export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, foldable = false }: {
+export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, foldable = false, refreshAfter = false }: {
   items: TodoItem[]; doneToday?: number; empty: string; showFilters?: boolean;
   /** The dashboard's list: one line until Tom opens it, and it stays the way he left it (Tom, 17 Dec). */
   foldable?: boolean;
+  /** Inside a small card: once Undo has gone, the page is read again, so the card moves on to what's next. */
+  refreshAfter?: boolean;
 }) {
   const [unfolded, setUnfolded] = useState(!foldable);
   useEffect(() => {
@@ -119,14 +121,14 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
           if (r?.passedFrom) { // his reason was that he's passing: say so, with time to undo it
             if (toastTimer.current) clearTimeout(toastTimer.current);
             setToast({ item, decision, passedFrom: r.passedFrom });
-            toastTimer.current = setTimeout(() => setToast(null), 15_000);
+            toastTimer.current = setTimeout(() => { setToast(null); if (refreshAfter) router.refresh(); }, 15_000);
           }
           if (r?.compose) router.replace(`${window.location.pathname}?compose=${r.compose}${window.location.hash}`, { scroll: false });
         });
     });
     if (toastTimer.current) clearTimeout(toastTimer.current);
     setToast({ item, decision });
-    toastTimer.current = setTimeout(() => setToast(null), 6000);
+    toastTimer.current = setTimeout(() => { setToast(null); if (refreshAfter) router.refresh(); }, 6000);
   }
 
   function undo() {

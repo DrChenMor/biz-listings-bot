@@ -8,10 +8,17 @@ Anything unusual stops at "Needs you", with the reason, for a person to pick up.
 import json
 import re
 import logging
+import os
 import random
+import shutil
+import subprocess
 import time
-from datetime import datetime, timezone
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+
+import httpx
 
 from . import AgentError, buyer as buyers, forms, story
 from .buyer import Buyer
@@ -22,54 +29,113 @@ from .mailbox import Attachment, Mail
 
 log = logging.getLogger(__name__)
 
-SEND_LIMIT = 5
 _NEW_STATUSES = ("Queued", "Sending", "Stopped", "Closed")
 
+# "It should be much more instant" (Chen, 28 Dec): a run sends everything that's free to go. Two different sites follow
+# each other in seconds; two on the same site get a gap a person filling in forms would leave.
+PAUSE_SECONDS = (3, 8)
+SITE_PAUSE_SECONDS = (20, 45)
+# How the watch works after that (see watch_queue): a light look at the queue every LOOK seconds, and a full check of the
+# ones waiting for Tom to read them every RECHECK seconds, since his yes lands on the task and not on the queue.
+LOOK_SECONDS, RECHECK_SECONDS = 15, 120
+OPEN_HOUR, CLOSE_HOUR = 8, 20  # Perth
 
-def send_queued(db: Database, live: bool, limit: int | None = None) -> int:
-    """One pulse: a few enquiries, oldest first, each to a different site, with a short human pause between them."""
-    rows = db.rows("enquiries", status="eq.Queued", order="requested_at", limit="200")
+
+@dataclass
+class Run:
+    """What a watching run remembers from one round to the next."""
+    broke: set = field(default_factory=set)    # enquiries that broke: the next run tries them again, not this one
+    blocked: set = field(default_factory=set)  # sites that asked for a person: the rest of theirs wait for the next run
+    last: dict = field(default_factory=dict)   # when each site was last used
+
+
+def send_queued(db: Database, live: bool, limit: int | None = None, run: Run | None = None) -> int:
+    """Everything free to send now, oldest first, the sites taking turns."""
+    run = run or Run()
+    rows = [e for e in db.rows("enquiries", status="eq.Queued", order="requested_at", limit="200") if e["id"] not in run.broke]
+    if not rows:
+        return 0
     buyer = buyers.load(live)
     broke: list[Exception] = []
-    rows = held_for_tom(db, rows, buyer, broke)
+    rows = held_for_tom(db, rows, buyer, broke, run.broke)
     # A correction goes before new enquiries: the broker already has the wrong words.
     rows.sort(key=lambda e: e.get("detail") != OWN_MESSAGE)
-    limit = limit or SEND_LIMIT
-    # A few to spare: one that breaks before it's sent gives its place to the next, so it can't hold up the queue.
-    queued = _spread(rows, db, limit + SPARE)
+    queued = [(e, site) for e, site in _in_turn(rows, db) if site not in run.blocked]
     if not queued:
         if broke:
             raise broke[0]
         return 0
     from playwright.sync_api import sync_playwright
 
-    with sync_playwright() as p:
+    with awake(), sync_playwright() as p:
         browser = p.chromium.launch(headless=False)
         worked = 0
-        for n, enquiry in enumerate(queued):
-            if worked >= limit:
+        for enquiry, site in queued:
+            if limit and worked >= limit:
                 break
-            if n:
-                time.sleep(random.uniform(*PAUSE_SECONDS))
+            if site in run.blocked:
+                continue
+            _pause(site, run.last)
             # Each enquiry in a clean session: a site can't carry one listing's message into the next (bsale did).
             context = browser.new_context()
             try:
                 _send(db, context.new_page(), enquiry, buyer, live)
-                worked += 1
             except Exception as e:  # noqa: BLE001 - the next enquiry still goes; the run ends as broken, so it's seen
                 log.error("One enquiry broke (%s), so the Sender went on to the next", type(e).__name__)
                 broke.append(e)
-                worked += enquiry.get("status") != "Queued"  # it reached the site, so it counts towards this pulse
+                run.broke.add(enquiry["id"])
             finally:
                 context.close()
+                run.last[site] = time.monotonic()
+            worked += enquiry.get("status") != "Queued"  # it reached the site, so it counts
+            if forms.asked_for_a_person(enquiry.get("status"), enquiry.get("detail")):
+                run.blocked.add(site)
         browser.close()
     if broke:
         raise broke[0]
     return worked
 
 
-SPARE = 3
-PAUSE_SECONDS = (25, 90)
+def watch_queue(db: Database, minutes: float, round_, now=lambda: datetime.now(ZoneInfo("Australia/Perth"))) -> None:
+    """Stay on the queue until the next scheduled run, so an enquiry goes within seconds of being queued. round_ sends
+    what's free (one run_steps of send_queued). Nothing goes before 8am or after 8pm, even when a missed run starts late."""
+    ends = now() + timedelta(minutes=minutes)
+    known: set = set()
+    checked = None
+    while OPEN_HOUR <= now().hour < CLOSE_HOUR and now() < ends:
+        try:
+            ids = {e["id"] for e in db.rows("enquiries", status="eq.Queued", select="id", limit="200")}
+        except (AgentError, httpx.HTTPError) as e:  # the internet dropped for a moment: look again shortly
+            log.warning("Couldn't look at the queue (%s); looking again soon", type(e).__name__)
+            time.sleep(LOOK_SECONDS)
+            continue
+        due = checked is None or ids - known or (ids and (now() - checked).total_seconds() >= RECHECK_SECONDS)
+        if due:
+            round_()
+            known, checked = ids, now()
+        time.sleep(LOOK_SECONDS)
+
+
+@contextmanager
+def awake():
+    """Keeps the Mac from dozing off while enquiries are going out, and only then: watching the queue lets it sleep."""
+    tool = shutil.which("caffeinate")
+    keeper = subprocess.Popen([tool, "-i", "-w", str(os.getpid())]) if tool else None
+    try:
+        yield
+    finally:
+        if keeper:
+            keeper.terminate()
+
+
+def _pause(site, last: dict) -> None:
+    if not last:
+        return
+    wait = random.uniform(*PAUSE_SECONDS)
+    if site in last:
+        wait = max(wait, last[site] + random.uniform(*SITE_PAUSE_SECONDS) - time.monotonic())
+    time.sleep(wait)
+
 
 # Brokers whose enquiries Tom reads before they go (Tom, 16 Dec: Bonza asked things of him, so he wants to see what the
 # agent says to them). Words matched in the listing's seller, its link and the deal's contacts' emails. Every other
@@ -90,7 +156,7 @@ def _read_first(db: Database, business: dict) -> bool:
     return any(w and w in text for w in words)
 
 
-def held_for_tom(db: Database, queued: list[dict], buyer: Buyer, broke: list[Exception] | None = None) -> list[dict]:
+def held_for_tom(db: Database, queued: list[dict], buyer: Buyer, broke: list[Exception] | None = None, which: set | None = None) -> list[dict]:
     """The enquiries free to send now (see _free_to_send). One that can't be checked waits, and the rest still go."""
     free = []
     for e in queued:
@@ -100,6 +166,8 @@ def held_for_tom(db: Database, queued: list[dict], buyer: Buyer, broke: list[Exc
             if broke is None:
                 raise
             broke.append(error)
+            if which is not None:
+                which.add(e["id"])
     return free
 
 
@@ -119,7 +187,7 @@ def _free_to_send(db: Database, e: dict, buyer: Buyer) -> list[dict]:
             "business_id": e["business_id"], "key": key, "kind": "ask", "proposed_by": "Agent", "status": "open",
             "title": f"Read the {which} to {seller} before it goes"[:200],
             "detail": f"You asked to read what goes to {seller} first. These are the exact words for the listing's form. "
-                      "Tick it and the Sender sends them on its next run (8am to 8pm); Not needed stops it.",
+                      "Tick it and the Sender sends them within minutes (8am to 8pm); Not needed stops it.",
             "payload": {"kind": READ_TASK, "enquiry_id": e["id"], "message": message, "follow_ups": e.get("follow_ups") or 0,
                         "links": [{"url": business.get("url"), "purpose": "form", "label": "The listing"}]},
         }, "business_id,key")
@@ -132,22 +200,20 @@ def _free_to_send(db: Database, e: dict, buyer: Buyer) -> list[dict]:
     return []
 
 
-def _spread(queued: list[dict], db: Database, limit: int) -> list[dict]:
-    """The oldest enquiries, at most one per listing site in a pulse: a site sees one enquiry at a time, not a burst."""
+def _in_turn(queued: list[dict], db: Database) -> list[tuple[dict, str | None]]:
+    """The queue with its sites taking turns, oldest first within each: one site's long list never holds up the others,
+    and a site sees the longest gaps the queue allows."""
     if not queued:
         return []
     ids = ",".join(f'"{e["business_id"]}"' for e in queued)
     site = {b["id"]: b.get("site") for b in db.rows("businesses", id=f"in.({ids})", select="id,site")}
-    picked, seen = [], set()
-    for e in queued:
+    turns: list[tuple[int, int, dict, str | None]] = []
+    count: dict = {}
+    for n, e in enumerate(queued):
         where = site.get(e["business_id"])
-        if where in seen:
-            continue
-        seen.add(where)
-        picked.append(e)
-        if len(picked) >= limit:
-            break
-    return picked
+        count[where] = count.get(where, 0) + 1
+        turns.append((count[where], n, e, where))
+    return [(e, where) for _, _, e, where in sorted(turns, key=lambda t: t[:2])]
 
 
 # An enquiry queued with this detail carries its own words in "message" (a correction Tom or Chen asked for): the
@@ -173,6 +239,9 @@ def _send(db: Database, page, enquiry: dict, buyer: Buyer, live: bool) -> None:
     else:
         message = enquiry_message(business, buyer, follow_up=follow_up)
     message = fit_message(message, MAX_MESSAGE.get(business.get("site") or ""))
+    # Only one run can take it from the queue, so two runs at once (or Tom's no a moment ago) can't send it twice.
+    if not db.claim("enquiries", enquiry["id"], "Queued", status="Sending"):
+        return
     # Never retried from here, so a crash after pressing send can't contact a broker twice.
     db.set_status(enquiry, "Sending", message=message)
     try:

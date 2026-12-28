@@ -3,6 +3,7 @@
 import { tidyPhone } from "./phone";
 import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { endSession, passwordIsRight, requireUser, startSession } from "./auth";
 import { BY_HAND, db, link, nameOf, NEXT_STAGE, PASSED, STAGES, today } from "./db";
@@ -21,6 +22,7 @@ import { buttonFor } from "./steps";
 import { saysPass } from "./passing";
 import { SIGNED_NDA } from "./nda";
 import { KEEPING } from "./said-pass";
+import { sendable } from "./pass-report";
 import { addAsk, parseAsks } from "./desk-asks";
 import { DEFAULT_TEMPLATES, tidyPlaceholders, unknownPlaceholders } from "./templates";
 
@@ -957,9 +959,38 @@ export async function unpassDeal(id: string, stage: string): Promise<void> {
   await moveTo(id, stage, who);
 }
 
+const PASS_EMAILS = ["pass", "gone"];
+
+/**
+ * Tom's yes to pass emails he pressed Send on: each is marked to go, then they go one after the other once the page has
+ * answered. One that needs a look (no address, a gap in it) stays where it is. If the website stops halfway, the ones
+ * left are in the queue, and the email copier sends them within 5 minutes.
+ */
+async function sendPasses(ids: number[], who: string): Promise<number> {
+  const { data } = await db().from("drafts").select("id, business_id, body, recipients, subject, question").in("id", ids).in("template", PASS_EMAILS).eq("status", "proposed");
+  const going: number[] = [];
+  for (const d of (data ?? []).filter(sendable)) {
+    const { data: mine } = await db().from("drafts").update({ status: "queued", send: true }).eq("id", d.id).eq("status", "proposed").select("id");
+    if (!mine?.length) continue; // another window got there first
+    going.push(d.id);
+    await note(d.business_id, who, `Said yes: ${d.question ?? d.subject}`);
+    await logTodo({ by: who, business_id: d.business_id, item_key: `proposal:${d.id}`, item_kind: "proposal", agent_kind: "reply", event: "approved", title: d.question ?? d.subject, since: null });
+  }
+  after(async () => { for (const id of going) await sendApproved(id, who).catch(() => false); });
+  return going.length;
+}
+
+/** "Send them all" on the Dashboard's pass card, for the emails it lists. */
+export async function sendPassEmails(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const sent = await sendPasses(form.getAll("draft").map(Number).filter(Boolean), who);
+  redirect(sent ? "/?cheer=passing#passes" : "/#passes");
+}
+
 /**
  * The tidy-up on the Dashboard, for deals Tom already said he's passing on: Pass on one (its email opens for his yes,
- * as with any pass), Keep one, or pass on all of them (the emails wait on his list).
+ * as with any pass), Keep one, or "Pass and email all", which says what it does: they move to Passed and his Not for us
+ * email goes to each broker.
  */
 export async function tidyPassed(form: FormData): Promise<void> {
   const who = await requireUser();
@@ -971,7 +1002,8 @@ export async function tidyPassed(form: FormData): Promise<void> {
   const passed = [];
   for (const id of ids) passed.push({ id, ...await passDeal(id, String(form.get(`said:${id}`) || ""), { email: form.get(`email:${id}`) === "yes" }) });
   if (passed.length === 1) redirect(passedTo("/", passed[0].compose));
-  redirect("/?cheer=tidied#todo");
+  const sent = await sendPasses(passed.flatMap((p) => p.compose ?? []), who);
+  redirect(`/?cheer=${sent ? "passing" : "passed"}#passes`);
 }
 
 /**

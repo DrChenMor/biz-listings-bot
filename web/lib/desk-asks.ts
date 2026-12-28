@@ -9,7 +9,17 @@ export type DeskAsk = {
   answer?: string; answered_at?: string; business_id?: string;
   /** The deals Maia's answer names, as links. */
   deals?: string[];
+  /** What she really read for it, counted by her code, and whether a second agent checked the answer. */
+  looked?: { deals: number; emails: number; checked: boolean; fixed: number };
 };
+
+const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** The small line under an answer. Null when there's nothing true to say. */
+export function lookedLine(l: DeskAsk["looked"]): string | null {
+  if (!l) return null;
+  const read = l.deals ? `Read ${many(l.deals, "deal")}${l.emails ? ` and ${many(l.emails, "email")}` : ""}` : "Read the whole desk";
+  return `${read}${l.checked ? `. Checked by a second agent${l.fixed ? `, ${many(l.fixed, "thing")} fixed` : ""}` : ""}`;
+}
 
 export const KEEP_ASKS = 30;
 

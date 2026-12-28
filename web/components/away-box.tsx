@@ -28,7 +28,7 @@ export async function AwayBox() {
         <span className="away-icon" aria-hidden="true">{tom ? "🌴" : "✈️"}</span>
         <span className="away-line">{line}</span>
       </summary>
-      <p className="away-what">While Tom is away the agents start nothing new in his name: no first enquiries, no follow-ups, no morning email. They keep reading, filing and tracking, and drafts wait for his yes. When he&apos;s back it all picks up, and the first morning email covers the whole time away. Chen away: his Mac may be off, so enquiries on the listing sites wait in the queue, and when it&apos;s back on they go two at a time, oldest first, the missed evening site check runs, and a follow-up whose broker answered meanwhile isn&apos;t sent. Everything else runs in the cloud.</p>
+      <p className="away-what">While Tom is away the agents start nothing new in his name: no first enquiries, no follow-ups, no morning email. They keep reading, filing and tracking, and drafts wait for his yes. When he&apos;s back it all picks up, and the first morning email covers the whole time away. Chen away: his Mac may be off, so enquiries on the listing sites wait in the queue, and when it&apos;s back on they all go, oldest first, the missed evening site check runs, and a follow-up whose broker answered meanwhile isn&apos;t sent. Everything else runs in the cloud.</p>
       {list.length ? (
         <ul className="away-list">
           {list.map((s) => (

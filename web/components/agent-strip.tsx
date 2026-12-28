@@ -18,7 +18,7 @@ export async function AgentStrip() {
     const t = Array.isArray(r.businesses?.tracking) ? r.businesses?.tracking[0] : r.businesses?.tracking;
     return !t?.archived_at;
   });
-  if (!rows.length) return null;
+  if (!rows.length) return <p className="dc-none">No enquiry on its way right now.</p>;
   const ids = rows.map((r) => r.id);
   const [{ data: replies }, { data: evaluations }, { data: runs }] = await Promise.all([
     db().from("agent_emails").select("enquiry_id, at, kind, summary, sender").in("enquiry_id", ids).eq("direction", "in").order("at"),

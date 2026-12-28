@@ -1,13 +1,14 @@
 import { type ChatMessage, MaiaChat } from "./maia-chat";
+import { RefreshWhile } from "./refresh-while";
 import { db, link } from "@/lib/db";
-import { nextCloudRun, parseAsks, receipt } from "@/lib/desk-asks";
+import { lookedLine, nextCloudRun, parseAsks, receipt } from "@/lib/desk-asks";
 import { ago } from "@/lib/todo-meta";
 
 /**
  * Tom's view of the agents' heartbeat (his recording, 16 Dec: "I need to know when it goes through the emails"): when they
  * last read his email, when they look next, and what today's email turned into.
  */
-export async function Heartbeat() {
+export async function Heartbeat({ done = 0 }: { done?: number }) {
   const now = Date.now();
   const dayStart = new Date(new Date(now + 8 * 3600_000).toISOString().slice(0, 10) + "T00:00:00+08:00").toISOString();
   const [{ data: woke }, { data: mail }] = await Promise.all([
@@ -23,6 +24,7 @@ export async function Heartbeat() {
       <span className={last && now - Date.parse(last) < 45 * 60_000 ? "an-dot" : "an-dot late"} aria-hidden="true" />
       {last ? `Agents read your email ${ago(last, now)}` : "Agents haven't run yet"} · next look {nextCloudRun(now)}
       {ids.size ? ` · today ${ids.size} email${ids.size === 1 ? "" : "s"} in: ${filed.size} filed on deals${unsure.size ? `, ${unsure.size} asking you which deal` : ""}` : " · no new email today"}
+      {done ? ` · ${done} done today` : ""}
     </p>
   );
 }
@@ -38,10 +40,15 @@ export async function DeskBox() {
     : [{ data: [] }, { data: [] }];
   const nameOf = (id: string) => shown?.find((t) => t.business_id === id)?.display_name || names?.find((b) => b.id === id)?.name || id;
   const messages: ChatMessage[] = asks.map((a) => ({
-    id: a.id, text: a.text, by: a.by, ago: ago(a.at, now), answer: receipt(a, now), pending: a.status === "new", failed: a.status === "failed",
+    id: a.id, text: a.text, by: a.by, ago: ago(a.at, now), answer: receipt(a, now), pending: a.status === "new", failed: a.status === "failed", looked: lookedLine(a.looked),
     deals: (a.deals ?? []).map((id) => ({ id, name: nameOf(id).slice(0, 60), href: link(id) })),
     link: a.status === "rule" ? { href: "/lessons", label: "See the rules" }
       : a.status === "task" && a.business_id ? { href: `${link(a.business_id)}#actions`, label: "Open the deal" } : null,
   }));
-  return <MaiaChat messages={messages} />;
+  return (
+    <>
+      {messages.some((m) => m.pending) ? <RefreshWhile seconds={10} /> : null}
+      <MaiaChat messages={messages} />
+    </>
+  );
 }

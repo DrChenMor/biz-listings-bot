@@ -47,28 +47,6 @@ def test_when_the_tracker_says_it_waits_on_tom_his_next_step_is_on_his_list():
     assert db.tables["actions"][0]["title"] == "Call Martin about the lease"
 
 
-def test_desk_wide_question_rule_and_deal_task():
-    db = desk()
-    db.tables["settings"].append({"key": manager.ASKS_KEY, "value": json.dumps([
-        {"id": 1, "text": "list the Bonza deals", "by": "Tom", "status": "new"},
-        {"id": 2, "text": "never follow up on weekends", "by": "Tom", "status": "new"},
-        {"id": 3, "text": "pass on T and Z", "by": "Tom", "status": "new"}])})
-    answers = iter([{"kind": "question", "answer": "1 deal: T and Z"}, {"kind": "rule", "rule": "Never follow up on a weekend."},
-                    {"kind": "deal_task", "deal": 2, "task": "Pass on T and Z"}])
-    prompts = []
-
-    def ask(db_, helper, model, prompt, **kw):
-        prompts.append(prompt)
-        return next(answers)
-    assert manager.desk_asks(db, ask, NOW) == 3
-    asks = manager.load_asks(db)
-    assert [a["status"] for a in asks] == ["answered", "rule", "task"]
-    assert "2. T and Z | Approached" in prompts[0]
-    assert db.tables["agent_rules"][0]["rule"] == "Never follow up on a weekend."
-    assert db.tables["actions"][0]["business_id"] == "cre:2" and db.tables["actions"][0]["proposed_by"] == "Tom"
-    assert manager.desk_asks(db, ask, NOW) == 0
-
-
 def test_the_broker_from_the_ad_and_toms_contact_note_become_contacts_once():
     # Tom's note, 16 Dec: he typed "Contact BR (Martin) - (08) 6316 3090" into notes by hand.
     from bizbot.broker import manager

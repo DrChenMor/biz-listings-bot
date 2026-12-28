@@ -30,6 +30,11 @@ class Database:
     def change(self, table: str, row_id: int, **fields) -> None:
         _check(self.http.patch(f"/rest/v1/{table}", params={"id": f"eq.{row_id}"}, json=fields))
 
+    def claim(self, table: str, row_id: int, was: str, **fields) -> bool:
+        """Change a row only if its status is still what we think it is. False: someone else got there first."""
+        return bool(_check(self.http.patch(f"/rest/v1/{table}", params={"id": f"eq.{row_id}", "status": f"eq.{was}"}, json=fields,
+                                           headers={"Prefer": "return=representation"})).json())
+
     def save(self, table: str, row: dict, key: str) -> None:
         _check(self.http.post(f"/rest/v1/{table}", params={"on_conflict": key}, json=row,
                               headers={"Prefer": "resolution=merge-duplicates,return=minimal"}))

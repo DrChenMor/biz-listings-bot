@@ -24,11 +24,12 @@ function nextSenderRun(now: number): string {
 export async function AgentsNow() {
   const now = Date.now();
   const dayStart = new Date(new Date(now + 8 * 3600_000).toISOString().slice(0, 10) + "T00:00:00+08:00").toISOString();
-  const [{ data: woke }, { data: inboxProblem }, stories, { data: enquiries }] = await Promise.all([
+  const [{ data: woke }, { data: inboxProblem }, stories, { data: enquiries }, { data: senderRan }] = await Promise.all([
     db().from("settings").select("value").eq("key", "agents_woken_at").maybeSingle(),
     db().from("settings").select("value").eq("key", "inbox_agent_problem").maybeSingle(),
     latestStories(12),
     db().from("enquiries").select("status, sent_at").in("status", ["Queued", "Sending", "Needs you", "Stopped", "Sent"]),
+    db().from("app_log").select("at").eq("path", "agent").eq("who", "Sender").eq("kind", "run").order("at", { ascending: false }).limit(1),
   ]);
   const ids = [...new Set(stories.map((s) => s.businessId))];
   const [{ data: names }, { data: shown }] = ids.length
@@ -46,7 +47,9 @@ export async function AgentsNow() {
   const stuck = count(["Needs you", "Stopped"]);
   const sentToday = (enquiries ?? []).filter((e) => e.status === "Sent" && e.sent_at && e.sent_at >= dayStart).length;
 
-  const sender = `${sentToday} sent today · ${waiting} waiting · next ${nextSenderRun(now)}`;
+  // Each half hour it starts by writing a line, then stays on the queue until the next one. No line, so it isn't watching.
+  const watching = senderRan?.[0] ? now - Date.parse(senderRan[0].at) < 32 * 60_000 : false;
+  const sender = `${sentToday} sent today · ${waiting} waiting · ${watching ? "watching now" : `next ${nextSenderRun(now)}`}`;
   return (
     <details className="agentsnow noprint">
       <summary>
@@ -70,7 +73,7 @@ export async function AgentsNow() {
           <details className="an-agent">
             <summary><span className={stuck ? "an-dot late" : "an-dot"} aria-hidden="true" /><b>Sender, on the Mac</b>
               <span className="an-sum">{sender}</span><span className="sr-arrow" aria-hidden="true">›</span></summary>
-            <p>Every 30 minutes from 8am to 8pm it fills in the listing sites&apos; enquiry forms, 2 at a time, each to a different site.
+            <p>From 8am to 8pm it watches the queue and fills in the listing sites&apos; enquiry forms, one after the other, as they come.
               {stuck ? <> <Link href="/agent">{stuck} need you</Link> (a security check or a form it couldn&apos;t finish).</> : null}</p>
           </details>
           <details className="an-agent">

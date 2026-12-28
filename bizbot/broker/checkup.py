@@ -63,7 +63,7 @@ def problems(db, now: datetime) -> list[dict]:
     queued = db.rows("enquiries", status="eq.Queued", select="id,updated_at")
     old = [q for q in queued if (_at(q.get("updated_at")) or now) < now - timedelta(hours=2)]
     # Chen away: his Mac is likely off, and the queue waits for it on purpose (it catches up when he's back).
-    # A Sender that ran in the last hour is awake: either it's working through the queue two at a time, or it's breaking,
+    # A Sender that ran in the last hour is awake: either it's working through the queue, or it's breaking,
     # which is its own problem above (the Dashboard says so too).
     sender = by_agent.get("Sender") or []
     awake = bool(sender) and (_at(sender[0]["at"]) or now) > now - timedelta(minutes=70)

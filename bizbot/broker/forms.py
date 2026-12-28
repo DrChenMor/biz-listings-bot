@@ -48,6 +48,15 @@ class Outcome:
     detail: str
 
 
+SECURITY_STOP = "The site showed a security check, so the agent stopped."
+ONLY_A_PERSON = "The form was filled but not sent. It has a check only a person can do."
+
+
+def asked_for_a_person(status: str | None, detail: str | None) -> bool:
+    """The site wants a person: it won't let the next enquiry through either, so the Sender leaves that site alone for now."""
+    return status in ("Stopped", "Needs you") and detail in (SECURITY_STOP, ONLY_A_PERSON)
+
+
 def approach(page, url: str, fields: dict, live: bool, person_wait: int = PERSON_WAIT_SECONDS, judge=None) -> Outcome:
     page.goto(url, wait_until="domcontentloaded", timeout=60000)
     page.wait_for_timeout(2500)
@@ -60,7 +69,7 @@ def complete(page, fields: dict, live: bool, person_wait: int = PERSON_WAIT_SECO
     judge(picture, words) -> (verdict, evidence) reads the page after send when it shows no thank-you the rules know:
     verdict is "sent", "not_sent" or "unclear", evidence the page's own words."""
     if _CHECK.search(f"{page.title()} {_text(page)[:3000]}"):
-        return Outcome("Stopped", "The site showed a security check, so the agent stopped.")
+        return Outcome("Stopped", SECURITY_STOP)
     form = _open_form(page)
     if form is None:
         return Outcome("Needs you", "Couldn't find the enquiry form on the listing.")
@@ -258,7 +267,7 @@ def _wait_for_person(page, form, seconds: int, press: bool = True, fields: dict 
                 return Outcome("Sent", "A person did the check; the agent pressed send.")
             last, steady = "", 0
         page.wait_for_timeout(1000)
-    return Outcome("Needs you", "The form was filled but not sent. It has a check only a person can do.")
+    return Outcome("Needs you", ONLY_A_PERSON)
 
 
 def _alert(page, message: str) -> None:

@@ -29,7 +29,8 @@ globalThis.fetch = async (input, init = {}) => {
   if (path.startsWith("/gmail/v1/users/me/threads/")) {
     return json({ messages: [{ labelIds: [], payload: { headers: [{ name: "Subject", value: "NDA for you to sign" }, { name: "Message-ID", value: "<nda@example.com>" }] } }] });
   }
-  if (path === "/upload/gmail/v1/users/me/messages/send") {
+  if (path.endsWith("/gmail/v1/users/me/messages/send")) {
+    await new Promise((done) => setTimeout(done, 1500)); // about as long as the real one
     if (existsSync(`${DIR}refuse`)) return json({ error: { message: "Pretend refusal" } }, 403);
     if (existsSync(`${DIR}drop`)) throw new TypeError("fetch failed");
     writeFileSync(`${DIR}sent-${Date.now()}.txt`, String(init.body));

@@ -8,7 +8,7 @@ import { Feedback } from "./feedback";
 import { Orb } from "./orb";
 
 export type ChatMessage = {
-  id: number; text: string; by: string; ago: string; answer: string; pending: boolean; failed: boolean;
+  id: number; text: string; by: string; ago: string; answer: string; pending: boolean; failed: boolean; looked: string | null;
   deals: { id: string; name: string; href: string }[];
   link: { href: string; label: string } | null;
 };
@@ -27,6 +27,7 @@ export function MaiaChat({ messages }: { messages: ChatMessage[] }) {
   useEffect(() => {
     if (open && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [open, messages.length]);
+  useEffect(() => setSending(false), [messages.length]); // his message is in the chat: the next one can go
   function toggle() {
     setOpen((o) => { localStorage.setItem("maia-open", o ? "0" : "1"); return !o; });
   }
@@ -50,7 +51,7 @@ export function MaiaChat({ messages }: { messages: ChatMessage[] }) {
         <div id="maia-chat">
           <div className="maia-log" ref={scroller} aria-live="polite">
             <div className="her-row"><Orb size={28} /><div className="bubble her">
-              <ChatText text={"Hi, I'm Maia. I run the agent team. You can:\n- ask about the desk, like **list the Bonza deals**\n- give a standing order, like **never follow up on weekends**\n- hand an agent a job, like **read Photography's files again**"} />
+              <ChatText text={"Hi, I'm Maia. I run the agent team. You can:\n- ask about a business, like **what did the broker say about the lease?**\n- ask what to do, like **which one should I look at first?**\n- give a standing order, like **never follow up on weekends**\n- hand out jobs, like **follow up with everyone who hasn't answered**\n\nI remember what we just talked about, so you can say **and the second one?**"} />
             </div></div>
             {messages.map((m) => (
               <div key={m.id} className="maia-pair">
@@ -58,6 +59,7 @@ export function MaiaChat({ messages }: { messages: ChatMessage[] }) {
                 <div className="her-row"><Orb size={28} busy={m.pending} label={m.pending ? "Maia is working on it" : undefined} />
                 <div className={`bubble her${m.pending ? " pending" : ""}${m.failed ? " failed" : ""}`}>
                   <ChatText text={m.answer} />
+                  {m.looked ? <small className="maia-looked">{m.looked}</small> : null}
                   {m.deals.length ? (
                     <details className="maia-deals"><summary>Open the {m.deals.length} deal{m.deals.length === 1 ? "" : "s"}</summary>
                       <span className="deskdeallinks">{m.deals.map((d) => <Link key={d.id} className="chip" href={d.href}>{d.name}</Link>)}</span>

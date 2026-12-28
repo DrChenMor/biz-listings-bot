@@ -7,7 +7,7 @@ Held while Tom is away (the work that would land replies on a desk nobody is wat
   Morning     no morning note; the first one back covers the whole time away
 
 Chen away holds nothing on its own: the agents carry on, and Tom is there. But Chen's Mac is likely off, and two jobs live
-on it: the Sender (site enquiries, every 30 minutes from 8am to 8pm) and the Mac-only site check (8pm). While it's off:
+on it: the Sender (site enquiries, all day from 8am to 8pm) and the Mac-only site check (8pm). While it's off:
   - enquiries wait in the queue, and Maia's check-up doesn't call that a fault;
   - when it's back, each pulse sends the next two, oldest first, and a follow-up whose broker replied meanwhile is
     never sent (agent._answered_since);

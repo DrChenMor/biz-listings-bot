@@ -249,6 +249,9 @@ export async function canSendMail(): Promise<boolean> {
 
 /** Gmail answered no, so nothing was sent. Any other failure while sending may have gone. */
 export class GmailRefused extends Error {}
+/** The line dropped while the email was going, so it may have gone: never send it again without looking. */
+export class MaybeSent extends Error {}
+const dropped = (e: unknown): never => { throw new MaybeSent(`The connection dropped while sending: ${(e as Error).message}`); };
 
 /** A file in Drive: its name, type, size and the folders it's in. */
 export async function driveFile(id: string): Promise<{ id: string; name: string; type: string; size: number; parents: string[] }> {
@@ -290,19 +293,19 @@ export async function sendMail(d: { to: string[]; subject: string; body: string;
     response = await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart", {
       method: "POST", cache: "no-store", headers: { ...auth, "Content-Type": `multipart/related; boundary=${edge}` },
       body: `--${edge}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(thread)}\r\n--${edge}\r\nContent-Type: message/rfc822\r\n\r\n${raw}\r\n--${edge}--`,
-    });
+    }).catch(dropped);
   } else {
     response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
       method: "POST", cache: "no-store", headers: { ...auth, "Content-Type": "application/json" },
       body: JSON.stringify({ raw: Buffer.from(raw).toString("base64url"), ...thread }),
-    });
+    }).catch(dropped);
   }
   if (!response.ok) {
     const why = await response.json().then((j) => j?.error?.message as string | undefined).catch(() => undefined);
     const words = `Gmail said no: ${why ?? response.status}`;
-    throw response.status < 500 ? new GmailRefused(words) : new Error(words);
+    throw response.status < 500 ? new GmailRefused(words) : new MaybeSent(words);
   }
-  const data = await response.json();
+  const data = await response.json().catch(dropped);
   return { id: data.id, threadId: data.threadId };
 }
 

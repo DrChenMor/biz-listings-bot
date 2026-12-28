@@ -164,7 +164,7 @@ export function nextMove(f: Facts, today: string): Move | null {
     return tom("own_note", ownNote.text, [{ key: call ? "called" : "done", label: call ? "I called them" : "Done" }, PASS], `Your note from ${short(perth(ownNote.at))}`);
   }
 
-  // 10. The Sender has it. It sends two each half hour from 8am to 8pm, so a day is plenty.
+  // 10. The Sender has it. It sends all day from 8am to 8pm, so a day is plenty.
   if (f.enquiry && ["Queued", "Sending"].includes(f.enquiry.status)) {
     const n = f.enquiry.follow_ups ?? 0;
     return agent("sending", n ? `The Sender sends follow-up ${n}` : "The Sender sends the first enquiry", addDays(perth(f.enquiry.updated_at), 1), `In the queue since ${short(perth(f.enquiry.updated_at))}`);

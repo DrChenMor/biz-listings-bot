@@ -18,12 +18,35 @@ export function MoveTag({ move }: { move: DealMove["move"] }) {
   return <span className={`nx-tag ${move.late ? "late" : move.whose === "tom" && !move.until ? "you" : "wait"}`}>{say}</span>;
 }
 
-/** The deal's one next move: the question, the fact behind it, and buttons that do it. */
-export function NextMove({ deal, email, review }: { deal: DealMove; email: string | null; review: string | null }) {
+/** The answers to the question, each one a button that does it. max: how many fit on a small closed card. */
+export function MoveButtons({ deal, back, page = "", max }: { deal: DealMove; back?: string; page?: string; max?: number }) {
   const { move } = deal;
-  const back = `${link(deal.id)}#actions`;
-  const buttons = moveButtons(move);
+  const home = back ?? `${link(deal.id)}#actions`;
+  const all = moveButtons(move);
+  // On a small card: the main answer and, when there's one, Pass.
+  const buttons = max && all.length > max ? [...all.filter((b) => b.value !== "pass").slice(0, max - 1), ...all.filter((b) => b.value === "pass")] : all;
   const waits = move.whose !== "tom" || Boolean(move.until);
+  return (
+    <div className={waits ? "nx-buttons quiet" : "nx-buttons"}>
+      {buttons.map((b, i) => {
+        const look = `btn${b.value === "pass" ? " nx-pass" : i === 0 && !waits ? " primary" : ""}`;
+        return b.how === "go" ? <a key={b.label} className={look} href={`${page}#${b.value}`}>{b.label}</a> : (
+          <form key={b.label} action={ACTION[b.how]}>
+            <input type="hidden" name="id" value={deal.id} /><input type="hidden" name="back" value={home} />
+            <input type="hidden" name="state" value={move.state} /><input type="hidden" name={FIELD[b.how]} value={b.value} />
+            <SaveButton className={look}>{b.label}</SaveButton>
+          </form>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The deal's one next move: the question, the fact behind it, and buttons that do it. */
+export function NextMove({ deal, email, review, back, page = "" }: { deal: DealMove; email: string | null; review: string | null;
+  /** Away from the business's own page: where its buttons come back to, and the page its boxes are on. */
+  back?: string; page?: string }) {
+  const { move } = deal;
   return (
     <div className="nx">
       <p className="nx-text">{move.text}</p>
@@ -32,18 +55,7 @@ export function NextMove({ deal, email, review }: { deal: DealMove; email: strin
         <p className="nx-why">{move.why}{email && move.state === "reply" ? <> <Link href={email}>Read their email</Link></> : null}</p>
         <MoveVote key={`${move.state}|${move.text}`} id={deal.id} name={deal.name} vote={deal.changed ? null : deal.vote} live={false} />
       </div>
-      <div className={waits ? "nx-buttons quiet" : "nx-buttons"}>
-        {buttons.map((b, i) => {
-          const look = `btn${b.value === "pass" ? " nx-pass" : i === 0 && !waits ? " primary" : ""}`;
-          return b.how === "go" ? <a key={b.label} className={look} href={`#${b.value}`}>{b.label}</a> : (
-            <form key={b.label} action={ACTION[b.how]}>
-              <input type="hidden" name="id" value={deal.id} /><input type="hidden" name="back" value={back} />
-              <input type="hidden" name="state" value={move.state} /><input type="hidden" name={FIELD[b.how]} value={b.value} />
-              <SaveButton className={look}>{b.label}</SaveButton>
-            </form>
-          );
-        })}
-      </div>
+      <MoveButtons deal={deal} back={back} page={page} />
     </div>
   );
 }

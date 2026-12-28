@@ -52,6 +52,13 @@ class MemoryDatabase(Database):
     def change(self, table, row_id, **fields):
         next(r for r in self.tables[table] if r["id"] == row_id).update(fields)
 
+    def claim(self, table, row_id, was, **fields):
+        row = next(r for r in self.tables[table] if r["id"] == row_id)
+        if row.get("status") != was:
+            return False
+        row.update(fields)
+        return True
+
     def save(self, table, row, key):
         self.saved[table] = row
 

@@ -224,14 +224,29 @@ def find_names() -> int:
 
 
 def agent_send(limit: int | None) -> int:
-    """Send the enquiries queued in the app. Test mode unless AGENT_LIVE=yes."""
+    """Send the enquiries queued in the app. Test mode unless AGENT_LIVE=yes. With AGENT_SEND_WATCH=<minutes> (the Mac's
+    scheduled runs) it stays on the queue that long, so a new enquiry goes within seconds."""
     from .broker import AgentError, agent, is_live
     from .broker.database import Database
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     try:
         db = Database.connect()
-        if run_steps(db, [("Sender", lambda: f"worked through {agent.send_queued(db, is_live(), limit)} enquiries on the Mac.")]):
+        logging.getLogger("httpx").setLevel(logging.WARNING)  # a line for every look at the queue would bury the rest
+        broke, rounds, run = [], [], agent.Run()
+
+        def step() -> str | None:
+            sent = agent.send_queued(db, is_live(), limit, run)
+            rounds.append(sent)
+            return f"worked through {sent} enquiries on the Mac." if sent or len(rounds) == 1 else None  # a quiet look isn't news
+
+        def one_round() -> None:
+            broke.extend(run_steps(db, [("Sender", step)]))
+        if watch := float(os.environ.get("AGENT_SEND_WATCH") or 0):
+            agent.watch_queue(db, watch, one_round)
+        else:
+            one_round()
+        if broke:
             return 1
     except AgentError as e:
         print(e)
@@ -287,6 +302,7 @@ def agent_replies() -> int:
         held = away.holding(db)  # Tom away: nothing new starts in his name until he's back
 
         steps = [
+            ("Maia", lambda: manager.answer_first(db)),  # Tom is waiting for an answer; the rest of the round isn't
             ("Mail sorter", lambda: f"checked {sorter.run(db, drive=drive)} emails."),
             ("Reply reader", lambda: f"read {replies.run(db)} new replies."),
             ("Sent check", lambda: f"read {sentcheck.run(db)} copies of sent enquiries."),
@@ -409,6 +425,8 @@ def run_steps(db, steps: list) -> list[str]:
     for agent_name, step in steps:
         try:
             said = step()
+            if said is None:
+                continue
             print(said)
             db.run_log(agent_name, said)
         except AgentError as e:

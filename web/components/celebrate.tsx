@@ -11,7 +11,7 @@ const SAY: Record<string, { text: string; show: "plane" | "confetti" }> = {
   more: { text: "Your email asking for what's missing is ready", show: "plane" },
   pass: { text: "Passed. One less thing on your plate. Your note to them is ready", show: "confetti" },
   passed: { text: "Passed. It's off your list", show: "confetti" },
-  tidied: { text: "All tidied. The emails to brokers wait for your yes", show: "confetti" },
+  passing: { text: "Passed. Maia is sending your emails now", show: "plane" },
   review: { text: "All reviewed for today. Nice work!", show: "confetti" },
 };
 
