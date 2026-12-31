@@ -20,8 +20,8 @@ const missing = (d: DealMove) => d.move.whose === "tom" && !d.move.until && !d.o
 const FILTER: Record<Show, (d: DealMove) => boolean> = { all: () => true, unchecked: (d) => !checked(d), wrong: (d) => checked(d) && !d.vote!.right, new: missing };
 
 /**
- * The task manager on trial (step 2 of the 28 Dec plan): the one next move of every active deal, beside what's on Tom's
- * list today, for Chen to check against reality. Nothing here acts on a deal, and Tom sees the questions on his business pages only when Chen presses Show Tom.
+ * The task manager: the one next move of every active deal, beside what's on Tom's list today, for Chen to check against
+ * reality. Nothing here acts on a deal. Tom sees the same questions as Chen (since 31 Dec) unless Chen turns them off here.
  */
 export default async function NextMoves({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const user = await requireUser();
@@ -39,11 +39,11 @@ export default async function NextMoves({ searchParams }: { searchParams: Promis
   ];
   return (
     <Shell user={user} active="/agent">
-      <h1>Next moves <span className="mv-trial">On trial</span></h1>
+      <h1>Next moves</h1>
       <p className="lede">The one next move on each of {deals.length} active deals. {deals.filter(checked).length} checked. Only you see this page, and nothing on it changes a deal.</p>
       <form action={showTomMoves} className="mv-tom">
         <input type="hidden" name="show" value={toTom ? "no" : "yes"} />
-        <span>{toTom ? "Tom sees these questions on the business pages." : "You see these questions on the business pages. Tom doesn't yet."}</span>
+        <span>{toTom ? "Tom sees the same questions you do." : "These questions are hidden from Tom, so you two see a different desk."}</span>
         <SaveButton className={toTom ? "btn" : "btn primary"}>{toTom ? "Hide from Tom" : "Show Tom"}</SaveButton>
       </form>
       <nav className="mv-filter" aria-label="Which deals to show">

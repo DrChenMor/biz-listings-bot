@@ -1,6 +1,6 @@
 /**
- * The control room's days: planning a task for a day, the calendar's grids, and each business's stages over time for the
- * timeline. Only from dates the desk has: a day nobody recorded is left out, never guessed. Pure, so the tests run it.
+ * The control room's days: planning a task for a day, the calendar's grids, and each business's stages over
+ * time. Only from dates the desk has: a day nobody recorded is left out, never guessed. Pure, so the tests run it.
  */
 import { addDays } from "./agenda-rules.ts";
 
@@ -80,7 +80,7 @@ export function viewTitle(view: View, at: string): string {
   return `${shortDay(days[0])} to ${shortDay(days[days.length - 1])}`;
 }
 
-// ---- The timeline.
+// ---- Stages over time.
 export type Span = { stage: string; from: string; to: string;
   /** The business is at another stage now, and the day it moved there isn't recorded: the bar fades out. */
   fades?: boolean };

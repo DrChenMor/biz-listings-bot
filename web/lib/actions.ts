@@ -19,7 +19,8 @@ import { startFlipbookBot, startWorkflow, wakeAgentsNow } from "./github";
 import { logTodo } from "./todo-log";
 import { sendApproved } from "./send-now";
 import { BUYER_FIELDS } from "./buyer-fields";
-import { buttonTemplate, compose, queueDraft } from "./drafts";
+import { buttonTemplate, compose, freshTimes, queueDraft } from "./drafts";
+import { staleTimes } from "./meeting-times";
 import { buttonFor } from "./steps";
 import { saysPass } from "./passing";
 import { SIGNED_NDA } from "./nda";
@@ -888,6 +889,12 @@ export async function approveProposal(form: FormData): Promise<void> {
   const body = String(form.get("body") ?? d.body).replace(/\r\n/g, "\n").trim();
   if (!body || /\[[^\]]*\]/.test(body)) redirect(back(form, `${link(id)}#actions`));
   const changed = body !== d.body.trim();
+  // Times that have passed never go to a broker: the window opens again, with new ones unless he changed the email himself.
+  if (d.template === "meet_times" && staleTimes(body, today())) {
+    await db().from("drafts").update({ body: changed ? body : await freshTimes(id) }).eq("id", d.id).eq("status", "proposed");
+    const [path, hash] = back(form, `${link(id)}#actions`).split("#");
+    redirect(`${path}${path.includes("?") ? "&" : "?"}compose=${d.id}&stale=1#${hash ?? "actions"}`);
+  }
   const typed = form.get("to") === null ? null : String(form.get("to")).split(/[,;\s]+/).map((e) => emailOf(e)).filter(Boolean) as string[];
   const recipients = typed ?? ((d as { recipients?: string[] }).recipients ?? []);
   if (!recipients.length) redirect(back(form, `${link(id)}#actions`));
@@ -1033,7 +1040,7 @@ export async function tidyPassed(form: FormData): Promise<void> {
 
 /**
  * The buttons on a business's next move that aren't a stage button or the big decision: pass, keep it, a reminder, an
- * email in his own words, or "I did it". Each one leaves a fact behind, so the next question comes up by itself.
+ * email in his own words, or "I did it" ("I called them" asks what happened: happened-actions.ts). Each one leaves a fact behind, so the next question comes up by itself.
  */
 export async function answerMove(form: FormData): Promise<void> {
   const who = await requireUser();
@@ -1058,7 +1065,7 @@ export async function answerMove(form: FormData): Promise<void> {
     await note(id, who, `Did it: ${t.next_step ?? "the next step"}`);
     redirect(saved(here));
   }
-  const said = { called: "Called them", sent: "Sent the enquiry myself", bundle_ready: "The deal bundle is ready", done: `Done: ${t.status_note ?? "the last step"}`.slice(0, 200) }[choice];
+  const said = { sent: "Sent the enquiry myself", bundle_ready: "The deal bundle is ready", done: `Done: ${t.status_note ?? "the last step"}`.slice(0, 200) }[choice];
   if (!said) redirect(here);
   if (choice === "sent" && !t.approached_on) await saveTracking(id, { approached_on: today() });
   await saveTracking(id, { status_note: said, status_note_at: new Date().toISOString(), status_note_by: who });
@@ -1140,6 +1147,10 @@ export async function proposalToSend(draftId: number): Promise<{ id: number; bus
   await requireUser();
   const { data: d } = await db().from("drafts").select("id, business_id, recipients, subject, body, question, status, template").eq("id", draftId).maybeSingle();
   if (!d || d.status !== "proposed") return null;
+  if (d.template === "meet_times" && staleTimes(d.body ?? "", today())) {
+    d.body = await freshTimes(d.business_id);
+    await db().from("drafts").update({ body: d.body }).eq("id", d.id).eq("status", "proposed");
+  }
   const [{ data: b }, { data: t }] = await Promise.all([
     db().from("businesses").select("name").eq("id", d.business_id).maybeSingle(),
     db().from("tracking").select("display_name, stage").eq("business_id", d.business_id).maybeSingle(),

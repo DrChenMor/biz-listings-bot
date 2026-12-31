@@ -7,6 +7,8 @@ import { startWorkflow, wakeAgentsNow } from "./github";
 import { logEvent } from "./log";
 import { logTodo } from "./todo-log";
 import { afterAgentDone, passDeal, unpassDeal } from "./actions";
+import { markDead } from "./dead-numbers";
+import { numberIn, saysDeadNumber } from "./happened";
 import { saysPass } from "./passing";
 import { planRow } from "./schedule";
 
@@ -53,6 +55,9 @@ export async function todoClose(ref: TodoRef, decision: "done" | "skipped", next
   // The reason goes in the learning log with the task's name, so the agents (and we) see what went wrong.
   const detail = { ...(next ? { agent_next: true } : {}), ...(reason ? { why: reason } : {}) };
   await logTodo({ by: who, business_id: ref.id, item_key: ref.key, item_kind: ref.kind, agent_kind: ref.agentKind, event: decision, title: ref.title, since: ref.at, detail: Object.keys(detail).length ? detail : null });
+  // "The phone number is not working" (30 Dec): the same call was back on his list three minutes later.
+  const number = reason && saysDeadNumber(reason) ? numberIn(reason) ?? numberIn(ref.title) : null;
+  if (number) await markDead(number, who);
   // "Not needed: I will pass on this business" is about the deal (18 Dec). On "is this email about this deal?"
   // only the word pass itself counts: "not for us" there means the email.
   if (reason && saysPass(reason) && (ref.agentKind !== "which_deal" || /pass|וותר|פאס/i.test(reason))) {

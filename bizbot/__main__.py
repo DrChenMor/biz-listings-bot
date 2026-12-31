@@ -278,7 +278,7 @@ def agent_inbox() -> int:
 def agent_replies() -> int:
     """Read the brokers' replies the email copier filed. Counts only in the log: the repository is public."""
     from . import gemini
-    from .broker import AgentError, agent, away, brain, checkup, followups, manager, morning, replies, router, secretary, sentcheck, sorter, starter, tracker
+    from .broker import AgentError, agent, analyst, away, brain, checkup, followups, manager, morning, replies, router, secretary, sentcheck, sorter, starter, tracker
     from .broker.database import Database
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
@@ -310,6 +310,7 @@ def agent_replies() -> int:
             ("Sender (cloud)", lambda: "put {} stuck enquiries on Tom's list; recorded {} he sent himself.".format(*agent.stuck_tasks(db))),
             ("Deal tracker", lambda: f"looked again at {tracker.run(db)} deals that changed."),
             ("Margaret", lambda: f"planned {secretary.run(db)} new emails."),
+            ("Deal analyst", lambda: f"wrote the questions for {analyst.catch_up(db)} brokers who want them before a meeting."),
             ("Reply writer", lambda: f"proposed {replies.after_done(db)} next steps after Tom's done tasks."),
             ("Maia", lambda: "replaced {replaced} repeated tasks, asked for {passes} pass emails, put {next_steps} next steps on Tom's list, added {contacts} brokers from the ads to the contacts and answered {answered} of his questions.".format(**manager.run(db))),
             ("Task router", lambda: routed_words(router.run(db))),

@@ -7,6 +7,7 @@ import { cardFace } from "./deal-cards";
 import { onTheCard } from "./move-buttons";
 import type { DealMove } from "./next-move-load";
 import { DriveUpload } from "@/components/drive-upload";
+import { Happened } from "@/components/happened";
 import { Later, PlannedLine } from "@/components/later";
 import { type Entry, shortDay } from "./schedule";
 
@@ -40,9 +41,11 @@ export async function dealCards(deals: Deal[], tasks: TodoItem[], moves: DealMov
     const wait = later.get(d.id) ?? [];
     const enquiry = (enquiries ?? []).find((e) => e.business_id === d.id) ?? null;
     const face = cardFace({ tasks: mine.map((t) => t.meta.title), move: move?.move ?? null, enquiry, working: working.get(d.id) ?? null, waitingOn: d.waitingOn, where: d.where, note: d.note, stage: d.stage,
-      planned: wait[0] ? { day: shortDay(wait[0].day!), title: wait[0].title } : null }, now);
+      planned: wait[0] ? { day: shortDay(wait[0].day!), title: wait[0].title } : null, back: move?.move.whose !== "agent" && move?.move.until ? shortDay(move.move.until) : null }, now);
     const deciding = mine.some((t) => t.meta.group === "decide");
-    const ask = move && !onTheCard(move.move, mine.length, deciding) && !wait.some((e) => e.key === `move:${move.move.state}`) ? move : null;
+    const ask = move && !onTheCard(move.move, mine.length, deciding) && !wait.some((e) => e.key === `move:${move.move.state}` || e.title === move.move.text) ? move : null;
+    // A step set for a later day waits under what he has to do today.
+    const after = Boolean(mine.length && ask?.move.until);
     // What "Later" and dragging the card put off: its first task, or its question.
     const first = mine.find((t) => t.ref.key && t.ref.id);
     const task = first ? { id: first.ref.id, key: first.ref.key, title: first.meta.title }
@@ -57,11 +60,17 @@ export async function dealCards(deals: Deal[], tasks: TodoItem[], moves: DealMov
       body: (
         <>
           {status && status !== face.line ? <p className="dc-status"><b>Where it stands</b>{status}</p> : null}
-          {ask ? <NextMove deal={ask} email={null} review={null} back="/#todo" page={link(d.id)} /> : null}
-          {ask && !mine.length && task ? <Later task={task} /> : null}
+          {ask && !after ? <NextMove deal={ask} email={null} review={null} back="/#todo" page={link(d.id)} /> : null}
           {wait.map((e) => <PlannedLine key={e.uid} task={{ id: d.id, key: e.key!, title: e.title }} day={e.day!} />)}
-          {mine.length ? <TodoBoard items={mine} showFilters={false} empty="All done here." refreshAfter /> : null}
-          {!ask && d.stage !== "Passed" && !deciding && !mine.some((t) => t.meta.group === "email") ? <PassButton id={d.id} back="/#todo" /> : null}
+          {mine.length ? <TodoBoard items={mine.map((t, i) => (i === 0 && t.meta.quick?.expand ? { ...t, startOpen: true } : t))} showFilters={false} empty="All done here." refreshAfter /> : null}
+          {ask && after ? <NextMove deal={ask} email={null} review={null} back="/#todo" page={link(d.id)} /> : null}
+          {d.stage !== "Passed" ? (
+            <div className="dc-acts">
+              <Happened id={d.id} task={ask && !mine.length ? { key: `move:${ask.move.state}`, title: ask.move.text } : !mine.length && wait[0]?.key ? { key: wait[0].key, title: wait[0].title } : null} label="Add an update" />
+              {ask && !mine.length && task ? <Later task={task} /> : mine.length || wait.length ? null : <Later task={{ id: d.id, key: "check", title: `Check on ${d.name}`.slice(0, 200) }} label="Remind me" />}
+              {!ask && !deciding && !mine.some((t) => t.meta.group === "email") ? <PassButton id={d.id} back="/#todo" /> : null}
+            </div>
+          ) : null}
           {d.stage !== "Passed" ? <DriveUpload id={d.id} small /> : null}
         </>
       ),

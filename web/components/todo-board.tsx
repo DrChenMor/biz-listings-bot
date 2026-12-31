@@ -9,6 +9,8 @@ import { todoClose, todoReopen, todoSeen, type TodoRef } from "@/lib/todo-action
 import { GROUPS, type Group, type TodoMeta } from "@/lib/todo-meta";
 import { tone } from "@/lib/stage-look";
 import { Info } from "./info";
+import { asksOutcome } from "@/lib/happened";
+import { Happened } from "./happened";
 import { Later, perthToday, usePlanned } from "./later";
 
 export type TodoItem = {
@@ -32,6 +34,7 @@ const PASSING = "I'm passing on the business";
 const BADGE: Record<string, string> = {
   daily: "M17 2l3 3-3 3 M4 11V9a4 4 0 014-4h12 M7 22l-3-3 3-3 M20 13v2a4 4 0 01-4 4H4",
   decide: "M12 3v4 M12 17v4 M3 12h4 M17 12h4 M6 6l2.5 2.5 M15.5 15.5L18 18 M6 18l2.5-2.5 M15.5 8.5L18 6",
+  call: "M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a1 1 0 01-1 1A15 15 0 014 5a1 1 0 011-1z",
   email: "M4 6h16v12H4z M4 7l8 6 8-6",
 };
 
@@ -170,14 +173,16 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
   const renderItem = (item: TodoItem, i: number, inGroup: boolean) => {
             const m = item.meta;
             const isOpen = open.has(item.uid);
+            // A call has more than one ending, so it's never only ticked: he says how it went (31 Dec).
+            const calling = m.check === "done" && Boolean(item.ref.id) && asksOutcome(m.title);
             const cls = ["tb-item", `t-${m.tone}`, isOpen ? "open" : "", checked.has(item.uid) ? "checked" : "", leaving.has(item.uid) ? "leaving" : ""].join(" ");
             return (
               <li key={item.uid} className={cls} style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
                 <div className="tb-card">
                   <div className="tb-row" onClick={() => toggle(item)}>
-                    {m.check === "none" ? (
+                    {m.check === "none" || calling ? (
                       <span className={`tb-badge${m.group === "daily" ? " daily" : ""}`} aria-hidden="true">
-                        <svg viewBox="0 0 24 24"><path d={BADGE[m.group] ?? BADGE.email} /></svg>
+                        <svg viewBox="0 0 24 24"><path d={calling ? BADGE.call : BADGE[m.group] ?? BADGE.email} /></svg>
                       </span>
                     ) : (
                       <button type="button" className="tb-check" aria-label={m.agentKind === "not_available" ? "Pass and email the broker" : m.agentKind === "read_send" ? "Yes, send it" : m.check === "next" ? "I've done it" : "Done"}
@@ -243,13 +248,16 @@ export function TodoBoard({ items, doneToday = 0, empty, showFilters = true, fol
                               </form>
                             </div>
                           ) : (
+                            <>
+                            {calling ? <Happened id={item.ref.id} task={{ key: item.ref.key, title: m.title }} start onSaved={(leaves) => { if (leaves) plan(item); }} /> : null}
                             <div className="tb-foot">
-                              <button type="button" className="tb-done" onClick={() => close(item, "done")}>
+                              {calling ? null : <button type="button" className="tb-done" onClick={() => close(item, "done")}>
                                 {m.agentKind === "not_available" ? "Pass and email the broker" : m.check === "next" ? "I've done it" : "Done"}
-                              </button>
+                              </button>}
                               <button type="button" className="tb-skip" onClick={() => { setAsking(item.uid); setWhy(""); }}>Not needed</button>
                               {item.ref.id && item.deal?.stage !== "Passed" ? <Later task={{ id: item.ref.id, key: item.ref.key, title: m.title }} was={item.due ?? null} onPlanned={() => plan(item)} /> : null}
                             </div>
+                            </>
                           )
                         )}
                       </div>

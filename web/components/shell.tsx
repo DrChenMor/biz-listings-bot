@@ -11,6 +11,7 @@ import { AgentsNow } from "./agents-now";
 import { ComingUp } from "./coming-up";
 import { Logo } from "./logo";
 import { MaiaCorner } from "./maia-corner";
+import { HappenedToast } from "./happened";
 import { PlannedToast } from "./later";
 import { signOut } from "@/lib/actions";
 import { brokenSince } from "@/lib/google";
@@ -59,7 +60,7 @@ export function Shell({ user, active, about, children }: { user: string; active:
       <main className="main">
         <Suspense fallback={null}><DriveWarning /></Suspense>
         <FeedbackGiven said={saidBefore()}>{children}
-        <Suspense fallback={null}><SavedToast /><PlannedToast /><Celebrate /><SendNow /><BusyBar stamp={Date.now()} /></Suspense>
+        <Suspense fallback={null}><SavedToast /><PlannedToast /><HappenedToast /><Celebrate /><SendNow /><BusyBar stamp={Date.now()} /></Suspense>
         <div className="corner">
           {active === "/" ? null : <Suspense fallback={null}><ComingUp /></Suspense>}
           <Suspense fallback={null}><AgentsNow /></Suspense>

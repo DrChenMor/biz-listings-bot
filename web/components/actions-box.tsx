@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { onTheCard } from "@/lib/move-buttons";
 import type { DealMove } from "@/lib/next-move-load";
-import { MoveTag, NextMove, PassButton } from "./next-move";
+import { MEET_SAYS, MoveTag, NextMove, PassButton } from "./next-move";
 import { planTask,
   approveProposal, archiveBusiness, askOnDeal, cancelDraft, closeWaiting, decideDeal, declineProposal, draftFollowUp, pressButton, requestSigning, retryDraft, setStage,
 } from "@/lib/actions";
@@ -11,6 +11,7 @@ import type { Composed } from "@/lib/drafts";
 import { draftLink, followUpLink } from "@/lib/mail";
 import { headline, type Waiting } from "@/lib/waiting";
 import { Preview, Problem, templateName } from "./deal-buttons";
+import { Happened } from "./happened";
 import { Later } from "./later";
 import { NdaDrop } from "./nda-drop";
 import { ProposalForm } from "./proposal-form";
@@ -90,6 +91,7 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
         <form action={decideDeal} className="decide">
           <input type="hidden" name="id" value={id} /><input type="hidden" name="action" value={w.action} /><input type="hidden" name="back" value={back} />
           <input className="input" name="note" maxLength={300} placeholder="Anything to add? The agent learns from it (optional)" aria-label="Why" />
+          {w.payload?.after_meeting ? null : <p className="nx-why">{MEET_SAYS}</p>}
           <span className="decide-buttons">
             {(w.payload?.after_meeting
               ? [["bundle", "Build the deal bundle"], ["more", "Ask for more first"], ["pass", "Pass and email the broker"]] as const
@@ -191,10 +193,16 @@ export async function ActionsBox({ business, name, items, deal, stage, email, re
       <h2 className="nx-head">{ask ? "Next move" : items.length ? "Next move" : stage === PASSED ? "Passed" : "Nothing for you right now"}
         {ask ? <MoveTag move={ask.move} /> : items.length ? <span className="nx-tag you">Your move</span> : null}</h2>
       {ask ? <NextMove deal={ask} email={email} review={ask.move.state === "review" || ask.move.state === "after_meeting" ? review : null} /> : null}
-      {ask && !items.length && ask.move.whose === "tom" && !ask.move.until ? <Later task={{ id, key: `move:${ask.move.state}`, title: ask.move.text }} /> : null}
       {items.length ? <TodoBoard items={cards} showFilters={false} empty="All done here." /> : null}
       {!ask && stage !== PASSED && !deciding && !items.some((w) => w.kind === "proposal") ? <PassButton id={id} back={back} /> : null}
       {!ask && !items.length ? <p className="nx-why">{stage === PASSED ? <>You passed on this one. To bring it back, <a href="#stage">change its stage</a>.</> : `It's at ${stage}. Replies, documents and the agents' questions show up here.`}</p> : null}
+      {stage !== PASSED ? (
+        <div className="dc-acts">
+          <Happened id={id} task={ask && !items.length ? { key: `move:${ask.move.state}`, title: ask.move.text } : null} label="Add an update" />
+          {ask && !items.length && ask.move.whose === "tom" && !ask.move.until ? <Later task={{ id, key: `move:${ask.move.state}`, title: ask.move.text }} />
+            : <Later task={{ id, key: "check", title: `Check on ${name}`.slice(0, 200) }} label="Remind me" />}
+        </div>
+      ) : null}
       <form action={askOnDeal} className="nx-tell">
         <input type="hidden" name="id" value={id} /><input type="hidden" name="back" value={back} />
         <input className="input" name="text" maxLength={300} placeholder="Tell the agents anything…" aria-label="Tell the agents what to do on this deal" />

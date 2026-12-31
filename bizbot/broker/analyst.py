@@ -14,6 +14,7 @@ answers, the reply reader hands the answers back here, and the analyst recommend
 """
 import hashlib
 import re
+from datetime import datetime, timedelta, timezone
 
 from .. import gemini
 from . import brain, story
@@ -64,8 +65,7 @@ Use Tom's Deal Review as the guide to what matters to him before he meets an own
 Then write the email to the broker in Tom's style (style guide below): short, warm, thanks for the profile, the questions
 as a numbered list, a line that he'd like to meet the owner if it fits. The body only, from the greeting to the sign-off
 line, no signature. Plain words, no long dashes, no filler, never mention a price or an offer, never say AI wrote it.
-Answer with JSON only: {{"questions": [the questions], "email": the email body, "question": one short question to Tom
-naming the broker and the business, like "Can I send Bonza these 5 questions about Talkabout Tours?"}}"""
+Answer with JSON only: {{"questions": [the questions], "email": the email body}}"""
 
 ANSWERS = ("\nThe broker has now answered Tom's questions (the last emails in the story). Judge the answers: recommend "
            '"meet" if it still fits, "more_info" if something important is still unclear (put it in "missing"), or "pass".')
@@ -82,16 +82,26 @@ def lessons(db, limit: int = 15) -> str:
     return "\n".join(lines) or "None yet."
 
 
-def questions_first(db, business: dict, mail: list[dict]) -> bool:
-    """True when this deal's broker wants the buyer's questions before a meeting (Bonza)."""
+def questions_first(db, business: dict, mail: list[dict]) -> str | None:
+    """The broker's name when they want the buyer's questions before a meeting (Bonza), else None."""
     seen = " ".join([business.get("seller") or ""] + [m.get("sender") or "" for m in mail if m.get("incoming")]).lower()
-    return any(n in seen for n in QUESTIONS_FIRST)
+    return next((n.title() for n in QUESTIONS_FIRST if n in seen), None)
+
+
+# Tom can ask for the questions himself, and then the email isn't one of the analyst's (Rockingham, 29 Dec).
+HIS_QUESTIONS = re.compile(r"\bsend\b(?:(?!answer|repl).)*\byour questions\b|\bthese \d+ questions\b", re.I)
+
+
+def question_emails(db, business_id: str) -> list[dict]:
+    """Every email with the questions, whoever wrote it."""
+    return [d for d in db.rows("drafts", business_id=f"eq.{business_id}")
+            if d.get("template") == QUESTIONS_TEMPLATE or HIS_QUESTIONS.search(d.get("question") or "")]
 
 
 def questions_state(db, business_id: str) -> str:
     """Where the questions step stands: "none" (not written yet), "proposed" (waiting for Tom's yes), "sent" (waiting for
     the broker), or "answered" (the broker wrote after the questions went)."""
-    rows = [d for d in db.rows("drafts", business_id=f"eq.{business_id}", template=f"eq.{QUESTIONS_TEMPLATE}")
+    rows = [d for d in question_emails(db, business_id)
             if d.get("status") not in ("cancelled", "not_sent", "failed")]
     if not rows:
         return "none"
@@ -105,9 +115,40 @@ def questions_state(db, business_id: str) -> str:
 
 def is_answer(db, business_id: str, mail: dict) -> bool:
     """True when this email came from the broker after Tom's questions went: the answers."""
-    sent = [d.get("sent_at") or d.get("created_at") or "" for d in db.rows("drafts", business_id=f"eq.{business_id}",
-                                                                           template=f"eq.{QUESTIONS_TEMPLATE}", status="eq.sent")]
+    sent = [d.get("sent_at") or d.get("created_at") or "" for d in question_emails(db, business_id) if d.get("status") == "sent"]
     return bool(sent) and bool(mail.get("incoming", True)) and (mail.get("sent_at") or "") > max(sent)
+
+
+def catch_up(db, ask=gemini.ask, now: datetime | None = None, limit: int = 5) -> int:
+    """Every Bonza deal with its documents read gets the questions step, not only the one read last (Tom, 31 Dec): send
+    these questions, or pass? Once a deal: an email Tom took back, or questions he wrote himself, count as asked."""
+    now = now or datetime.now(timezone.utc)
+    made = tried = 0
+    for t in db.rows("tracking", archived_at="is.null", stage='in.("NDA signed","Documents in")'):
+        if tried >= limit:
+            break
+        business_id = t["business_id"]
+        read = (db.rows("evaluations", business_id=f"eq.{business_id}") or [{}])[0]
+        if not read.get("summary") or question_emails(db, business_id):
+            continue
+        business = (db.rows("businesses", id=f"eq.{business_id}") or [{}])[0]
+        mail = [m for m in db.rows("mail", business_id=f"eq.{business_id}", order="sent_at.desc", limit="30") if m.get("checked") not in ("other", "none")]
+        if not questions_first(db, business, mail):
+            continue
+        if any(not m.get("incoming") and str(m.get("sent_at") or "") > str(read.get("at") or "") and story.clean(m.get("body") or "", 3000).count("?") >= 3 for m in mail):
+            continue
+        # One that can't be written (no broker's address yet) is tried again tomorrow, not every half hour.
+        trying = f"docs:{business_id}:questions"
+        if db.rows("activity", business_id=f"eq.{business_id}", story=f"eq.{trying}", at=f"gte.{(now - timedelta(days=1)).isoformat()}", limit="1"):
+            continue
+        tried += 1
+        name = t.get("display_name") or business.get("name") or "this business"
+        if ask_questions(db, business_id, read["summary"], name, ask):
+            made += 1
+        else:
+            db.log(business_id, "This broker wants questions before a meeting. I couldn't write them yet: there's no broker's email here, or too little in the documents.",
+                   agent="Deal analyst", story=trying, title="Questions for the broker")
+    return made
 
 
 def ask_questions(db, business_id: str, summary: dict, name: str, ask=gemini.ask) -> bool:
@@ -132,7 +173,8 @@ def ask_questions(db, business_id: str, summary: dict, name: str, ask=gemini.ask
     if settings.get("agent_signature"):
         body = f"{body}\n\n{settings['agent_signature']}"
     subject = mail.get("subject") or name
-    question = gemini.no_dashes(str(answer.get("question") or f"Can I send the broker these {len(questions)} questions about {name}?"))[:200]
+    business = (db.rows("businesses", id=f"eq.{business_id}") or [{}])[0]
+    question = gemini.no_dashes(f"Send {questions_first(db, business, [mail]) or 'the broker'} these {len(questions)} questions about {name}, or pass?")[:200]
     db.add("drafts", {"business_id": business_id, "template": QUESTIONS_TEMPLATE, "recipients": [to],
                       "subject": subject if subject.lower().startswith("re:") else f"Re: {subject}",
                       "body": body, "thread_id": mail.get("thread_id"), "made_by": "Agent", "status": "proposed", "question": question})

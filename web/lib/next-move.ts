@@ -2,7 +2,7 @@
  * The task manager: the one next move of a deal. Every active deal always has exactly one, and it says whose it is and
  * by when. Worked out fresh from what the desk knows (stage, emails, tasks, reviews, history), never stored, so it can't
  * drift from the facts. Rules, not AI. The first rule that fits wins, so the order below is the order of importance.
- * On trial (28 Dec 2026): it only shows on the /next page. Nothing on the Dashboard uses it yet.
+ * The Dashboard and the business pages ask these questions, the same for Tom and Chen; /next lists every one.
  */
 import { isNda } from "./nda.ts";
 import { addDays } from "./agenda-rules.ts";
@@ -148,7 +148,7 @@ export function nextMove(f: Facts, today: string): Move | null {
 
   // 8. A job on his list. One an email has already overtaken doesn't count.
   const theirJob = (t: Task) => ["which_deal", "calendar_add"].includes(kind(t)) || Boolean((t.payload as { routed?: unknown } | null)?.routed && !(t.payload as { why_not?: unknown }).why_not);
-  const job = open.filter((t) => !theirJob(t) && !(["inbox", "next_step", "other", ""].includes(kind(t)) && t.proposed_by === "Agent" && (lastOut?.sent_at ?? "") > t.created_at))
+  const job = open.filter((t) => !theirJob(t) && !(["inbox", "next_step", "other", ""].includes(kind(t)) && t.proposed_by === "Agent" && (lastOut?.sent_at ?? "") > (t.payload?.told?.at ?? t.created_at)))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   if (job) {
     const day = job.payload?.due_on ?? null;

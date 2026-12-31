@@ -1,23 +1,23 @@
 "use client";
 
-import { CalendarDays, ChartGantt, LayoutGrid, ListTodo } from "lucide-react";
+import { CalendarDays, Layers, LayoutGrid, ListTodo } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Entry } from "@/lib/schedule";
 import { CalendarBoard, WeekAhead } from "./calendar-board";
 import { type DealCard, DealCards } from "./deal-cards";
 import { planFor, usePlanned } from "./later";
-import { type Lane, TimelineBoard } from "./timeline-board";
+import { StageBoard, type StageRow } from "./stage-board";
 
 const VIEWS = [
   { key: "all", label: "Everything", icon: LayoutGrid }, { key: "tasks", label: "Tasks", icon: ListTodo },
-  { key: "timeline", label: "Timeline", icon: ChartGantt }, { key: "calendar", label: "Calendar", icon: CalendarDays },
+  { key: "stages", label: "Stages", icon: Layers }, { key: "calendar", label: "Calendar", icon: CalendarDays },
 ] as const;
 type View = (typeof VIEWS)[number]["key"];
 const uidOf = (r: { id: string; key: string }) => `${r.id}|${r.key}`;
 
-/** The Dashboard's control room: the tasks, the days ahead and every business over time, together or one at a time. */
-export function ControlRoom({ cards, entries: given, lanes, today, beat }: { cards: DealCard[]; entries: Entry[]; lanes: Lane[]; today: string; beat: ReactNode }) {
+/** The Dashboard's control room: the tasks with the days ahead always beside them, every business by stage, and the calendar. */
+export function ControlRoom({ cards, entries: given, rows, today, beat }: { cards: DealCard[]; entries: Entry[]; rows: StageRow[]; today: string; beat: ReactNode }) {
   const [view, setView] = useState<View>("all");
   // A task moved to another day shows there at once; the desk's own answer follows a moment later.
   const [moved, setMoved] = useState<Map<string, string | null>>(new Map());
@@ -34,7 +34,7 @@ export function ControlRoom({ cards, entries: given, lanes, today, beat }: { car
     change(to);
   }
   useEffect(() => {
-    const known = (v: string | null) => (VIEWS.some((x) => x.key === v) ? (v as View) : null);
+    const known = (v: string | null) => (v === "timeline" ? "stages" : VIEWS.some((x) => x.key === v) ? (v as View) : null);
     const read = () => known(window.location.hash.slice(1));
     const first = read() ?? known(localStorage.getItem("room-view"));
     if (first) setView(first);
@@ -75,14 +75,14 @@ export function ControlRoom({ cards, entries: given, lanes, today, beat }: { car
             {beat}
           </section>
         ) : null}
-        {all ? (
+        {view === "stages" ? <section className="cr-box cr-stages" aria-label="Every business by stage"><StageBoard rows={rows} today={today} /></section> : null}
+        {view !== "calendar" ? (
           <section className="cr-box cr-week" aria-label="The next seven days">
             <header><h2>Next 7 days</h2><button type="button" className="cr-open" onClick={() => pick("calendar")}>Calendar</button></header>
             <WeekAhead entries={entries} today={today} onDrop={move} onMove={move} />
           </section>
         ) : null}
         {view === "calendar" ? <section className="cr-box" aria-label="Calendar"><CalendarBoard entries={entries} tray={tray} today={today} onDrop={move} onMove={move} /></section> : null}
-        {all || view === "timeline" ? <section className="cr-box cr-time" aria-label="Timeline"><TimelineBoard lanes={lanes} entries={entries} today={today} limit={all ? 8 : undefined} onAll={() => pick("timeline")} /></section> : null}
       </div>
     </div>
   );

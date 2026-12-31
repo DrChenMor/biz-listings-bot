@@ -42,7 +42,7 @@ export function PlannedToast() {
   return (
     <div className="tb-toast" role="status" key={`${news.ref.id}${news.ref.key}${"day" in news ? news.day : "x"}`}>
       <span>{words}</span>
-      {"problem" in news || (news.ref.key === "next" && !news.was) ? null : <button type="button" onClick={() => void planFor(news.ref, news.was, news.day)}>Undo</button>}
+      {"problem" in news || ((news.ref.key === "next" || news.ref.key === "check") && !news.was) ? null : <button type="button" onClick={() => void planFor(news.ref, news.was, news.day)}>Undo</button>}
     </div>
   );
 }
@@ -75,6 +75,7 @@ export function Later({ task, was = null, label = "Later", onPlanned }: { task: 
 export function PlannedLine({ task, day }: { task: PlanRef; day: string }) {
   return (
     <p className="lt-line"><CalendarClock aria-hidden="true" /><span><b>{shortDay(day)}</b> {task.title}</span>
+      <Later task={task} was={day} label="Another day" />
       <button type="button" className="tb-chip" onClick={() => void planFor(task, null, day)}>Do it now</button></p>
   );
 }

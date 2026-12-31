@@ -1363,8 +1363,6 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .dc-page { justify-self: start; font-weight: 600; } .dc-none { margin: 0; padding: 26px; border: 1px solid var(--line); border-radius: var(--r-card); color: var(--quiet); text-align: center; }
 ::view-transition-group(*) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); } ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; }
 .home-folds { margin: 14px 0; }
-/* With everything showing, what's under the control room keeps to its left column, under the timeline. */
-@media (min-width: 1180px) { .cr-all ~ :is(.maia, .home-folds, .away, .card) { margin-right: 348px; } }
 /* The pass card: one line that says what Maia is doing, the rest inside. */
 .pc { margin-bottom: var(--s-16); padding: 14px var(--s-16); border-radius: var(--r-card); animation: nx-in .4s cubic-bezier(.2, .8, .2, 1) both; }
 .pc-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
@@ -1393,7 +1391,7 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .cr-grid { display: grid; gap: 18px; align-items: start; } .cr-grid > * { min-width: 0; } .cr-tasks { scroll-margin-top: 12px; } .cr-tasks .heartbeat { margin: var(--s-12) var(--s-4) 0; }
 .cr-box { padding: var(--s-16); border: 1px solid var(--line); border-radius: var(--r-card); background: #fff; }
 .cr-box > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; } .cr-box > header h2 { margin: 0; }
-@media (min-width: 1180px) { .cr-all .cr-grid { grid-template: auto 1fr / minmax(0, 1fr) 330px; } .cr-all .cr-week { grid-area: 1 / 2 / 3 / 3; } .cr-all .cr-time { grid-area: 2 / 1; } }
+@media (min-width: 1180px) { .cr:not(.cr-calendar) .cr-grid { grid-template-columns: minmax(0, 1fr) 330px; } }
 .dc-all { margin: var(--s-12) auto 0; }
 .wk { display: grid; gap: var(--s-4); }
 .wk-day { padding: var(--s-8) 10px; border-radius: var(--r-inner); border: 1px solid transparent; transition: background var(--fast), border-color var(--fast); } .wk-day h3 { margin: 0 0 6px; font-size: var(--text-13); } .wk-day > div { display: grid; gap: 5px; }
@@ -1423,22 +1421,28 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 .cal-x { flex: none; width: 38px; } .cal-x svg { width: 17px; height: 17px; }
 .cal-move { display: grid; gap: var(--s-8); } .cal-move small { color: var(--quiet); font-size: var(--text-13); } .cal-sheet footer { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s-8); }
 @media (hover: none) { .cal-drag { display: none; } } @media (hover: hover) { .cal-tap { display: none; } }
-/* The timeline. */
-.tl-rows { display: grid; } .tl-row, .tl-scale { display: grid; grid-template-columns: minmax(150px, 260px) minmax(0, 1fr); gap: 14px; align-items: center; }
-.tl-scale { height: 24px; } .tl-scale > div { position: relative; height: 100%; } .tl-scale i { position: absolute; top: 2px; padding-left: 3px; color: var(--quiet); font-size: var(--text-12); font-style: normal; white-space: nowrap; font-variant-numeric: tabular-nums; } .tl-scale i.now { color: var(--accent); font-weight: 600; }
-.tl-row { min-height: 54px; border-top: 1px solid var(--line-soft); border-radius: 0; color: var(--ink); text-decoration: none; transition: background var(--fast); } .tl-row:hover { background: var(--surface); color: var(--ink); } .tl-row:focus-visible { outline-offset: -2px; border-radius: var(--r-inner); }
-.tl-name { display: grid; min-width: 0; padding-left: var(--s-4); } .tl-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-15); font-weight: 600; } .tl-name small { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--quiet); font-size: var(--text-13); white-space: nowrap; } .tl-name small i { flex: none; width: 8px; height: 8px; border-radius: var(--r-full); background: var(--tone); }
-.tl-name em { overflow: hidden; text-overflow: ellipsis; padding: 1px var(--s-8); border-radius: var(--r-full); background: var(--soft); color: var(--quiet); font-size: var(--text-12); font-style: normal; font-weight: 600; } .tl-name em.live { background: var(--teal); color: var(--teal-ink); }
-.tl-track { position: relative; align-self: stretch; overflow: hidden; } .tl-now { position: absolute; z-index: 2; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); opacity: .5; }
-.tl-bar { position: absolute; top: 50%; height: 26px; margin-top: -13px; padding: 0 9px; overflow: hidden; border-radius: var(--r-inner); border-right: 2px solid #fff; background: var(--tone-bar); color: #fff; font-size: var(--text-12); font-weight: 600; line-height: 26px; white-space: nowrap; text-overflow: ellipsis; transform-origin: left; animation: tl-grow .5s cubic-bezier(.2, .8, .2, 1) both; } .tl-bar.cut { border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.tl-bar.fades { background: linear-gradient(90deg, var(--tone-bar) 55%, transparent); } @keyframes tl-grow { from { transform: scaleX(.2); opacity: 0; } }
-.tl-wait { position: absolute; top: 50%; border-top: 2px dashed var(--line-soft); } .tl-none { position: absolute; top: 50%; left: 8px; color: var(--quiet); font-size: var(--text-13); transform: translateY(-50%); }
-.tl-mark { z-index: 3; width: 14px; height: 14px; border-radius: var(--r-full); box-shadow: 0 0 0 3px #fff; background: var(--accent); } .tl-track .tl-mark { position: absolute; top: 50%; margin: -7px 0 0 -7px; } .tl-mark.meet { border-radius: var(--r-mark); background: var(--teal-ink); rotate: 45deg; } .tl-mark.back { background: #fff; border: 2px solid var(--quiet); }
-.tl-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: var(--s-12); } .tl-key { display: flex; flex-wrap: wrap; gap: 6px var(--s-16); margin: 0; color: var(--quiet); font-size: var(--text-13); } .tl-key span { display: inline-flex; align-items: center; gap: var(--s-8); } .tl-key i { width: 11px; height: 11px; box-shadow: none; }
+/* Stages: every business under the stage it's at. */
+.sb { display: grid; gap: 18px; } .sb-group > header { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px var(--s-12); padding: 10px 14px; border-radius: var(--r-inner); background: color-mix(in srgb, var(--tone) 10%, #fff); }
+.sb-group h3 { display: flex; align-items: center; gap: var(--s-8); margin: 0; color: var(--tone-ink); font-size: var(--text-16); } .sb-group h3 span { padding: 0 var(--s-8); border-radius: var(--r-full); background: #fff; font-size: var(--text-13); line-height: 22px; }
+.sb-group header p { grid-column: 1 / -1; margin: 0; color: var(--quiet); font-size: var(--text-14); }
+.sb-steps { justify-self: end; display: flex; gap: 3px; } .sb-steps i { width: 14px; height: 6px; border-radius: var(--r-full); background: #fff; } .sb-steps i.on { background: var(--tone); }
+.sb-group ul { margin: 0; padding: 0; list-style: none; } .sb-group li + li { border-top: 1px solid var(--line-soft); }
+.sb-group li a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--s-16); min-height: 56px; padding: 10px 14px; border-radius: var(--r-inner); color: var(--ink); text-decoration: none; transition: background var(--fast); } .sb-group li a:hover { background: var(--surface); } .sb-group li b { font-size: var(--text-15); font-weight: 600; overflow-wrap: anywhere; }
+.sb-next { grid-row: 2; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--quiet); font-size: var(--text-14); }
+.sb-side { grid-area: 1 / 2 / 3 / 3; display: grid; justify-items: end; gap: 3px; } .sb-side em { font-style: normal; } .sb-side small { color: var(--quiet); font-size: var(--text-13); white-space: nowrap; }
+/* What happened? The same box on every card. */
+.dc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .dc-acts .nx-buttons { margin: 0; } .hp-btn { display: inline-flex; align-items: center; gap: var(--s-8); } .hp-btn svg { width: 16px; height: 16px; }
+.hp { grid-column: 1 / -1; flex: 1 1 100%; display: grid; gap: 10px; min-width: 0; padding: 14px; border-radius: var(--r-inner); background: var(--soft); animation: nr-in .25s cubic-bezier(.2, .8, .2, 1); }
+.hp-q { font-size: var(--text-14); font-weight: 600; } .hp-row { display: flex; flex-wrap: wrap; gap: 6px; } .hp-more { display: grid; gap: 10px; min-width: 0; } .hp-more textarea { width: 100%; min-height: 66px; resize: vertical; }
+.hp .tb-chip[aria-pressed="true"], .hp .tb-chip.on { border-color: var(--primary); background-color: var(--primary); color: #fff; } .hp-end { display: flex; gap: var(--s-8); } .hp-end .btn { min-width: 110px; } .hp-bad { margin: 0; color: var(--red-ink); font-size: var(--text-14); }
+.dc-about { margin: 0 0 var(--s-12); color: var(--quiet); font-size: var(--text-14); } .dc-part { grid-column: 1 / -1; } .dc-part h3 { display: flex; gap: var(--s-8); margin: var(--s-4) 0 0; font-size: var(--text-14); } .dc-part h3 span { color: var(--quiet); font-weight: 600; }
+.cl { position: relative; } .cl-x { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: var(--r-full); background: none; color: var(--quiet); cursor: pointer; } .cl-x:hover { background: var(--soft); color: var(--ink); } .cl-x svg { width: 18px; height: 18px; } .cl .pc-top { padding-right: 40px; }
 /* Later, on any task. */
 .lt { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-8); min-width: 0; } .lt-btn svg { width: 15px; height: 15px; color: var(--accent); }
 .lt-days { display: inline-flex; flex-wrap: wrap; gap: 6px; } .lt.open .lt-days { animation: nx-in .25s cubic-bezier(.2, .8, .2, 1) both; } .lt-date { position: relative; display: inline-flex; align-items: center; } .lt-date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .lt-date:focus-within { border-color: var(--accent); }
-.lt-line { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-inner); background: #fff; font-size: var(--text-15); } .lt-line > svg { flex: none; width: 18px; height: 18px; color: var(--accent); } .lt-line span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .lt-line .tb-chip { flex: none; }
+.lt-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-inner); background: #fff; font-size: var(--text-15); } .lt-line > svg { flex: none; width: 18px; height: 18px; color: var(--accent); } .lt-line span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .lt-line .tb-chip { flex: none; }
+/* Picking another day: the choices get a row of their own under the job, never a narrow column beside it. */
+.lt-line > span:not(.lt) { flex: 1 1 200px; min-width: 0; } .lt-line .lt.open { order: 9; flex: 1 1 100%; }
 .tb-foot { flex-wrap: wrap; }
 /* Dropping files. */
 .fd { display: grid; gap: 10px; min-width: 0; }
@@ -1465,9 +1469,9 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
   .cal.v-month .cal-day { min-height: 52px; align-items: center; gap: 3px; padding: 6px 2px; cursor: pointer; } .cal.v-month .cal-day .cal-chip, .cal.v-month .cal-more { display: none; } .cal.v-month .cal-day.sel { background: color-mix(in srgb, var(--accent) 12%, #fff); } .cal.v-month .cal-names span { padding: 0; text-align: center; } .cal.v-month .cal-names, .cal.v-month .cal-grid { gap: 3px; }
   .cal.v-month .cal-dots { display: flex; gap: 3px; } .cr, .cr-tasks, #actions { scroll-margin-top: 72px; } .cal-dots i { width: 6px; height: 6px; border-radius: var(--r-full); background: var(--tone); } .cal-one { display: grid; gap: 6px; margin-top: var(--s-12); } .cal-one h3 { margin: 0; } .cal-one p { margin: 0; color: var(--quiet); font-size: var(--text-14); }
   .cal-tray { order: 2; } .cal-tray > div { max-height: none; } .cal-chip { padding: 9px 10px; font-size: var(--text-14); }
-  .tl-row { grid-template-columns: minmax(0, 1fr); gap: var(--s-4); padding: 10px 0; } .tl-track { height: 30px; } .tl-scale { grid-template-columns: minmax(0, 1fr); } .tl-scale > span { display: none; } .tl-foot .btn { width: 100%; }
+  .sb-steps { display: none; } .sb-group li a { grid-template-columns: minmax(0, 1fr); } .sb-side { grid-area: auto; grid-row: 3; display: flex; justify-content: space-between; align-items: center; margin-top: 4px; } .hp-end .btn { flex: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .tl-bar, .fd *, .lt *, .cal-sheet, .review-cols { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .hp, .fd *, .lt *, .cal-sheet, .review-cols { animation: none !important; transition: none !important; } }
 
 /* ---------- Controls ----------
    The only place a button, chip, tab or field gets its look (DESIGN.md, "Buttons"). Four looks, two sizes. A rule
@@ -1523,7 +1527,7 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 
 /* Business cards: the stage's colour, no edge (DESIGN.md, "Cards"). "You" is the one strong yellow. */
 .dc { border-color: transparent; background: color-mix(in srgb, var(--tone) 19%, #fff); }
-.dc-who.you, .nx-tag.you, .tl-name em.you { background: var(--you); color: var(--ink); }
+.dc-who.you, .nx-tag.you { background: var(--you); color: var(--ink); }
 
 /* ---------- Colour that says where you are (DESIGN.md, "Colour") ----------
    Each screen and each folded box has its own hue: the icon always, the whole row when it's the one that's open. */

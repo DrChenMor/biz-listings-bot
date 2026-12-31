@@ -1,4 +1,4 @@
-/** Each business's stages over time, from its history, for the timeline. Server only. */
+/** Each business's stages over time, from its history, for how long it has been where it is. Server only. */
 import { db, PASSED, STAGES, today } from "./db";
 import { type Span, stageSpans } from "./schedule";
 

@@ -329,7 +329,8 @@ def templates(db, business: dict, mail: dict, settings: dict) -> str:
     first = sender.split()[0] if sender and "@" not in sender.split()[0] else "there"
     values = {"first_name": first, "business": business.get("name") or "", "listing_name": business.get("name") or "",
               "listing_link": business.get("url") or "", "booking_link": settings.get("booking_link") or "[booking link]", "my_name": "",
-              "missing": "(a short list of what's still missing)"}
+              "missing": "(a short list of what's still missing)",
+              "times": "Could you let me know a few days and times that suit them over the next week or two? I'll make it work."}
     out = []
     for key, t in DEFAULTS.items():
         if key in ("nda_signed", "nda_done", "write"):

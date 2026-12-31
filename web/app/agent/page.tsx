@@ -37,7 +37,7 @@ export default async function Agent() {
     <Shell user={user} active="/agent">
       <h1>Agent</h1>
       <p className="lede">Who is working, what each agent did last, and anything Maia found wrong. Every run is on <Link href="/log?only=runs">the Log</Link>.</p>
-      {user === "Chen" ? <p><Link className="btn" href="/next">Check the next moves (on trial)</Link></p> : null}
+      {user === "Chen" ? <p><Link className="btn" href="/next">Check the next moves</Link></p> : null}
       <div className="stack">
         <AgentTeam />
         <details className="card more">

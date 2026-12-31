@@ -21,6 +21,7 @@ export function SendNow() {
   const [body, setBody] = useState("");
   const [to, setTo] = useState("");
   const [sending, setSending] = useState(false);
+  const stale = params.get("stale");
 
   useEffect(() => {
     if (!id) { setP(null); return; }
@@ -28,12 +29,13 @@ export function SendNow() {
     setSending(false); // the window stays open when one email leads to the next (a no that turned into a pass)
     void proposalToSend(id).then((found) => { if (live) { setP(found); setBody(found?.body ?? ""); setTo(found?.to ?? ""); } });
     return () => { live = false; };
-  }, [id]);
+  }, [id, stale]);
 
   function close() {
     const next = new URLSearchParams(params.toString());
     next.delete("compose");
     next.delete("unsent");
+    next.delete("stale");
     router.replace(`${path}${next.size ? `?${next}` : ""}${window.location.hash}`, { scroll: false });
   }
 
@@ -57,6 +59,7 @@ export function SendNow() {
           </label>
           {p.file ? <p className="sn-file"><Paperclip aria-hidden="true" />{p.file}</p> : null}
           {params.get("unsent") ? <p className="note warn" role="alert">It didn&apos;t go, so nothing reached the broker. Try again in a minute. If it keeps happening, reconnect Google on the Sources page.</p> : null}
+          {stale ? <p className="note warn" role="alert">It hasn&apos;t gone: a time in it had already passed. Check the times, then send.</p> : null}
           {noTo ? <p className="note warn">I don&apos;t have the broker&apos;s email for this deal yet. Type it once: it&apos;s saved to the deal&apos;s contacts.</p> : null}
           <textarea className="input sn-body" name="body" value={body} onChange={(e) => setBody(e.target.value)} rows={12} aria-label="The email" />
           {blank ? <p className="note warn">Fill in the part in [brackets] before sending.</p> : null}

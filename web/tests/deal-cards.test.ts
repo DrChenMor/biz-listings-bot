@@ -27,7 +27,11 @@ test("the next move decides when there is one, the tracker when there isn't", ()
   assert.equal(cardFace(facts({ move: move({ until: "2027-01-05" }) }), NOW).group, "waiting");
   assert.equal(cardFace(facts({ move: move({ whose: "agent" }) }), NOW).group, "agents");
   assert.equal(cardFace(facts({ move: move({ whose: "other" }) }), NOW).who, "The broker");
+  // Waiting says who has it and until when, and what kind of waiting it is (Tom, 31 Dec: the tab wasn't clear).
+  assert.deepEqual([cardFace(facts({ move: move({ whose: "other" }), back: "5 Jan" }), NOW)].map((c) => [c.who, c.part]), [["The broker until 5 Jan", "them"]]);
+  assert.deepEqual([cardFace(facts({ planned: { day: "5 Jan", title: "Call Sam" } }), NOW)].map((c) => [c.who, c.part, c.line]), [["You, 5 Jan", "later", "Call Sam"]]);
+  assert.deepEqual([cardFace(facts(), NOW)].map((c) => [c.who, c.part]), [["Nothing planned", "none"]]);
   assert.deepEqual(cardFace(facts({ waitingOn: "seller", where: "The seller is finding the lease. It may take a week. Tom next: wait." }), NOW),
-    { group: "waiting", who: "The seller", live: false, line: "The seller is finding the lease." });
+    { group: "waiting", who: "The seller", live: false, line: "The seller is finding the lease.", part: "them" });
   assert.equal(cardFace(facts(), NOW).line, "At Approached");
 });

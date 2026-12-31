@@ -3,12 +3,12 @@ import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
 import { Hello } from "@/components/hello";
 import { deskAgenda } from "@/lib/agenda-load";
-import { db, link, nameOf, PASSED, STAGES, today } from "@/lib/db";
+import { db, link, nameOf, PASSED, today } from "@/lib/db";
 import { type DealMove, dealMoves, showsMoves } from "@/lib/next-move-load";
 import type { Entry } from "@/lib/schedule";
 import { stageHistory } from "@/lib/stage-history";
 import { ControlRoom } from "@/components/control-room";
-import type { Lane } from "@/components/timeline-board";
+import type { StageRow } from "@/components/stage-board";
 import { spendingAlert } from "@/lib/budget";
 import { starters } from "@/lib/desk-asks";
 import { ORDER } from "@/lib/waiting";
@@ -58,7 +58,7 @@ export default async function Dashboard() {
     waitingFor(working.map((r) => r.business_id), follows, true), // his planned tasks too, for the calendar
     showsMoves(user).then((yes) => (yes ? dealMoves() : [] as DealMove[])).catch(() => [] as DealMove[]),
   ]);
-  const [agenda, lanesOf] = await Promise.all([deskAgenda(everything, new Map(moves.map((m) => [m.id, m.move.state]))), stageHistory(working)]);
+  const [agenda, spansOf] = await Promise.all([deskAgenda(everything, new Map(moves.map((m) => [m.id, m.move.state]))), stageHistory(working)]);
   const later = new Map<string, Entry[]>();
   for (const e of agenda) if (e.deal && e.kind === "task" && e.day! > day) later.set(e.deal.id, [...(later.get(e.deal.id) ?? []), e]);
   const todo = [...everything].flatMap(([id, items]) => items.filter((w) => !w.due || w.due <= day).map((w) => ({ id, w })))
@@ -84,12 +84,10 @@ export default async function Dashboard() {
     .filter((t) => dealOf.has(t.id) && !known.has(`${t.id}|${t.key}`))
     .map((t) => ({ uid: `${t.id}|${t.key}`, day: null, kind: "task", title: t.title, deal: dealOf.get(t.id)!, key: t.key, href: `${link(t.id)}#actions` }));
   const place = new Map(all.map((c, i) => [c.id, i]));
-  const lanes: Lane[] = working.map((r) => {
+  const rows: StageRow[] = working.map((r) => {
     const c = all.find((x) => x.id === r.business_id);
-    const move = moves.find((m) => m.id === r.business_id)?.move;
-    return { id: r.business_id, name: nameById.get(r.business_id) ?? r.business_id, stage: r.stage, href: link(r.business_id), who: c?.who ?? "No one yet", live: c?.live ?? false, group: c?.group ?? "waiting",
-      spans: lanesOf.get(r.business_id) ?? [], back: move?.until && move.whose !== "tom" ? { day: move.until, text: move.text } : null };
-  }).sort((a, b) => STAGES.indexOf(b.stage) - STAGES.indexOf(a.stage) || (place.get(a.id) ?? 999) - (place.get(b.id) ?? 999)); // furthest along first
+    return { id: r.business_id, name: nameById.get(r.business_id) ?? r.business_id, stage: r.stage, href: link(r.business_id), who: c?.who ?? "Nothing planned", live: c?.live ?? false, next: c?.line ?? "", spans: spansOf.get(r.business_id) ?? [] };
+  }).sort((a, b) => (place.get(a.id) ?? 999) - (place.get(b.id) ?? 999));
 
   return (
     <Shell user={user} active="/">
@@ -98,7 +96,7 @@ export default async function Dashboard() {
       {sending ? <p className="note warn" role="alert">{sending} <Link href="/agent">See the agents</Link></p> : null}
       <PassEmails rows={passes} />
       <PassTidy rows={said} />
-      <ControlRoom cards={cards} entries={[...agenda, ...loose]} lanes={lanes} today={day} beat={<Suspense fallback={null}><Heartbeat done={done} /></Suspense>} />
+      <ControlRoom cards={cards} entries={[...agenda, ...loose]} rows={rows} today={day} beat={<Suspense fallback={null}><Heartbeat done={done} /></Suspense>} />
       <Suspense fallback={null}><DeskBox user={user} starters={starters(cards)} /></Suspense>
       <div className="folds home-folds">
         <Fold id="stages" icon={<Workflow />} title="Pipeline" summary={`${working.length} businesses, by stage`}>

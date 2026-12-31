@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 from .. import gemini, phone
 from ..budget import BudgetBlocked
+from . import happened
 
 log = logging.getLogger(__name__)
 
@@ -97,6 +98,10 @@ def one_ask_per_question(db, now: datetime) -> int:
         for a in asks:  # oldest first, so the later one wins
             kind = (a.get("payload") or {}).get("kind")
             same = f"kind:{kind}" if kind in ("decide", "meeting_notes") else "title:" + re.sub(r"\W+", " ", a["title"].lower()).strip()
+            if same in seen and happened.told(seen[same]) and not happened.told(a):
+                _close(db, a, "you already said what happened, and it comes back on your day", now)
+                closed += 1
+                continue
             if same in seen:
                 _close(db, seen[same], "a newer task asks the same thing", now)
                 closed += 1
@@ -131,6 +136,7 @@ def toms_next_steps(db, now: datetime) -> int:
     """The tracker says the deal waits on Tom, but nothing for this deal is on his list: put his next step there."""
     since = (now - timedelta(days=3)).isoformat()
     made = 0
+    dead = happened.dead_numbers(db)
     for t in db.rows("tracking", archived_at="is.null", waiting_on="eq.tom"):
         if t.get("stage") == "Passed" or str(t.get("where_at") or "") < since:
             continue
@@ -145,6 +151,8 @@ def toms_next_steps(db, now: datetime) -> int:
         step = (re.search(r"Tom next: (.+?)\.?$", where) or [None, None])[1] or where
         if not step:
             continue
+        if number := happened.dead_in(step, dead):  # he said it doesn't work: the call isn't put back (30 Dec)
+            step = f"Find another way to reach them: {number} doesn't work"
         key = f"next:{str(t['where_at'])[:16]}"
         if db.rows("actions", business_id=f"eq.{business_id}", key=f"eq.{key}"):
             continue

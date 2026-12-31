@@ -6,7 +6,7 @@ import { db, link, today } from "./db";
 import { dayProblem, planRow, type PlanRef, readPlan, shortDay } from "./schedule";
 import { readPlans } from "./waiting-load";
 
-const KEYS = /^(ask:\d+|next|(reply|docs|meeting|follow|draft|proposal|move):.{1,200})$/;
+const KEYS = /^(ask:\d+|next|check|(reply|docs|meeting|follow|draft|proposal|move):.{1,200})$/;
 
 /**
  * Give a task a day, or take the day away (null): it leaves the list and comes back on that day. Works for every kind of
@@ -20,7 +20,15 @@ export async function planOn(ref: PlanRef, day: string | null): Promise<{ proble
   if (problem) return { problem };
   const at = new Date().toISOString();
   const ask = /^ask:(\d+)$/.exec(key);
-  if (key === "next") {
+  if (key === "check") {
+    // A reminder on a business that waits for someone else: a small task of its own, for that day.
+    if (!day) return { problem: "Pick a day for the reminder." };
+    const { data: t } = await db().from("tracking").select("business_id").eq("business_id", id).is("archived_at", null).maybeSingle();
+    if (!t) return { problem: "This business isn't in the pipeline." };
+    const { error } = await db().from("actions").insert({ business_id: id, key: `again:${at}`, kind: "ask", title, detail: `${who} asked to be reminded`, proposed_by: "Agent", status: "open",
+      payload: { kind: "next_step", due_on: day, told: { outcome: "note", by: who, at } } });
+    if (error) throw new Error(error.message);
+  } else if (key === "next") {
     if (!day) return { problem: "A next step needs a day." };
     const { data, error } = await db().from("tracking").update({ next_due: day, updated_at: at }).eq("business_id", id).not("next_step", "is", null).select("business_id");
     if (error) throw new Error(error.message);
@@ -47,7 +55,7 @@ export async function planOn(ref: PlanRef, day: string | null): Promise<{ proble
     const { error } = await db().from("settings").delete().eq("key", planRow(id, key));
     if (error) throw new Error(error.message);
   }
-  await db().from("activity").insert({ business_id: id, who, text: day ? `Planned "${title}" for ${shortDay(day)}` : `Took "${title}" back to today` });
+  await db().from("activity").insert({ business_id: id, who, text: day && key === "check" ? `Reminder for ${shortDay(day)}: ${title}` : day ? `Planned "${title}" for ${shortDay(day)}` : `Took "${title}" back to today` });
   revalidatePath("/");
   revalidatePath(link(id));
   return {};

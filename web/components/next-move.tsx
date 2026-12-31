@@ -4,11 +4,15 @@ import { dayLabel } from "@/lib/agenda-rules";
 import { link, today } from "@/lib/db";
 import { moveButtons } from "@/lib/move-buttons";
 import type { DealMove } from "@/lib/next-move-load";
+import { Happened } from "./happened";
 import { MoveVote } from "./move-vote";
 import { SaveButton } from "./save-button";
 
 const ACTION = { decide: decideDeal, stage: pressButton, do: answerMove } as const;
 const FIELD = { decide: "choice", stage: "stage", do: "do" } as const;
+
+/** What the Meet button does (Tom, 31 Dec: "what happens when I press it, does it look at my calendar?"). */
+export const MEET_SAYS = "Meet writes the broker an email with three times your Google Calendar is free. You read it before it goes.";
 
 /** Whose move it is, in two words. */
 export function MoveTag({ move }: { move: DealMove["move"] }) {
@@ -30,6 +34,8 @@ export function MoveButtons({ deal, back, page = "", max }: { deal: DealMove; ba
     <div className={waits ? "nx-buttons quiet" : "nx-buttons"}>
       {buttons.map((b, i) => {
         const look = `btn${b.value === "pass" ? " nx-pass" : i === 0 && !waits ? " primary" : ""}`;
+        // A call ends in more than one way, so this one asks which.
+        if (b.value === "called") return <Happened key={b.label} id={deal.id} task={{ key: `move:${move.state}`, title: move.text }} label={b.label} main={i === 0 && !waits} plain />;
         return b.how === "go" ? <a key={b.label} className={look} href={`${page}#${b.value}`}>{b.label}</a> : (
           <form key={b.label} action={ACTION[b.how]}>
             <input type="hidden" name="id" value={deal.id} /><input type="hidden" name="back" value={home} />
@@ -55,6 +61,7 @@ export function NextMove({ deal, email, review, back, page = "" }: { deal: DealM
         <p className="nx-why">{move.why}{email && move.state === "reply" ? <> <Link href={email}>Read their email</Link></> : null}</p>
         <MoveVote key={`${move.state}|${move.text}`} id={deal.id} name={deal.name} vote={deal.changed ? null : deal.vote} live={false} />
       </div>
+      {move.answers.some((a) => a.key === "meet") ? <p className="nx-why">{MEET_SAYS}</p> : null}
       <MoveButtons deal={deal} back={back} page={page} />
     </div>
   );

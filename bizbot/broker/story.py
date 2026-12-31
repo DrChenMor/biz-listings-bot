@@ -3,6 +3,8 @@ copies and signatures cut off), and the tasks open now. The deal tracker and the
 works from documents alone and misses that Tom already met the owner."""
 import re
 
+from . import happened
+
 STAGES = ["Shortlist", "Approached", "NDA signed", "Documents in", "First meet", "Deal analysis", "Deal bundle",
           "Pitch / offer", "Term sheet", "Due diligence", "Deal re-work", "Deal closed", "Completion"]
 
@@ -53,11 +55,13 @@ def tell(db, business_id: str, emails: int = 14) -> tuple[str, dict]:
     # The people, so a task can name who to call or write to, with the number (Tom, 17 Dec: "Contact broker BR").
     people_here = db.rows("contacts", business_id=f"eq.{business_id}", select="name,role,phone,email", limit="6")
     if people_here:
-        lines.append("People on this deal: " + "; ".join(", ".join(str(x) for x in (c.get("name"), c.get("role"), c.get("phone"), c.get("email")) if x)
+        dead = happened.dead_numbers(db)
+        number = lambda p: f"{p} (this number doesn't work)" if happened.dead_in(p, dead) else p
+        lines.append("People on this deal: " + "; ".join(", ".join(str(x) for x in (c.get("name"), c.get("role"), number(c.get("phone")), c.get("email")) if x)
                                                        for c in people_here))
     if people:
         lines.append("What Tom and Chen did on the desk (newest first):")
-        lines += [f"- {str(a.get('at') or '')[:10]} {a.get('who')}: {str(a.get('text') or '')[:160]}" for a in people]
+        lines += [f"- {str(a.get('at') or '')[:10]} {a.get('who')}: {str(a.get('text') or '')[:160]}{happened.TICK_ONLY if happened.TICKED.match(str(a.get('text') or '')) else ''}" for a in people]
     lines.append("Emails (oldest first; OUT = Tom wrote, IN = to Tom):")
     for m in reversed(mail):
         who = re.sub(r"<[^>]*>|\"", "", m.get("sender") or "").strip()

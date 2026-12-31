@@ -2,6 +2,7 @@
  * How a task looks on the To do list: its group (for the filter), colour, tag, a short title, the broker's verdict for
  * documents read, a one-tap action, and what the tick means. Pure, so the tests run it straight in Node.
  */
+import { asksOutcome } from "./happened.ts";
 import { headline, type Waiting } from "./waiting.ts";
 
 export type Tone = "violet" | "pink" | "mint" | "orange" | "grey";
@@ -89,7 +90,9 @@ export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null
       }
       const nda = links.find((l) => l.purpose === "nda");
       const first = nda ?? links[0];
-      const quick = first ? { label: LINK_WORDS[first.purpose] ?? first.label, href: first.url, outside: true } : null;
+      const quick = first ? { label: LINK_WORDS[first.purpose] ?? first.label, href: first.url, outside: true }
+        // A call: the card asks how it went, instead of a bare tick.
+        : asksOutcome(w.title) ? { label: "What happened?", href: `${dealHref}#actions`, outside: false, expand: true } : null;
       if (agentKind === "nda" || nda || w.payload?.nda_url) {
         // No link to sign on: the signed file is dropped on the open card.
         const drop = agentKind === "nda" && !nda && !w.payload?.nda_url ? { label: "Drop it here", href: `${dealHref}#actions`, outside: false, expand: true } : quick;

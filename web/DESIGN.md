@@ -132,8 +132,8 @@ There are four looks and two sizes. There is no fifth.
 - Blue is what you can press or have chosen.
 - **Every screen and every folded box has its own hue** (the last block of `globals.css`): its icon always, the whole row in
   the side bar when it's open. Number tiles and agent cards are pastel too.
-- Stages keep their own colours from `lib/stage-look.ts`, on the tag, the timeline and the card tint.
-- No gradients, except on Maia's orb, and where a timeline bar fades because the end date isn't known. No coloured shadows.
+- Stages keep their own colours from `lib/stage-look.ts`, on the tag, the Stages view and the card tint.
+- No gradients, except on Maia's orb. No coloured shadows.
 
 ## Logo
 

@@ -3,8 +3,12 @@
  * deals account makes the Gmail draft within 5 minutes (GET /api/drafts, then /api/drafts/done); the email copier then
  * sees whether Tom sent it as it was, edited it, or left it. Nothing here sends email.
  */
-import { db, DEALS_INBOX, nameOf } from "./db";
+import { addDays } from "./agenda-rules";
+import { db, DEALS_INBOX, nameOf, today } from "./db";
+import { calendarEvents } from "./google";
+import { freeSlots, timesText } from "./meeting-times";
 import { draftOutcome } from "./outcomes";
+import { daysBetween } from "./schedule";
 import { blanks, DEFAULT_TEMPLATES, draftProblem, draftVars, fill, pickRecipients, replySubject, type Template } from "./templates";
 
 export type Draft = {
@@ -48,13 +52,40 @@ export async function compose(businessId: string, key: string, extra: Record<str
   const template = all[key];
   if (!b || !template) throw new Error(`No business ${businessId} or template ${key}`);
   const who = pickRecipients(contacts ?? [], last ?? null, DEALS_INBOX);
-  const vars = { ...draftVars({ business: nameOf(b, t), listingName: b.name, listingUrl: b.url, greet: who.greet, settings: set }), ...extra };
+  const times: Record<string, string> = /\{\{\s*times\s*\}\}/.test(template.body) && !extra.times ? { times: await meetingTimes() } : {};
+  const vars = { ...times, ...draftVars({ business: nameOf(b, t), listingName: b.name, listingUrl: b.url, greet: who.greet, settings: set }), ...extra };
   const subject = last ? { text: replySubject(last.subject ?? ""), missing: [] } : fill(template.subject, vars);
   const body = fill(template.body, vars);
   return {
     to: who.to, subject: subject.text, body: body.text, thread_id: last?.thread_id ?? null,
     missing: [...new Set([...subject.missing, ...body.missing])], blanks: blanks(body.text),
   };
+}
+
+/** Three times Tom is free, from his Google Calendar, the desk's own meetings and his away days, in the email's words. */
+async function meetingTimes(): Promise<string> {
+  try {
+    const day = today();
+    const [events, { data: set }, { data: asked }] = await Promise.all([
+      calendarEvents(day, 16),
+      db().from("settings").select("key, value").in("key", ["away", "meetings"]),
+      db().from("drafts").select("body").eq("template", "meet_times").in("status", ["proposed", "queued", "sending", "in_gmail", "sent"]).gte("made_at", new Date(Date.now() - 14 * 864e5).toISOString()),
+    ]);
+    const kept = <T,>(key: string): T[] => { try { const v = JSON.parse(set?.find((s) => s.key === key)?.value ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
+    const busy = [...events.flatMap((e) => (e.last ? Array.from({ length: Math.min(60, Math.max(1, daysBetween(e.day, e.last))) }, (_, i) => ({ day: addDays(e.day, i) })) : [{ day: e.day, start: e.time, end: e.end }])),
+      ...kept<{ day: string; time?: string | null }>("meetings").map((m) => ({ day: m.day, start: m.time ?? undefined }))];
+    const away = kept<{ who: string; from: string; until: string }>("away").filter((a) => a.who === "Tom");
+    return timesText(freeSlots({ today: day, busy, away, offered: (asked ?? []).map((d) => d.body ?? "") }));
+  } catch (e) {
+    // Google isn't connected or didn't answer: the email asks for their times, as it used to.
+    console.error("meeting times", e instanceof Error ? e.message : e);
+    return timesText([]);
+  }
+}
+
+/** An offer of times that has waited too long gets new ones. His own changes to the email stay. */
+export async function freshTimes(businessId: string): Promise<string> {
+  return (await compose(businessId, "meet_times")).body;
 }
 
 /** The meet email asks the broker for times when Tom has no booking link set, instead of being blocked. */

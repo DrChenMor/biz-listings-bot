@@ -58,7 +58,7 @@ export const EDGES: MapEdge[] = [
   { from: "Link fetcher", to: "Drive", what: "the linked files" },
   { from: "Drive", to: "Document reader", what: "the deal's documents", route: true },
   { from: "Document reader", to: "Deal analyst", what: "the summary", route: true },
-  { from: "Deal analyst", to: "Tom", what: "meet, ask for more, or pass?", route: true },
+  { from: "Deal analyst", to: "Tom", what: "meet, ask for more, or pass? and Bonza's questions, to send or pass", route: true },
   { from: "Tom", to: "Reply writer", what: "your decision", route: true },
   { from: "Reply writer", to: "Tom", what: "an email for your yes", route: true },
   { from: "NDA checker", to: "Tom", what: "an unusual NDA to sign yourself" },

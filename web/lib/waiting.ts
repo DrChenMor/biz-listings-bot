@@ -33,6 +33,8 @@ export type AgentPayload = {
   message?: string; enquiry_id?: number;
   /** The Perth day Tom planned it for (YYYY-MM-DD). */
   due_on?: string;
+  /** What Tom said happened on it (happened.ts), and when. */
+  told?: { outcome: string; by: string; at: string };
   sign?: { state: "queued" | "working" | "done" | "stopped"; note?: string; requested_by?: string; requested_at?: string };
 };
 

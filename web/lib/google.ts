@@ -426,7 +426,9 @@ export function htmlToText(html: string): string {
     .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-export type CalendarEvent = { day: string; time?: string; title: string; link: string };
+export type CalendarEvent = { day: string; time?: string; end?: string;
+  /** For an event of whole days: the day after its last one, as Google gives it. */
+  last?: string; title: string; link: string };
 
 /** Tom's calendar for the days ahead (his primary calendar), in Perth time. */
 export async function calendarEvents(fromDay: string, days: number): Promise<CalendarEvent[]> {
@@ -434,12 +436,15 @@ export async function calendarEvents(fromDay: string, days: number): Promise<Cal
   const end = new Date(start.getTime() + days * 86_400_000);
   const q = new URLSearchParams({ timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "250" });
   const data = await (await google(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${q}`)).json();
-  type Ev = { summary?: string; status?: string; htmlLink?: string; start?: { dateTime?: string; date?: string } };
+  type Ev = { summary?: string; status?: string; htmlLink?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string } };
+  const clock = (t: Date) => t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Australia/Perth" });
+  const perth = (t: Date) => t.toLocaleDateString("en-CA", { timeZone: "Australia/Perth" });
   return ((data.items ?? []) as Ev[]).filter((e) => e.status !== "cancelled" && (e.start?.dateTime || e.start?.date)).map((e) => {
-    const at = e.start?.dateTime ? new Date(e.start.dateTime) : null;
+    const at = e.start?.dateTime ? new Date(e.start.dateTime) : null, until = e.end?.dateTime ? new Date(e.end.dateTime) : null;
     return {
-      day: at ? at.toLocaleDateString("en-CA", { timeZone: "Australia/Perth" }) : String(e.start?.date),
-      time: at ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Australia/Perth" }) : undefined,
+      day: at ? perth(at) : String(e.start?.date),
+      time: at ? clock(at) : undefined, end: at && until ? (perth(until) === perth(at) ? clock(until) : "23:59") : undefined,
+      last: !at && e.end?.date ? e.end.date : undefined,
       title: e.summary || "(no title)", link: e.htmlLink ?? "https://calendar.google.com/",
     };
   });

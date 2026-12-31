@@ -63,7 +63,7 @@
     "name": "Let's meet",
     "when": "Tom read the agent's review and wants to meet the owner (no booking link needed)",
     "subject": "{{business}}: time to meet?",
-    "body": "Hi {{first_name}},\n\nThanks for sending through the information on {{business}}. I've gone through it and I'd love to meet the owner to talk it through.\n\nCould you let me know a few days and times that suit them over the next week or two? I'll make it work.\n\nThanks,\n{{my_name}}"
+    "body": "Hi {{first_name}},\n\nThanks for sending through the information on {{business}}. I've gone through it and I'd love to meet the owner to talk it through.\n\n{{times}}\n\nThanks,\n{{my_name}}"
   },
   "more_info": {
     "name": "Ask for more",

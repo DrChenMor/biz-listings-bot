@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 import type { CardFace, Group } from "@/lib/deal-cards";
 import type { PlanRef } from "@/lib/schedule";
@@ -20,11 +20,13 @@ export type DealCard = CardFace & {
   task: PlanRef | null;
 };
 
-const GROUPS: { key: Group; label: string; none: string }[] = [
-  { key: "you", label: "Needs you", none: "Nothing needs you right now." },
-  { key: "agents", label: "Agents on it", none: "No agent has a job right now." },
-  { key: "waiting", label: "Waiting", none: "Nobody's keeping you waiting." },
+const GROUPS: { key: Group; label: string; about: string; none: string }[] = [
+  { key: "you", label: "Needs you", about: "Your turn. Open one to do it, say what happened, or put it off to another day.", none: "Nothing needs you right now." },
+  { key: "agents", label: "Agents on it", about: "An agent is doing the next step. Nothing for you here.", none: "No agent has a job right now." },
+  { key: "waiting", label: "Waiting", about: "Not your turn. Each one comes back to Needs you when they answer, or on its day.", none: "Nobody's keeping you waiting." },
 ];
+
+const PARTS = [{ key: "them", label: "Waiting for the other side" }, { key: "later", label: "You put these off" }, { key: "none", label: "Nothing planned" }] as const;
 
 /**
  * The Dashboard: one small closed card a business. Its stage, its name, one line, and who has it. A tap opens it in
@@ -44,7 +46,8 @@ export function DealCards({ cards, limit }: { cards: DealCard[]; limit?: number 
     else doc.startViewTransition(() => flushSync(go));
   }
 
-  const mine = cards.filter((c) => c.group === shown);
+  const order = (c: DealCard) => PARTS.findIndex((p) => p.key === (c.part ?? "them"));
+  const mine = shown === "waiting" ? cards.filter((c) => c.group === shown).sort((a, b) => order(a) - order(b)) : cards.filter((c) => c.group === shown);
   const listed = limit && !every ? mine.slice(0, limit) : mine;
   return (
     <div className="dcs">
@@ -55,12 +58,16 @@ export function DealCards({ cards, limit }: { cards: DealCard[]; limit?: number 
           </button>
         ))}
       </div>
+      {mine.length ? <p className="dc-about">{GROUPS.find((g) => g.key === shown)!.about}</p> : null}
       {mine.length ? (
         <ul className="dc-grid">
           {listed.map((c, i) => {
             const isOpen = open === c.id;
+            const part = shown === "waiting" && (i === 0 || order(listed[i - 1]) !== order(c)) ? PARTS[order(c)] : null;
             return (
-              <li key={c.id} className={`dc${isOpen ? " open" : ""}`} style={{ "--tone": tone(c.stage), viewTransitionName: `dc-${shown}-${i}` } as React.CSSProperties}
+              <Fragment key={c.id}>
+              {part ? <li className="dc-part" role="presentation"><h3>{part.label}<span>{mine.filter((x) => order(x) === order(c)).length}</span></h3></li> : null}
+              <li className={`dc${isOpen ? " open" : ""}`} style={{ "--tone": tone(c.stage), viewTransitionName: `dc-${shown}-${i}` } as React.CSSProperties}
                 draggable={Boolean(c.task && !isOpen)} onDragStart={(e) => { if (!c.task) return; e.dataTransfer.setData(DRAG, `${c.task.id}|${c.task.key}`); e.dataTransfer.effectAllowed = "move"; }}>
                 <button type="button" className="dc-top" aria-expanded={isOpen} onClick={() => change(() => setOpen(isOpen ? null : c.id))}>
                   <span className="dc-row">
@@ -68,7 +75,7 @@ export function DealCards({ cards, limit }: { cards: DealCard[]; limit?: number 
                     <span className={`dc-who${c.live ? " live" : c.who === "You" ? " you" : ""}`}>{c.live ? <i aria-hidden="true" /> : null}{c.who}{c.live ? <span className="sr-only"> is working on it now</span> : null}</span>
                   </span>
                   <span className="dc-title"><b className="dc-name">{c.name}</b><ChevronDown className="dc-arrow" aria-hidden="true" /></span>
-                  {isOpen && c.group === "you" ? null : <span className="dc-line">{c.line}</span>}
+                  {isOpen && (c.group === "you" || c.part === "later") ? null : <span className="dc-line">{c.line}</span>}
                 </button>
                 {!isOpen && (c.go || c.more || c.buttons) ? (
                   <div className="dc-foot">
@@ -80,6 +87,7 @@ export function DealCards({ cards, limit }: { cards: DealCard[]; limit?: number 
                 ) : null}
                 {isOpen ? <div className="dc-body">{c.body}{c.href ? <Link className="dc-page" href={c.href}>Open the whole business</Link> : null}</div> : null}
               </li>
+              </Fragment>
             );
           })}
         </ul>

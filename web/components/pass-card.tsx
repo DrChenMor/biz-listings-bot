@@ -6,18 +6,21 @@ import { compose } from "@/lib/drafts";
 import { type PassEmail, passReport, sendable } from "@/lib/pass-report";
 import { type HistoryRow, saidPass } from "@/lib/said-pass";
 import { tone } from "@/lib/stage-look";
+import { Closable } from "./closable";
 import { Orb } from "./orb";
 import { RefreshWhile } from "./refresh-while";
 import { SaveButton } from "./save-button";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "Australia/Perth" });
 const DAY = 864e5;
+const JUST_SENT = 10 * 60_000; // long enough to see it worked
 
-/** The pass emails that are waiting (a month back), on their way, or went in the last 12 hours, one a business. */
+/** The pass emails that are waiting (a month back), on their way, or went a few minutes ago, one a business.
+ * Finished work leaves by itself (Tom, 29 Dec: "this is already done and still stays on the Dashboard"). */
 export async function passEmails(): Promise<(PassEmail & { name: string })[]> {
   const { data } = await db().from("drafts").select("id, business_id, status, send, recipients, body, sent_at, made_at").in("template", ["pass", "gone"])
     .in("status", ["proposed", "queued", "sending", "failed", "sent"]).gte("made_at", new Date(Date.now() - 30 * DAY).toISOString()).order("id", { ascending: false });
-  const recent = new Date(Date.now() - DAY / 2).toISOString();
+  const recent = new Date(Date.now() - JUST_SENT).toISOString();
   const seen = new Set<string>();
   const rows = ((data ?? []) as PassEmail[]).filter((d) => !seen.has(d.business_id) && Boolean(seen.add(d.business_id)))
     .filter((d) => d.status !== "sent" || (d.sent_at ?? "") > recent);
@@ -33,9 +36,9 @@ const SAY: Record<string, string> = { proposed: "Ready", queued: "On its way", s
 export function PassEmails({ rows }: { rows: (PassEmail & { name: string })[] }) {
   const report = passReport(rows);
   if (!report) return null;
-  return (
+  const card = (
     <section className={`card pc pc-${report.state}`} id="passes" aria-label="Pass emails">
-      {report.state === "sending" ? <RefreshWhile seconds={5} /> : null}
+      {report.state === "sending" ? <RefreshWhile seconds={5} /> : report.state === "done" ? <RefreshWhile seconds={60} /> : null}
       <div className="pc-top">
         <Orb size={40} busy={report.state === "sending"} />
         <div className="pc-words" role="status"><b>{report.title}</b><span>{report.line}</span></div>
@@ -58,6 +61,7 @@ export function PassEmails({ rows }: { rows: (PassEmail & { name: string })[] })
       </details>
     </section>
   );
+  return report.state === "done" ? <Closable id={`passes:${Math.max(...rows.map((r) => r.id))}`}>{card}</Closable> : card;
 }
 
 type Said = Awaited<ReturnType<typeof saidPassOn>>[number];

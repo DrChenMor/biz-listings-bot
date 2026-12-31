@@ -143,7 +143,7 @@ export default async function BusinessPage({ params, searchParams }: {
 
       <div className="bp-grid">
       <div className="bp-now">
-      {waiting ? <ActionsBox business={b} name={name} items={waiting} deal={question ? null : moves[0] ?? null} stage={tracking!.stage}
+      {waiting ? <ActionsBox business={b} name={name} items={waiting} deal={question || later.some((p) => p.title === moves[0]?.move.text) ? null : moves[0] ?? null} stage={tracking!.stage}
         email={theirs ? `/mail/${theirs.gmail_id}` : null} review={read?.headline ?? null} /> : null}
       {later.map((p) => <PlannedLine key={p.key} task={{ id: b.id, key: p.key, title: p.title }} day={p.day} />)}
       </div>

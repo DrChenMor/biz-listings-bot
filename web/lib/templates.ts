@@ -14,6 +14,7 @@ export const VARIABLES: { key: string; label: string; means: string }[] = [
   { key: "booking_link", label: "Booking link", means: "Tom's booking page, from Settings" },
   { key: "my_name", label: "My name", means: "The name the emails are signed with, from Settings" },
   { key: "missing", label: "What's missing", means: "What the agent's review says is still missing, as a list (in Ask for more)" },
+  { key: "times", label: "Meeting times", means: "Three times when Tom's Google Calendar is free, or a question for theirs (in Let's meet)" },
 ];
 
 /** Other ways Tom might write a name, all understood. */
@@ -24,6 +25,7 @@ const SAYS: Record<string, string> = {
   listing_name: "listing_name", listing: "listing_name", listing_title: "listing_name", title: "listing_name", ad: "listing_name", ad_name: "listing_name",
   listing_link: "listing_link", link: "listing_link", url: "listing_link", listing_url: "listing_link", ad_link: "listing_link", listing_address: "listing_link",
   booking_link: "booking_link", booking: "booking_link", calendar: "booking_link", calendar_link: "booking_link", meeting_link: "booking_link", book: "booking_link",
+  times: "times", time: "times", meeting_times: "times", free_times: "times", slots: "times",
   my_name: "my_name", me: "my_name", myname: "my_name", signature: "my_name", sign: "my_name", sender: "my_name", your_name: "my_name", tom: "my_name",
 };
 
@@ -125,8 +127,7 @@ export const DEFAULT_TEMPLATES: Record<string, Template> = {
     name: "Let's meet", when: "Tom read the agent's review and wants to meet the owner (no booking link needed)",
     subject: "{{business}}: time to meet?",
     body: "Hi {{first_name}},\n\nThanks for sending through the information on {{business}}. I've gone through it and I'd love to "
-      + "meet the owner to talk it through.\n\nCould you let me know a few days and times that suit them over the next week or two? "
-      + "I'll make it work." + sign,
+      + "meet the owner to talk it through.\n\n{{times}}" + sign,
   },
   more_info: {
     name: "Ask for more", when: "Tom read the agent's review and needs a few things before he decides",
