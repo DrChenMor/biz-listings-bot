@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from .. import gemini
 from ..budget import BudgetBlocked
-from . import brain, happened, meetings, story
+from . import brain, happened, meetings, story, toms
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +53,8 @@ Answer with JSON only:
  "latest_needs_answer": true only if the latest email to Tom asks him something he hasn't answered yet (a "no problem,
  talk soon" or "thanks, let us know" needs no answer),
  "stale": [{{"id": task id, "why": short reason}}] for open tasks that no longer fit, such as asking Tom to answer an
- email he already answered, or ask for documents he already has. Never his decisions (pass, meet, sign)]}}
+ email he already answered, or ask for documents he already has. Never his decisions (pass, meet, sign), and never
+ one marked as Tom's own task: he added it, so it's his to finish, and "tom_next" never repeats it]}}
 No long dashes."""
 
 
@@ -169,7 +170,7 @@ def track(db, business_id: str, text: str, facts: dict, mark: str, ask) -> dict:
     # Tasks that no longer fit close, with the reason, so the logs show what the agent thought.
     # Never Tom's decisions: the tracker closed T & Z's "pass on it?" as about "a different business" (16 Dec) and Tom
     # was left with no Pass button. He answers those himself, or removes them with Not needed.
-    open_ids = {a["id"]: a for a in facts["tasks"] if a.get("proposed_by") == "Agent" and (a.get("payload") or {}).get("kind") not in TOMS_CALL}
+    open_ids = {a["id"]: a for a in facts["tasks"] if a.get("proposed_by") == "Agent" and not toms.own(a) and (a.get("payload") or {}).get("kind") not in TOMS_CALL}
     for s in answer.get("stale") or []:
         task = open_ids.get(int(s.get("id") or 0)) if str(s.get("id") or "").isdigit() else None
         if not task:

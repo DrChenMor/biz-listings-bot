@@ -1,9 +1,11 @@
 /** The Dashboard's small cards: loads the facts for each business and builds what's inside its card. Server only. */
 import type { DealCard } from "@/components/deal-cards";
+import { SaveButton } from "@/components/save-button";
 import { MoveButtons, NextMove, PassButton } from "@/components/next-move";
 import { TodoBoard, type TodoItem } from "@/components/todo-board";
+import { closeWaiting } from "./actions";
 import { db, link } from "./db";
-import { cardFace } from "./deal-cards";
+import { agentsHave, cardFace } from "./deal-cards";
 import { onTheCard } from "./move-buttons";
 import type { DealMove } from "./next-move-load";
 import { DriveUpload } from "@/components/drive-upload";
@@ -40,7 +42,9 @@ export async function dealCards(deals: Deal[], tasks: TodoItem[], moves: DealMov
     const move = moves.find((m) => m.id === d.id) ?? null;
     const wait = later.get(d.id) ?? [];
     const enquiry = (enquiries ?? []).find((e) => e.business_id === d.id) ?? null;
-    const face = cardFace({ tasks: mine.map((t) => t.meta.title), move: move?.move ?? null, enquiry, working: working.get(d.id) ?? null, waitingOn: d.waitingOn, where: d.where, note: d.note, stage: d.stage,
+    const given = mine.filter((t) => agentsHave(t.meta.holder, t.ref.at, now));
+    const his = mine.filter((t) => !given.includes(t));
+    const face = cardFace({ tasks: his.map((t) => t.meta.title), given: given[0]?.meta.title ?? null, move: move?.move ?? null, enquiry, working: working.get(d.id) ?? null, waitingOn: d.waitingOn, where: d.where, note: d.note, stage: d.stage,
       planned: wait[0] ? { day: shortDay(wait[0].day!), title: wait[0].title } : null, back: move?.move.whose !== "agent" && move?.move.until ? shortDay(move.move.until) : null }, now);
     const deciding = mine.some((t) => t.meta.group === "decide");
     const ask = move && !onTheCard(move.move, mine.length, deciding) && !wait.some((e) => e.key === `move:${move.move.state}` || e.title === move.move.text) ? move : null;
@@ -52,9 +56,15 @@ export async function dealCards(deals: Deal[], tasks: TodoItem[], moves: DealMov
       : ask && ask.move.whose === "tom" && !ask.move.until ? { id: d.id, key: `move:${ask.move.state}`, title: ask.move.text } : null;
     const status = d.where?.replace(/ Tom next: .*$/, "") || d.note;
     // The closed card's own buttons: the first task's, or the answers to the question. Only when it's his turn.
-    const quick = mine[0]?.meta.quick;
+    const quick = his[0]?.meta.quick;
     const go = quick ? { label: quick.label, href: quick.expand ? null : quick.href.replace(/^\?/, "/?"), outside: quick.outside } : null;
-    const buttons = !mine.length && ask && face.group === "you" ? <MoveButtons deal={ask} back="/#todo" page={link(d.id)} max={2} /> : null;
+    const buttons = !mine.length && ask && face.group === "you" ? <MoveButtons deal={ask} back="/#todo" page={link(d.id)} max={2} />
+      : his[0]?.meta.holder === "him" && !quick ? (
+        <form action={closeWaiting}>
+          <input type="hidden" name="id" value={d.id} /><input type="hidden" name="key" value={his[0].ref.key} /><input type="hidden" name="title" value={his[0].meta.title} /><input type="hidden" name="back" value="/#todo" />
+          <SaveButton className="btn primary dc-go">Done</SaveButton>
+        </form>
+      ) : null;
     return {
       ...face, id: d.id, name: d.name, stage: d.stage, href: link(d.id), more: Math.max(0, mine.length - 1), go, buttons, task: d.stage === "Passed" ? null : task,
       body: (

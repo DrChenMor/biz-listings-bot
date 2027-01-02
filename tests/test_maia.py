@@ -162,3 +162,12 @@ def test_she_knows_which_page_he_typed_from():
     assert "isn't on the desk yet" in prompt(here={"page": "Find", "business": "cre:404"})
     assert prompt(here={"page": "Lessons"}) == ", from Tom (typed on the Lessons page): what's next here?"
     assert prompt() == ", from Tom: what's next here?"  # a message from before the desk kept it
+
+
+def test_a_task_for_himself_is_kept_from_the_agents():
+    db = asked("remind me to call the bakery on Friday")
+    manager.desk_asks(db, Model(plan({"kind": "own_task", "deals": [2], "task": "Call Corner Bakery", "day": "2099-01-02"})), NOW)
+    task = db.tables["actions"][0]
+    assert task["payload"] == {"own": True, "due_on": "2099-01-02"} and task["title"] == "Call Corner Bakery" and task["status"] == "open"
+    said = manager.load_asks(db)[0]["answer"]
+    assert "own list" in said and "Fri 2 Jan" in said and "leave it alone" in said

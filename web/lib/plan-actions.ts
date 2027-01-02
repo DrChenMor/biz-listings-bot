@@ -26,7 +26,7 @@ export async function planOn(ref: PlanRef, day: string | null): Promise<{ proble
     const { data: t } = await db().from("tracking").select("business_id").eq("business_id", id).is("archived_at", null).maybeSingle();
     if (!t) return { problem: "This business isn't in the pipeline." };
     const { error } = await db().from("actions").insert({ business_id: id, key: `again:${at}`, kind: "ask", title, detail: `${who} asked to be reminded`, proposed_by: "Agent", status: "open",
-      payload: { kind: "next_step", due_on: day, told: { outcome: "note", by: who, at } } });
+      payload: { kind: "next_step", own: true, due_on: day, told: { outcome: "note", by: who, at } } });
     if (error) throw new Error(error.message);
   } else if (key === "next") {
     if (!day) return { problem: "A next step needs a day." };

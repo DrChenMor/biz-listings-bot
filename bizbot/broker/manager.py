@@ -1,9 +1,11 @@
 """Maia, the general manager: one small agent that keeps the desk honest after every pulse (Tom's recordings, 16 Dec).
 
 It reads the database and changes only tasks. No AI for its checks; only a desk-wide question from Tom uses the cheap model.
-  one ask per question   a newer review of the same decision replaces the older open one (two F45 decisions)
+  one ask per question   a newer review of the same decision replaces the older open one (two F45 decisions); a task
+                         Tom added himself is never the one that goes
   Tom's changes          Tom moved a deal to Passed: the pass email is written for his yes (decided means an email)
-  Tom's next step        the tracker says a deal waits on Tom, but nothing is on his list: it puts it there
+  Tom's next step        the tracker says a deal waits on Tom, but nothing is on his list: it puts it there,
+                         unless he just did something on the deal and nobody has written since (toms.py)
   desk-wide asks         what Tom types in "Tell the agents" on Today: a question about the desk (answered from the
                          database), a standing order (it becomes a rule every agent reads), or a task for one deal
                          (handed to the task router)
@@ -18,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 
 from .. import gemini, phone
 from ..budget import BudgetBlocked
-from . import happened
+from . import happened, toms
 
 log = logging.getLogger(__name__)
 
@@ -98,6 +100,11 @@ def one_ask_per_question(db, now: datetime) -> int:
         for a in asks:  # oldest first, so the later one wins
             kind = (a.get("payload") or {}).get("kind")
             same = f"kind:{kind}" if kind in ("decide", "meeting_notes") else "title:" + re.sub(r"\W+", " ", a["title"].lower()).strip()
+            if same in seen and toms.his(seen[same]):
+                if not toms.his(a):
+                    _close(db, a, "you have the same task of your own", now)
+                    closed += 1
+                continue
             if same in seen and happened.told(seen[same]) and not happened.told(a):
                 _close(db, a, "you already said what happened, and it comes back on your day", now)
                 closed += 1
@@ -143,6 +150,8 @@ def toms_next_steps(db, now: datetime) -> int:
         business_id = t["business_id"]
         if db.rows("actions", business_id=f"eq.{business_id}", status="eq.open", limit="1") \
                 or db.rows("drafts", business_id=f"eq.{business_id}", status="in.(proposed,in_gmail,failed)", limit="1"):
+            continue
+        if toms.leave_alone(db, business_id, now):
             continue
         mail = db.rows("mail", business_id=f"eq.{business_id}", order="sent_at.desc", limit="1")
         if mail and mail[0].get("incoming"):

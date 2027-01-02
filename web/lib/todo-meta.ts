@@ -20,6 +20,8 @@ export type TodoMeta = {
   /** none: the task has its own answer (an email to approve); done: a tick; next: "I've done it" makes the agent move. */
   check: "none" | "done" | "next";
   agentKind: string | null;
+  /** A task someone typed: kept for himself, or given to the agents. */
+  holder?: "him" | "agents";
   /** The exact words for a listing's form, to read (read_send) or copy (send_form). */
   message?: string;
 };
@@ -98,11 +100,12 @@ export function todoMeta(w: Waiting, dealHref: string, threadHref: string | null
         const drop = agentKind === "nda" && !nda && !w.payload?.nda_url ? { label: "Drop it here", href: `${dealHref}#actions`, outside: false, expand: true } : quick;
         return { ...base, group: "sign", tone: "pink", tag: "Sign", title: w.title, sub: w.detail, agentKind, quick: drop, check: agentKind === "nda" ? "next" : "done" };
       }
+      if (w.payload?.own) return { ...base, holder: "him", group: "other", tone: "mint", tag: `${w.payload.told?.by ?? w.by}'s own task`, title: w.title, sub: w.detail, agentKind, quick };
       if (w.by === "Agent") return { ...base, group: "reply", tone: "orange", tag: "Your move", title: w.title, sub: w.detail, agentKind, quick };
       // The task router's answer on Tom's own task: the agents have it, or it's his (its note says why).
       const routed = (w.payload ?? {}) as Record<string, unknown>;
       const tag = routed.why_not ? `Added by ${w.by} · yours to do` : routed.routed ? `Added by ${w.by} · with the agents` : `Added by ${w.by} · the agents pick it up in a few minutes`;
-      return { ...base, group: "other", tone: "grey", tag, title: w.title, sub: w.detail, agentKind, quick };
+      return { ...base, holder: routed.why_not ? "him" : "agents", group: "other", tone: "grey", tag, title: w.title, sub: w.detail, agentKind, quick };
     }
   }
 }

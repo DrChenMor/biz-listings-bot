@@ -1473,6 +1473,17 @@ details[open] > summary .sr-arrow { transform: rotate(90deg); }
 }
 @media (prefers-reduced-motion: reduce) { .hp, .fd *, .lt *, .cal-sheet, .review-cols { animation: none !important; transition: none !important; } }
 
+/* Add a task: the words, a day, and who does it (components/add-task.tsx). */
+.at { display: grid; gap: var(--s-8); min-width: 0; } .at > select, .at > .input { width: 100%; min-width: 0; }
+.at-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-8); } .at-go { display: flex; flex: 1 1 260px; gap: var(--s-8); justify-content: flex-end; } .at .at-go .btn { flex: 0 1 160px; padding-inline: 12px; white-space: nowrap; }
+.at-go svg, .at-open svg { flex: none; width: 17px; height: 17px; }
+.cr-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-8); margin-bottom: 14px; } .cr-head .cr-tabs { margin-bottom: 0; }
+.at-fold { display: contents; } .at-fold .at { flex: 1 1 100%; padding: var(--s-16); border: 1px solid var(--line); border-radius: var(--r-card); background: #fff; animation: nx-in var(--mid) cubic-bezier(.2, .8, .2, 1) both; }
+.dc-acts .at { grid-template-columns: minmax(0, 1fr); padding: var(--s-12); border: 0; border-radius: var(--r-inner); background: var(--surface); }
+@media (min-width: 821px) { .cr-head .at { grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr); } .at-fold .at-row { grid-column: 1 / -1; } }
+@media (max-width: 820px) { .cr-head .cr-tabs { flex: 1 1 100%; } .at-open { flex: 1 1 100%; } .at-go { flex: 1 1 100%; } .at .at-go .btn { flex: 1 1 0; } .dc-acts .at-open { flex: none; } }
+@media (prefers-reduced-motion: reduce) { .at-fold .at { animation: none; } }
+
 /* ---------- Controls ----------
    The only place a button, chip, tab or field gets its look (DESIGN.md, "Buttons"). Four looks, two sizes. A rule
    elsewhere may set a width or a place, never a colour, height, corner, edge or font. */

@@ -42,3 +42,11 @@ test("a send the agent couldn't finish is Tom's task: one tap opens the listing'
   assert.equal(m.tag, "Send it yourself");
   assert.deepEqual(m.quick, { label: "Open the listing's form", href: "https://b2s.example/1", outside: true });
 });
+
+test("a task he added for himself says whose it is, and never that an agent picks it up", () => {
+  assert.equal(todoMeta(ask({ title: "Visit the shop", by: "Tom", payload: { own: true } }), "/b/x").tag, "Tom's own task");
+  assert.match(todoMeta(ask({ title: "Ask for the lease", by: "Tom" }), "/b/x").tag, /the agents pick it up/);
+  // A reminder is saved in the agents' name, but it's the one who set it.
+  const at = "2027-01-02T01:00:00Z";
+  assert.equal(todoMeta(ask({ title: "Check on it", payload: { kind: "next_step", own: true, told: { outcome: "note", by: "Chen", at } } }), "/b/x").tag, "Chen's own task");
+});

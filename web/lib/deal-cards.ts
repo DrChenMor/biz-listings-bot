@@ -9,6 +9,8 @@ export type Group = "you" | "agents" | "waiting";
 export type CardFacts = {
   tasks: string[];                                             // titles of the tasks on Tom's list, first one first
   move: Pick<Move, "text" | "whose" | "until" | "late"> | null; // only when this person sees the questions
+  /** A task he gave the agents less than a day ago. After that it's his again, so none gets stuck. */
+  given?: string | null;
   enquiry: { status: string; follow_ups: number | null } | null;
   working: { agent: string; text: string; at: string } | null;  // the newest step an agent left open
   waitingOn: string | null;                                     // the tracker's: tom, broker, seller, nobody
@@ -19,6 +21,8 @@ export type CardFacts = {
   back?: string | null;
 };
 /** part: under Waiting, whether someone else has it, he put it off himself, or nothing is planned. */
+/** Whether the agents still have a task he gave them. */
+export const agentsHave = (holder: string | undefined, at: string, now: number) => holder === "agents" && now - Date.parse(at) < 24 * 3600_000;
 export type CardFace = { group: Group; who: string; live: boolean; line: string; part?: "them" | "later" | "none" };
 
 const WORKING_FOR = 45 * 60_000; // an agent's open step older than this isn't happening any more
@@ -31,6 +35,7 @@ export function cardFace(f: CardFacts, now: number): CardFace {
   if (f.tasks.length) return { group: "you", who: busy ? busy.agent : "You", live: Boolean(busy), line: f.tasks[0] };
   if (busy) return { group: "agents", who: busy.agent, live: true, line: first(busy.text) };
   if (f.enquiry?.status === "Queued") return { group: "agents", who: "Sender", live: false, line: f.enquiry.follow_ups ? `Follow-up ${f.enquiry.follow_ups} is in the queue` : "The first enquiry is in the queue" };
+  if (f.given) return { group: "agents", who: "Agents", live: false, line: f.given };
   if (f.planned) return { group: "waiting", who: `You, ${f.planned.day}`, live: false, line: f.planned.title, part: "later" };
   if (f.move) {
     if (f.move.whose === "tom" && !f.move.until) return { group: "you", who: "You", live: false, line: f.move.text };

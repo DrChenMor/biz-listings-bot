@@ -10,7 +10,8 @@ up", "meeting is Thursday"), it works out which agent can do it and hands it ove
 
 Each task is looked at once, with the cheap model; an answer that fails is tried again, three times at most (tries.py).
 A task the agents finished is closed with what they did; one waiting on Tom (an email to approve) stays open. Everything
-goes in the deal's log. Run with the reply reader. The log says only counts: the repository is public.
+goes in the deal's log. A task he added for himself is never read here (toms.py). Run with the reply reader. The log says
+only counts: the repository is public.
 """
 import logging
 from datetime import date, datetime, timedelta, timezone
@@ -18,12 +19,13 @@ from zoneinfo import ZoneInfo
 
 from .. import gemini
 from ..budget import BudgetBlocked
-from . import brain, tries
+from . import brain, toms, tries
 from .passing import says_pass
 from .followups import agent_can_send
 
 log = logging.getLogger(__name__)
 
+PER_RUN = 20
 KINDS = ("email", "read_documents", "follow_up", "enquire", "meeting_date", "none")
 
 PROMPT = """Tom buys small businesses in Western Australia. He typed a task on one deal for his agents. Pick the one
@@ -47,10 +49,17 @@ def run(db, ask=gemini.ask, now: datetime | None = None) -> dict:
     """Route Tom's new tasks. Returns how many went to each kind."""
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(days=14)).isoformat()
-    counts = {k: 0 for k in KINDS}
-    for task in db.rows("actions", status="eq.open", proposed_by="neq.Agent", created_at=f"gte.{since}", limit="20"):
+    counts, looked = {k: 0 for k in KINDS}, 0
+    for task in db.rows("actions", status="eq.open", proposed_by="neq.Agent", created_at=f"gte.{since}", order="created_at", limit="500"):
         payload = task.get("payload") or {}
-        if payload.get("helped") or payload.get("routed"):
+        if toms.own(task) or payload.get("helped") or payload.get("routed"):
+            continue
+        if looked >= PER_RUN:
+            break
+        looked += 1
+        # Read again right before: he may have done it himself, or kept it for himself, while the one before was worked on.
+        task = (db.rows("actions", id=f"eq.{task['id']}") or [task])[0]
+        if task.get("status") != "open" or toms.own(task):
             continue
         try:
             kind = route(db, task, ask, now)

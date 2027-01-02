@@ -148,7 +148,7 @@ export function nextMove(f: Facts, today: string): Move | null {
 
   // 8. A job on his list. One an email has already overtaken doesn't count.
   const theirJob = (t: Task) => ["which_deal", "calendar_add"].includes(kind(t)) || Boolean((t.payload as { routed?: unknown } | null)?.routed && !(t.payload as { why_not?: unknown }).why_not);
-  const job = open.filter((t) => !theirJob(t) && !(["inbox", "next_step", "other", ""].includes(kind(t)) && t.proposed_by === "Agent" && (lastOut?.sent_at ?? "") > (t.payload?.told?.at ?? t.created_at)))
+  const job = open.filter((t) => !theirJob(t) && !(["inbox", "next_step", "other", ""].includes(kind(t)) && t.proposed_by === "Agent" && !t.payload?.own && (lastOut?.sent_at ?? "") > (t.payload?.told?.at ?? t.created_at)))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   if (job) {
     const day = job.payload?.due_on ?? null;

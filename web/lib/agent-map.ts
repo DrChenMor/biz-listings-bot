@@ -62,7 +62,7 @@ export const EDGES: MapEdge[] = [
   { from: "Tom", to: "Reply writer", what: "your decision", route: true },
   { from: "Reply writer", to: "Tom", what: "an email for your yes", route: true },
   { from: "NDA checker", to: "Tom", what: "an unusual NDA to sign yourself" },
-  { from: "Tom", to: "Task router", what: "tasks you type on a deal" },
+  { from: "Tom", to: "Task router", what: "tasks you give to the agents" },
   { from: "Task router", to: "Reply writer", what: "an email to write" },
   { from: "Task router", to: "Document reader", what: "read the files again" },
   { from: "Task router", to: "Sender", what: "an enquiry or follow-up" },

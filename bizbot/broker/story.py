@@ -3,7 +3,7 @@ copies and signatures cut off), and the tasks open now. The deal tracker and the
 works from documents alone and misses that Tom already met the owner."""
 import re
 
-from . import happened
+from . import happened, toms
 
 STAGES = ["Shortlist", "Approached", "NDA signed", "Documents in", "First meet", "Deal analysis", "Deal bundle",
           "Pitch / offer", "Term sheet", "Due diligence", "Deal re-work", "Deal closed", "Completion"]
@@ -81,7 +81,7 @@ def tell(db, business_id: str, emails: int = 14) -> tuple[str, dict]:
         if debrief.get("still_missing"):
             lines.append("- Still missing: " + "; ".join(debrief["still_missing"][:5]))
     lines.append("Tasks open on Tom's list now:")
-    lines += [f"- id {a.get('id')}: {a.get('title')}" for a in tasks] or ["- none"]
+    lines += [f"- id {a.get('id')}: {a.get('title')}{toms.NOTE if toms.own(a) else ''}" for a in tasks] or ["- none"]
     return "\n".join(lines), {"tracking": tracking, "mail": mail, "tasks": tasks, "name": name}
 
 

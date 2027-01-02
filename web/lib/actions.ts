@@ -23,6 +23,7 @@ import { buttonTemplate, compose, freshTimes, queueDraft } from "./drafts";
 import { staleTimes } from "./meeting-times";
 import { buttonFor } from "./steps";
 import { saysPass } from "./passing";
+import { dayProblem, shortDay } from "./schedule";
 import { SIGNED_NDA } from "./nda";
 import { KEEPING } from "./said-pass";
 import { sendable } from "./pass-report";
@@ -69,20 +70,26 @@ async function moveTo(id: string, stage: string, who: string, extra: Record<stri
   await wakeAgentsNow(who, link(id)).catch(() => {});
 }
 
+/** Without this, a second save in a row goes back to the same address and the browser shows the page from before it. */
+const fresh = () => revalidatePath("/", "layout");
+
 /** Where a form came from, so a button on the Pipeline keeps the view that was open. Only pages on this site. */
 /** The address to return to after a save, marked so the page shows Saved ✓ (kept before any #part). */
 function saved(url: string): string {
+  fresh();
   const [path, hash] = url.split("#");
   return `${path}${path.includes("?") ? "&" : "?"}saved=1${hash ? `#${hash}` : ""}`;
 }
 
 /** The address to return to after Tom passes: a cheer, and the email to the broker open to send when there is one. */
 function passedTo(url: string, compose: number | null): string {
+  fresh();
   const [path, hash] = url.split("#");
   return `${path}${path.includes("?") ? "&" : "?"}cheer=${compose ? `pass&compose=${compose}` : "passed"}${hash ? `#${hash}` : ""}`;
 }
 
 function back(form: FormData, otherwise: string): string {
+  fresh();
   const to = String(form.get("back") || "");
   return to.startsWith("/") && !to.startsWith("//") ? to : otherwise;
 }
@@ -779,11 +786,17 @@ export async function saveAiPrice(form: FormData): Promise<void> {
   redirect(saved("/ai#prices"));
 }
 
-/** Something Tom or Chen wants remembered or done on a deal: it waits in the Actions box until someone marks it done. */
+/**
+ * A task Tom or Chen adds on a deal. "I'll do it" keeps it his: marked own, so no agent reads, does or closes it
+ * (bizbot/broker/toms.py). "Agents do it" goes to the task router.
+ */
 export async function askOnDeal(form: FormData): Promise<void> {
   const who = await requireUser();
   const id = String(form.get("id"));
   const text = String(form.get("text") || "").replace(/\s+/g, " ").trim().slice(0, 300);
+  const own = form.get("to") === "me";
+  const picked = String(form.get("day") || "");
+  const day = picked && !dayProblem(picked, today()) ? picked : null;
   // "Send an email to pass on this business" is his decision made: the deal moves and the email opens now, with no wait
   // for an agent (two deals sat for days as tasks).
   if (saysPass(text)) {
@@ -791,10 +804,34 @@ export async function askOnDeal(form: FormData): Promise<void> {
     if (passed.from || passed.compose) redirect(passedTo(back(form, `${link(id)}#actions`), passed.compose));
   }
   if (text) {
-    const { error } = await db().from("actions").insert({ business_id: id, kind: "ask", title: text, proposed_by: who });
+    if (own) {
+      const { error } = await db().from("actions").insert({ business_id: id, kind: "ask", title: text, proposed_by: who, payload: { own: true, ...(day ? { due_on: day } : {}) } });
+      if (error) throw new Error(error.message);
+      await note(id, who, `Added their own task: ${text}${day ? ` (${shortDay(day)})` : ""}`);
+      redirect(saved(back(form, `${link(id)}#actions`)));
+    }
+    // The agents read the day in the words.
+    const { error } = await db().from("actions").insert({ business_id: id, kind: "ask", title: day ? `${text} (${day})` : text, proposed_by: who });
     if (error) throw new Error(error.message);
     await note(id, who, `Added to the Actions box: ${text}`);
     // The task router looks at it now (bizbot/broker/router.py) and hands it to the agent that can do it, within minutes.
+    await startWorkflow("agent-replies.yml");
+  }
+  redirect(saved(back(form, `${link(id)}#actions`)));
+}
+
+/** "Let the agents do it" on a task he kept for himself: it goes to the task router like one typed for them now. */
+export async function giveToAgents(form: FormData): Promise<void> {
+  const who = await requireUser();
+  const id = String(form.get("id") || ""), action = Number(form.get("action"));
+  const { data: a } = await db().from("actions").select("title, payload").eq("id", action).eq("business_id", id).eq("status", "open").maybeSingle();
+  const payload = { ...((a?.payload ?? {}) as Record<string, unknown>) };
+  if (a && payload.own) {
+    delete payload.own;
+    // A reminder is kept in the agents' name so it shows on his list; the router reads only tasks from a person.
+    const { error } = await db().from("actions").update({ payload, proposed_by: who, key: null, created_at: new Date().toISOString() }).eq("id", action);
+    if (error) throw new Error(error.message);
+    await note(id, who, `Gave it to the agents: ${a.title}`);
     await startWorkflow("agent-replies.yml");
   }
   redirect(saved(back(form, `${link(id)}#actions`)));

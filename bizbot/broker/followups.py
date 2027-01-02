@@ -11,7 +11,7 @@ Run with the reply reader. The log says only counts: the repository is public.
 """
 from datetime import date, datetime, timedelta, timezone
 
-from . import away, forms
+from . import away, forms, toms
 
 FOLLOW_UP_DAYS = (5, 12, 20)  # the same as FOLLOW_UP_DAYS in web/lib/steps.ts
 MIN_GAP_DAYS = 4
@@ -45,6 +45,9 @@ def run(db, now: datetime | None = None) -> tuple[int, int]:
         # Tom's own note in the last few days means he's on it.
         note = _day(t.get("status_note_at")) if t.get("status_note_by") != "Agent" else None
         if note and note >= approached and (today - note).days < FOLLOW_UP_DAYS[0]:
+            continue
+        # So does a task of his own here, or one he did in the last few days (toms.py).
+        if toms.on_it(db, business_id, now, timedelta(days=FOLLOW_UP_DAYS[0])):
             continue
         sent = max((enquiry or {}).get("follow_ups") or 0, 1 if t.get("followed_up_on") else 0)
         if sent >= len(FOLLOW_UP_DAYS):

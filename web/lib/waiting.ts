@@ -31,6 +31,8 @@ export type AgentPayload = {
   links?: { url: string; purpose: string; label: string }[]; nda_url?: string; gmail_id?: string;
   /** A send Tom does by hand (send_form): the message, already cut to the site's limit. */
   message?: string; enquiry_id?: number;
+  /** He added it for himself: no agent touches it (bizbot/broker/toms.py). */
+  own?: boolean;
   /** The Perth day Tom planned it for (YYYY-MM-DD). */
   due_on?: string;
   /** What Tom said happened on it (happened.ts), and when. */

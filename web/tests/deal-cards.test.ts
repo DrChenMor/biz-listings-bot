@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type CardFacts, cardFace } from "../lib/deal-cards.ts";
+import { agentsHave, type CardFacts, cardFace } from "../lib/deal-cards.ts";
 
 const NOW = Date.parse("2026-12-29T02:00:00Z");
 const facts = (over: Partial<CardFacts> = {}): CardFacts => ({ tasks: [], move: null, enquiry: null, working: null, waitingOn: null, where: null, note: null, stage: "Approached", ...over });
@@ -8,6 +8,14 @@ const move = (over: object) => ({ text: "Meet the owner?", whose: "tom", until: 
 
 test("a task on his list puts the card with him", () => {
   assert.deepEqual(cardFace(facts({ tasks: ["Sign the NDA", "Call"], enquiry: { status: "Queued", follow_ups: 0 } }), NOW), { group: "you", who: "You", live: false, line: "Sign the NDA" });
+});
+
+test("a task he gave the agents is theirs for a day, then his again; his own always comes first", () => {
+  assert.deepEqual(cardFace(facts({ given: "Ask for the lease", move: move({}) }), NOW), { group: "agents", who: "Agents", live: false, line: "Ask for the lease" });
+  assert.equal(cardFace(facts({ given: "Ask for the lease", tasks: ["Visit the shop"] }), NOW).group, "you");
+  assert.equal(agentsHave("agents", "2026-12-29T01:00:00Z", NOW), true);
+  assert.equal(agentsHave("agents", "2026-12-28T01:00:00Z", NOW), false);
+  assert.equal(agentsHave("him", "2026-12-29T01:00:00Z", NOW), false);
 });
 
 test("someone is shown working only while a step is really open", () => {

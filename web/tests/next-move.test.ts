@@ -175,3 +175,10 @@ test("every answer leads on: a reminder or a call counts at once, before the ema
   assert.equal(move(stuck).state, "send_form");
   assert.notEqual(move({ ...stuck, note: { text: "Called them", by: "Tom", at: "2026-12-28T01:00:00Z" } }).state, "send_form");
 });
+
+test("a task he kept for himself stays his next move, whatever email went out since", () => {
+  const sent = mail({ incoming: false, sender: "Tom", sent_at: "2026-12-27T05:00:00Z" });
+  const at = { stage: "Documents in", review, mail: [sent] };
+  assert.equal(move({ ...at, tasks: [task("next_step", { title: "Check on it", payload: { kind: "next_step", own: true } as never })] }).text, "Check on it");
+  assert.notEqual(move({ ...at, tasks: [task("next_step", { title: "Check on it" })] }).text, "Check on it");
+});

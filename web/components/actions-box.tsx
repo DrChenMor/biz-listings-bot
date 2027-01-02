@@ -1,21 +1,22 @@
 import Link from "next/link";
+import { agentsHave } from "@/lib/deal-cards";
 import { onTheCard } from "@/lib/move-buttons";
 import type { DealMove } from "@/lib/next-move-load";
 import { MEET_SAYS, MoveTag, NextMove, PassButton } from "./next-move";
 import { planTask,
-  approveProposal, archiveBusiness, askOnDeal, cancelDraft, closeWaiting, decideDeal, declineProposal, draftFollowUp, pressButton, requestSigning, retryDraft, setStage,
+  approveProposal, archiveBusiness, cancelDraft, closeWaiting, decideDeal, declineProposal, draftFollowUp, giveToAgents, pressButton, requestSigning, retryDraft, setStage,
 } from "@/lib/actions";
 import { RefreshWhile } from "./refresh-while";
 import { type Business, db, link, PASSED, when } from "@/lib/db";
 import type { Composed } from "@/lib/drafts";
 import { draftLink, followUpLink } from "@/lib/mail";
 import { headline, type Waiting } from "@/lib/waiting";
+import { AddTaskFold } from "./add-task";
 import { Preview, Problem, templateName } from "./deal-buttons";
 import { Happened } from "./happened";
 import { Later } from "./later";
 import { NdaDrop } from "./nda-drop";
 import { ProposalForm } from "./proposal-form";
-import { SaveButton } from "./save-button";
 import { TodoBoard } from "./todo-board";
 import { todoItems } from "./todo-items";
 
@@ -153,6 +154,12 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
               </button>
             </form>
           ) : null}
+          {w.kind === "ask" && w.payload?.own ? (
+            <form action={giveToAgents}>
+              <input type="hidden" name="id" value={id} /><input type="hidden" name="action" value={w.action} /><input type="hidden" name="back" value={back} />
+              <button type="submit" className="qbtn">Let the agents do it</button>
+            </form>
+          ) : null}
           {inCard ? null : (
             <>
               {w.kind === "ask" && NEXT_AFTER_DONE.has(agentKind) ? <Close id={id} w={w} back={back} label="I've done it" next /> : null}
@@ -178,7 +185,7 @@ export function WaitingRow({ id, name, w, back, deal = false, business, followPr
 
 /**
  * The top of the business page: whose move it is, the one question with its buttons, any task cards on this deal, and a
- * line to tell the agents anything. When a task card already asks the question, the card is the question.
+ * line to add a task, for him or for the agents. When a task card already asks the question, the card is the question.
  */
 export async function ActionsBox({ business, name, items, deal, stage, email, review }: {
   business: Business; name: string; items: Waiting[]; deal: DealMove | null; stage: string; email: string | null; review: string | null;
@@ -187,27 +194,25 @@ export async function ActionsBox({ business, name, items, deal, stage, email, re
   const back = `${link(id)}#actions`;
   const cards = await todoItems(items.map((w) => ({ id, name, w })), { back, withDeal: false, business });
   const deciding = items.some((w) => w.kind === "ask" && w.payload?.kind === "decide");
+  const now = Date.now();
+  const theirs = cards.every((c) => agentsHave(c.meta.holder, c.ref.at, now));
   const ask = deal && !onTheCard(deal.move, items.length, deciding) ? deal : null;
   return (
     <section className="card nx-card" id="actions">
       <h2 className="nx-head">{ask ? "Next move" : items.length ? "Next move" : stage === PASSED ? "Passed" : "Nothing for you right now"}
-        {ask ? <MoveTag move={ask.move} /> : items.length ? <span className="nx-tag you">Your move</span> : null}</h2>
+        {ask ? <MoveTag move={ask.move} /> : items.length ? theirs ? <span className="nx-tag wait">Agents on it</span> : <span className="nx-tag you">Your move</span> : null}</h2>
       {ask ? <NextMove deal={ask} email={email} review={ask.move.state === "review" || ask.move.state === "after_meeting" ? review : null} /> : null}
       {items.length ? <TodoBoard items={cards} showFilters={false} empty="All done here." /> : null}
       {!ask && stage !== PASSED && !deciding && !items.some((w) => w.kind === "proposal") ? <PassButton id={id} back={back} /> : null}
       {!ask && !items.length ? <p className="nx-why">{stage === PASSED ? <>You passed on this one. To bring it back, <a href="#stage">change its stage</a>.</> : `It's at ${stage}. Replies, documents and the agents' questions show up here.`}</p> : null}
-      {stage !== PASSED ? (
-        <div className="dc-acts">
+      <div className="dc-acts">
+        {stage !== PASSED ? <>
           <Happened id={id} task={ask && !items.length ? { key: `move:${ask.move.state}`, title: ask.move.text } : null} label="Add an update" />
           {ask && !items.length && ask.move.whose === "tom" && !ask.move.until ? <Later task={{ id, key: `move:${ask.move.state}`, title: ask.move.text }} />
             : <Later task={{ id, key: "check", title: `Check on ${name}`.slice(0, 200) }} label="Remind me" />}
-        </div>
-      ) : null}
-      <form action={askOnDeal} className="nx-tell">
-        <input type="hidden" name="id" value={id} /><input type="hidden" name="back" value={back} />
-        <input className="input" name="text" maxLength={300} placeholder="Tell the agents anything…" aria-label="Tell the agents what to do on this deal" />
-        <SaveButton className="btn">Send</SaveButton>
-      </form>
+        </> : null}
+        <AddTaskFold id={id} back={back} />
+      </div>
     </section>
   );
 }

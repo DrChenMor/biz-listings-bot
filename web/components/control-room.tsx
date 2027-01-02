@@ -4,6 +4,7 @@ import { CalendarDays, Layers, LayoutGrid, ListTodo } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Entry } from "@/lib/schedule";
+import { AddTaskFold } from "./add-task";
 import { CalendarBoard, WeekAhead } from "./calendar-board";
 import { type DealCard, DealCards } from "./deal-cards";
 import { planFor, usePlanned } from "./later";
@@ -53,6 +54,7 @@ export function ControlRoom({ cards, entries: given, rows, today, beat }: { card
   }, [given]);
 
   const entries = useMemo(() => given.map((e) => (moved.has(e.uid) ? { ...e, day: moved.get(e.uid)! } : e)), [given, moved]);
+  const businesses = useMemo(() => rows.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)), [rows]);
   const tray = entries.filter((e) => !e.day);
   const shownCards = cards.filter((c) => c.more || !c.task || !((moved.get(uidOf(c.task)) ?? "") > today));
 
@@ -65,8 +67,11 @@ export function ControlRoom({ cards, entries: given, rows, today, beat }: { card
   const all = view === "all";
   return (
     <div className={`cr cr-${view}`} id="control-room">
+      <div className="cr-head">
       <div className="cr-tabs seg" role="group" aria-label="What to show">
         {VIEWS.map(({ key, label, icon: Icon }) => <button key={key} type="button" aria-pressed={view === key} onClick={() => pick(key)}><Icon aria-hidden="true" /><span>{label}</span></button>)}
+      </div>
+      <AddTaskFold businesses={businesses} />
       </div>
       <div className="cr-grid">
         {all || view === "tasks" ? (

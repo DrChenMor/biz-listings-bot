@@ -12,7 +12,7 @@ The log says only counts: the repository is public.
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from .. import gemini
@@ -41,6 +41,9 @@ It can hold several things: one part each.
  "deal_task": something for the agents to do on one or more deals ("pass on the bakery", "ask the gym's broker for the lease",
    "read the florist's files again", "follow up with everyone who hasn't answered"). Give the deals' numbers, and the job in
    his words but so it makes sense on one deal by itself ("Pass on this business", "Follow up with the broker").
+ "own_task": something he wants on his own list, to do himself ("remind me to call Jo", "put visit the gym on my list", "I'll
+   ring them on Friday"). Give the deals' numbers, the job in "task", and the day in "day" if he names one. The agents
+   never touch it, so use it only when he says it's for him.
  "yes" / "no": he answers the question you asked him in your last message.
  "unclear": you can't tell which deal or what he wants, and guessing could do the wrong thing. Ask one short question,
    naming the deals it could be.
@@ -49,7 +52,8 @@ or your last messages clearly mean another. Put its number in "look" or "deals",
 Never turn a question into a job, or a job into a rule.
 Today is {today}.
 Answer with JSON only: {{"parts": [{{"kind": one of the kinds, "question": for a question, "look": deal numbers,
- "rule": for a rule, "deals": deal numbers for a deal_task, "task": for a deal_task, "ask": for unclear}}]}}"""
+ "rule": for a rule, "deals": deal numbers for a deal_task or own_task, "task": for a deal_task or own_task,
+ "day": "YYYY-MM-DD" for an own_task with a day, else null, "ask": for unclear}}]}}"""
 
 ANSWER = ABOUT + """
 Answer the question from the facts below only: the list of the desk, and the full files of the deals opened for you.
@@ -103,6 +107,12 @@ def reply(db, item: dict, asks: list[dict], listing: str, order: list[str], ask,
             else:
                 tasks += _hand_over(db, [order[n - 1] for n in on], job, item)
                 said.append(f"Handed to the agents on {_and([f'**{names[n]}**' for n in on])}: {job}. Any email waits for your yes.")
+            deals += [order[n - 1] for n in on]
+        elif kind == "own_task" and (on := _numbers(part.get("deals") or [part.get("deal")], order)[:ASK_FIRST_OVER]):
+            job = gemini.no_dashes(str(part.get("task") or item["text"]))[:300]
+            day = _day(part.get("day"), now)
+            tasks += _hand_over(db, [order[n - 1] for n in on], job, item, {"own": True, **({"due_on": day.isoformat()} if day else {})})
+            said.append(f"On your own list for {_and([f'**{names[n]}**' for n in on])}{f', for {day:%a} {day.day} {day:%b}' if day else ''}: {job}. The agents leave it alone.")
             deals += [order[n - 1] for n in on]
         elif kind in ("yes", "no") and (waiting := _confirm(before, now)):
             if kind == "yes":
@@ -184,9 +194,19 @@ def _review(db, business_id: str) -> str:
     return f"The analyst's review of the documents: {said[:3000]}"
 
 
-def _hand_over(db, businesses: list[str], job: str, item: dict) -> list[str]:
+def _day(value, now: datetime) -> date | None:
+    """The day he named, when it's a real one from today on."""
+    try:
+        day = date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+    return day if day >= now.astimezone(ZoneInfo("Australia/Perth")).date() else None
+
+
+def _hand_over(db, businesses: list[str], job: str, item: dict, payload: dict | None = None) -> list[str]:
+    """A task for the agents, or with the "own" mark one he keeps for himself (toms.py)."""
     for business_id in businesses:
-        db.add("actions", {"business_id": business_id, "kind": "ask", "title": job, "proposed_by": item.get("by") or "Tom", "status": "open"})
+        db.add("actions", {"business_id": business_id, "kind": "ask", "title": job, "proposed_by": item.get("by") or "Tom", "status": "open", "payload": payload or {}})
         db.log(business_id, f"From your dashboard: {job}", agent=AGENT)
     return list(businesses)
 
