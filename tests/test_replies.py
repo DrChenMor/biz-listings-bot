@@ -81,7 +81,7 @@ def desk(stage="Approached", style="Short and warm. Sign off Cheers,"):
     return db
 
 
-def mail(db, gmail_id="m1", sender="Jo Broker <jo@brokers.example>", at="2026-12-11T01:00:00Z", **over):
+def mail(db, gmail_id="m1", sender="Jo Brooks <jo@brokers.example>", at="2026-12-11T01:00:00Z", **over):
     row = {"gmail_id": gmail_id, "business_id": "bsale:1", "incoming": True, "sent_at": at, "sender": sender, "subject": "Re: Your enquiry",
            "body": "Thanks Tom, please sign the attached NDA.", "attachments": ["NDA.pdf"], "thread_id": "t1", **over}
     db.tables["mail"].append(row)

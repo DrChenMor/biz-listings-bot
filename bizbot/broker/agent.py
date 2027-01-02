@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from . import AgentError, buyer as buyers, forms, story
+from . import AgentError, buyer as buyers, forms, story, toms
 from .buyer import Buyer
 from .. import gemini
 from ..budget import Budget
@@ -192,6 +192,10 @@ def _free_to_send(db: Database, e: dict, buyer: Buyer) -> list[dict]:
                         "links": [{"url": business.get("url"), "purpose": "form", "label": "The listing"}]},
         }, "business_id,key")
         db.log(e["business_id"], f"Waiting for Tom to read the {which} before it goes", agent="Sender")
+    elif task.get("status") != "open" and not toms.decided(task):
+        # An agent closed it (the tracker thought it was old): that's neither his yes nor his no, so it asks again.
+        db.patch("actions", {"id": f"eq.{task['id']}"}, {"status": "open", "decided_by": None, "decided_at": None})
+        db.log(e["business_id"], "Put it back on your list: only your own yes sends it", agent="Sender")
     elif task.get("status") in ("done", "approved"):
         e["approved_message"] = (task.get("payload") or {}).get("message")
         return [e]

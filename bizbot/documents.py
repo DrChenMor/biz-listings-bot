@@ -22,7 +22,7 @@ import re
 import zipfile
 from datetime import datetime, timezone
 
-from . import gemini
+from . import figures, gemini
 from .broker import AgentError, analyst, brain
 from .budget import BudgetBlocked
 
@@ -198,7 +198,7 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
     if failed.get("files") and sorted(failed["files"]) == stamp and not force:
         return False
 
-    files, texts, tokens, left_out, used = [], [], 0, list(skipped), 0
+    files, texts, tokens, left_out, used, read = [], [], 0, list(skipped), 0, []
     for f in chosen:
         as_text = False
         try:
@@ -222,6 +222,7 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
             left_out.append(f"{f['name']} (read its words only: too big to send with its pictures)")
         tokens += cost
         used += 1
+        read.append(written_in(f["name"], kind, content))
         if kind == "text":
             texts.append(f"=== File: {f['name']} ===\n{content}")
         else:
@@ -244,7 +245,8 @@ def read_deal(db, drive, tracking: dict, ask, now: datetime, force: bool = False
         # Paid for and failed: remember these files, so the next runs don't pay again. The button tries again.
         db.save("read_failures", {"business_id": business_id, "files": stamp, "error": str(e)[:300], "at": now.isoformat()}, "business_id")
         raise
-    summary = tidy(summary, left_out)
+    # The listing's own asking price was in the question, so the reader may give it back.
+    summary = figures.check(tidy(summary, left_out), [*read, figures.File("The listing", str(business.get("price_text") or ""))], money)
     filled = fill(db, tracking, summary["facts"])
 
     enquiry = (db.rows("enquiries", business_id=f"eq.{business_id}") or [None])[0]
@@ -342,6 +344,13 @@ def load(drive, f: dict) -> tuple[str, bytes | str, int]:
     if mime == DOCX or name.endswith(".docx"):
         return _text(_word(data))
     return _text(data.decode("utf-8", "replace"))
+
+
+def written_in(name: str, kind: str, content: bytes | str) -> figures.File:
+    """What code can read in a file that went to Gemini, to hold the figures against (figures.py)."""
+    if kind == "text":
+        return figures.File(name, content)
+    return figures.pdf(name, content) if kind == "application/pdf" else figures.File(name, "", True)
 
 
 def shrink_pdf(data: bytes, target: int) -> bytes:

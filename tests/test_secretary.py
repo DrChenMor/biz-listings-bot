@@ -7,7 +7,7 @@ from test_replies import desk
 NOW = datetime(2026, 12, 16, 2, 0, tzinfo=timezone.utc)
 
 
-def email(db, gid="m1", checked="this", sender="Jo Broker <jo@brokers.example>", saved="2026-12-16T01:00:00Z", **over):
+def email(db, gid="m1", checked="this", sender="Jo Brooks <jo@brokers.example>", saved="2026-12-16T01:00:00Z", **over):
     db.tables["mail"].append({"gmail_id": gid, "business_id": "bsale:1", "incoming": True, "sent_at": saved, "saved_at": saved,
                               "sender": sender, "subject": "Re: Your enquiry", "body": "Hi Tom, the IM is attached.",
                               "attachments": ["IM.pdf"], "thread_id": "t1", "checked": checked, "plan": None, **over})

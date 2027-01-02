@@ -43,6 +43,14 @@ test("firstName takes the first word of a name, drops titles, and falls back to 
   assert.equal(firstName("  "), "there");
   assert.equal(firstName(null), "there");
   assert.equal(firstName("sales@broker.com.au"), "there");
+  assert.equal(firstName("Jo Lane - Sunny Business Brokers"), "Jo");
+  assert.equal(firstName("Jo Lane / Sunny Business Sales & Valuations"), "Jo");
+  for (const inbox of ["Sunny Enquiry", "The Sunny Team", "Sunny Business Sales Admin"]) assert.equal(firstName(inbox), "there", inbox);
+});
+
+test("with no name to use, the greeting is just Hi", () => {
+  assert.equal(fill("Hi {{first_name}},\n\nThanks.", { first_name: firstName("Sunny Enquiry") }).text, "Hi,\n\nThanks.");
+  assert.equal(fill("Hi {{first_name}},\n\nThanks.", { first_name: firstName("Jo Lane") }).text, "Hi Jo,\n\nThanks.");
 });
 
 test("replySubject adds one Re: and keeps the rest", () => {

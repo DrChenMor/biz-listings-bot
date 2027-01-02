@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from .. import gemini
 from ..budget import BudgetBlocked
-from . import brain, story
+from . import brain, claims, story
 from .replies import AUTOMATIC, mail_story, mail_title
 
 log = logging.getLogger(__name__)
@@ -131,7 +131,7 @@ def plan(db, mail: dict, tracking: dict, settings: dict, rules: str, ask, at: da
               + f"\nWhat Tom and Chen did on the desk since the email came: {'; '.join(done) or 'nothing yet'}"
               + (f"\nThe reply reader's read: {read.get('kind')}: {read.get('summary')}" if read else "")
               + f"\n\nThe email\nFrom: {mail.get('sender')}\nSubject: {mail.get('subject')}\nAttachments: {files}\n\n"
-              + (mail.get("body") or "")[:3500])
+              + (mail.get("body") or "")[:3500] + claims.note(mail))
     answer = ask(db, AGENT, gemini.WRITE, prompt, max_output=500, thinking="low", business_id=business_id)
     out = {
         "about": gemini.no_dashes(str(answer.get("about") or ""))[:120],
@@ -139,8 +139,13 @@ def plan(db, mail: dict, tracking: dict, settings: dict, rules: str, ask, at: da
         "needs_tom": bool(answer.get("needs_tom")),
         "why": gemini.no_dashes(str(answer.get("why") or ""))[:160],
         "note": no_claims(gemini.no_dashes(str(answer.get("note") or "")))[:400],
-        "deal_note": gemini.no_dashes(str(answer.get("deal_note") or ""))[:120],
+        "deal_note": re.sub(r"\b(?:saved|filed|uploaded|added) (to|in|into)\b", r"saving \1", gemini.no_dashes(str(answer.get("deal_note") or "")), flags=re.I)[:120],
     }
+    if claims.said(mail.get("body")):
+        # The sender says Tom approved something: he looks at it himself, and nobody writes it down as his yes.
+        own = claims.without(out["note"]) if out["needs_tom"] else ""  # "nothing to do here" would be wrong now
+        out["needs_tom"], out["deal_note"] = True, claims.without(out["deal_note"])
+        out["note"] = f"{own} {claims.ASK_TOM}".strip()[:400]
     _save(db, mail, out)
     now = at.isoformat()
     # The note on the deal card, unless this email is filed under several deals of the broker's (it may not be this one's).

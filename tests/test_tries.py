@@ -75,7 +75,7 @@ def test_after_three_bad_answers_it_stops_and_asks_tom():
         replies.run(db, ask)
     assert ask.calls.count("Reply writer") == 3 and kept(db) == {}
     asked = [a for a in db.tables["actions"] if a["key"] == "inbox:m1"]
-    assert len(asked) == 1 and "Jo Broker" in asked[0]["title"] and asked[0]["payload"]["gmail_id"] == "m1"
+    assert len(asked) == 1 and "Jo Brooks" in asked[0]["title"] and asked[0]["payload"]["gmail_id"] == "m1"
     assert db.tables["activity"][-1]["state"] == "stuck"
 
 

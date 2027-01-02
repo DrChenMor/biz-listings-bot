@@ -81,7 +81,12 @@ def test_bonza_enquiries_wait_for_tom_to_read_them_and_go_unchanged():
     assert task["title"] == "Read the first enquiry to Bonza Business Brokers before it goes" and task["payload"]["message"]
     assert agent.held_for_tom(db, [bonza], _buyer()) == [], "still waiting, one task"
     assert len([a for a in db.tables["actions"] if a["key"].startswith("read_send:")]) == 1
-    task["status"] = "done"
+    # Only his own tick is a yes: an agent that closes the task (the tracker thought it was old) sends nothing.
+    for closed in ("done", "skipped"):
+        task.update(status=closed, decided_by="Agent")
+        assert agent.held_for_tom(db, [bonza], _buyer()) == [] and bonza["status"] == "Queued"
+        assert task["status"] == "open" and task["decided_by"] is None, "back on his list"
+    task.update(status="done", decided_by="Tom")
     assert agent.held_for_tom(db, [bonza], _buyer())[0]["approved_message"] == task["payload"]["message"]
     task["status"] = "skipped"
     agent.held_for_tom(db, [bonza], _buyer())

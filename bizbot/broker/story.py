@@ -3,7 +3,7 @@ copies and signatures cut off), and the tasks open now. The deal tracker and the
 works from documents alone and misses that Tom already met the owner."""
 import re
 
-from . import happened, toms
+from . import claims, happened, toms
 
 STAGES = ["Shortlist", "Approached", "NDA signed", "Documents in", "First meet", "Deal analysis", "Deal bundle",
           "Pitch / offer", "Term sheet", "Due diligence", "Deal re-work", "Deal closed", "Completion"]
@@ -70,7 +70,7 @@ def tell(db, business_id: str, emails: int = 14) -> tuple[str, dict]:
         notice = m.get("checked") == "none"
         way = "NOTICE (automatic) from " + who if notice else "IN from " + who if m.get("incoming") else "OUT"
         lines.append(f"- {str(m.get('sent_at') or '')[:16].replace('T', ' ')} {way}{shared}: "
-                     f"{m.get('subject') or ''} | {clean(m.get('body') or '', 200 if notice else 700)}")
+                     f"{m.get('subject') or ''} | {clean(m.get('body') or '', 200 if notice else 700)}{claims.note(m)}")
     if not mail:
         lines.append("- none yet")
     debrief = (db.rows("debriefs", business_id=f"eq.{business_id}") or [{}])[0].get("summary")

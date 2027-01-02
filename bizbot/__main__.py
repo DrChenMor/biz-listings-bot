@@ -11,6 +11,7 @@
   python -m bizbot names    suggest real business names from the pipeline's Drive folders (ABNs and file names)
   python -m bizbot agent-send    the broker agent sends the enquiries queued in the app, in a visible browser window
   python -m bizbot agent-inbox   the broker agent reads replies, returns plain NDAs and evaluates documents
+  python -m bizbot exam          real moments from the desk, done again by each agent and marked (the questions are private)
   python -m bizbot flipbooks     FlipHTML5 reports pasted on the website -> PDFs in the businesses' Drive folders
 
 Most take [--store sheet|local] [--limit N] [--jitter]. For seek, --limit is result pages per search.
@@ -64,6 +65,10 @@ def main() -> int:
     commands.add_parser("agent-inbox", help="The broker agent reads replies, returns plain NDAs and evaluates documents")
     commands.add_parser("agent-replies", help="Reads brokers' replies to the agent's enquiries and drafts Tom's answers (Gemini)")
     commands.add_parser("read-docs", help="Gemini reads the documents in pipeline deals' Drive folders and writes Tom a summary")
+    exam_cmd = commands.add_parser("exam", help="Real moments from the desk, done again by each agent and marked (questions are on this computer only)")
+    exam_cmd.add_argument("agent", nargs="?", help="one agent only: reader, sorter, tracker, router, writer or margaret")
+    exam_cmd.add_argument("--times", type=int, default=3, help="how many times each question is asked")
+    exam_cmd.add_argument("--keep", action="store_true", help="keep this result as the one to beat")
     sign_cmd = commands.add_parser("agent-sign", help="Completes the broker confidentiality forms Tom asked the agent to sign")
     sign_cmd.add_argument("--check", action="store_true", help="Only say whether any form is waiting (exit 0 if so)")
     commands.add_parser("flipbooks", help="FlipHTML5 reports pasted on the website -> PDFs in the businesses' Drive folders")
@@ -97,6 +102,11 @@ def main() -> int:
         return agent_replies()
     if args.command == "read-docs":
         return read_documents()
+    if args.command == "exam":
+        from . import exam
+        if args.agent and args.agent not in exam.AGENTS:
+            parser.error(f"unknown agent {args.agent}; choose from {', '.join(exam.AGENTS)}")
+        return exam.main(args.agent, max(1, args.times), args.keep)
     if args.command == "agent-sign":
         return agent_sign(args.check)
     if args.command == "flipbooks":

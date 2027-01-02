@@ -19,6 +19,11 @@ def own(task: dict) -> bool:
     return (task.get("payload") or {}).get("own") is True
 
 
+def decided(task: dict) -> bool:
+    """He answered it himself, signed in on the desk. An agent that closes a task never answers it for him."""
+    return task.get("decided_by") in PEOPLE
+
+
 def his(task: dict) -> bool:
     """He added it, for himself or for the agents."""
     return own(task) or task.get("proposed_by") in PEOPLE

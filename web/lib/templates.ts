@@ -7,7 +7,7 @@
 export type Template = { name: string; when: string; subject: string; body: string };
 
 export const VARIABLES: { key: string; label: string; means: string }[] = [
-  { key: "first_name", label: "First name", means: "The first name of the person it goes to, or \"there\" if we don't know it" },
+  { key: "first_name", label: "First name", means: "The first name of the person it goes to. With no name to use, the email just says \"Hi,\"" },
   { key: "business", label: "Business", means: "The business's name on the website" },
   { key: "listing_name", label: "Listing name", means: "The business as the listing names it" },
   { key: "listing_link", label: "Listing link", means: "The listing's web address" },
@@ -168,7 +168,7 @@ export function fill(text: string, vars: Record<string, string | null | undefine
     if (!missing.includes(key)) missing.push(key);
     return whole;
   });
-  return { text: out, missing };
+  return { text: out.replace(/^(\s*Hi) there,/, "$1,"), missing };  // no name to use: "Hi,", the way Tom writes it
 }
 
 /** Placeholders that aren't variables, usually typos, so a template isn't saved with one. */
@@ -183,9 +183,15 @@ export function blanks(text: string): string[] {
 
 const TITLES = /^(mr|mrs|ms|miss|dr|prof)\.?$/i;
 
-/** "Sam" from "Sam O'Brien", "Jane" from "Dr Jane Lee", and "there" when there's no name to use. */
+const COMPANY = /\b(business\w*|brokers?|brokerage|sales|team|enquir(y|ies)|admin|info|group|office|hq|support|notifications?|general|family|accounts|network|realty|pty|ltd)\b/i;
+
+/** "Sam" from "Sam O'Brien", "Jane" from "Dr Jane Lee", "Jo" from "Jo Lane - Sunny Brokers", and "there" when there's
+ * no name to use, such as a company's inbox ("Sunny Enquiry"). fill() turns "Hi there," into Tom's "Hi,". The writer has the
+ * same rule (first_name in bizbot/broker/replies.py). */
 export function firstName(name: string | null | undefined): string {
-  const words = (name ?? "").trim().split(/\s+/).filter((w) => w && !TITLES.test(w));
+  const person = (name ?? "").trim().split(/\s[-|/]\s|\s(?:from|via)\s|,/)[0];
+  if (COMPANY.test(person)) return "there";
+  const words = person.trim().split(/\s+/).filter((w) => w && !TITLES.test(w));
   const first = words[0] ?? "";
   if (!first || first.includes("@") || !/[a-z]/i.test(first)) return "there";
   return first[0].toUpperCase() + first.slice(1);
