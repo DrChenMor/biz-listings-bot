@@ -322,7 +322,7 @@ def agent_replies() -> int:
             ("Margaret", lambda: f"planned {secretary.run(db)} new emails."),
             ("Deal analyst", lambda: f"wrote the questions for {analyst.catch_up(db)} brokers who want them before a meeting."),
             ("Reply writer", lambda: f"proposed {replies.after_done(db)} next steps after Tom's done tasks."),
-            ("Maia", lambda: "replaced {replaced} repeated tasks, asked for {passes} pass emails, put {next_steps} next steps on Tom's list, added {contacts} brokers from the ads to the contacts and answered {answered} of his questions.".format(**manager.run(db))),
+            ("Maia", lambda: "replaced {replaced} repeated tasks, asked for {passes} pass emails, put {next_steps} next steps on Tom's list, added {contacts} brokers from the ads to the contacts, asked him {wording} questions about his wording and answered {answered} of his questions.".format(**manager.run(db))),
             ("Task router", lambda: routed_words(router.run(db))),
             ("Follow-ups", lambda: f"held: {held}." if held else "queued {} follow-up enquiries; {} deals with no reply after all the follow-ups went to Tom.".format(*followups.run(db))),
             ("Starter", lambda: f"held: {held}." if held else "started {} Interested businesses with an enquiry; asked Tom to enquire on {} the agent can't.".format(*starter.run(db))),

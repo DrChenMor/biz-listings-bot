@@ -79,7 +79,7 @@ export const EDGES: MapEdge[] = [
   { from: "Coach", to: "Tom", what: "rules to approve" },
   { from: "Tom", to: "Maia", what: "questions, orders, jobs for the agents" },
   { from: "Maia", to: "Task router", what: "a job for an agent on a deal" },
-  { from: "Maia", to: "Tom", what: "answers, and your next step on your list" },
+  { from: "Maia", to: "Tom", what: "answers, your next step on your list, and questions in a pop-up" },
 ];
 
 /** Who hands work to this agent, and whom it hands work to. */

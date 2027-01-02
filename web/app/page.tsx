@@ -23,6 +23,7 @@ import { dealCards } from "@/lib/deal-cards-load";
 import { dailyReview, doneToday, todoItems } from "@/components/todo-items";
 import { AgentStrip } from "@/components/agent-strip";
 import { AwayBox } from "@/components/away-box";
+import { MaiaQuestion } from "@/components/maia-question";
 import { Bot, Store, Workflow } from "lucide-react";
 import { Suspense } from "react";
 
@@ -116,6 +117,7 @@ export default async function Dashboard() {
         </Fold>
       </div>
       <Suspense fallback={null}><AwayBox /></Suspense>
+      <Suspense fallback={null}><MaiaQuestion user={user} /></Suspense>
     </Shell>
   );
 }

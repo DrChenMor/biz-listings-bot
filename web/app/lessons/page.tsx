@@ -16,9 +16,10 @@ const AGENTS: [string, string][] = [["all", "Every agent"], ["Mail sorter", "Mai
   ["Reply writer", "Reply writer"], ["NDA check", "NDA checker"], ["Document reader", "Document reader"], ["Deal analyst", "Deal analyst"],
   ["Deal tracker", "Deal tracker"], ["Meeting analyst", "After-meeting agent"]];
 const AGENT_NAME = Object.fromEntries(AGENTS);
-const WHO_LEARNS: Record<string, string> = { reply: "Reply writer", continue: "Deal analyst" };
+const WHO_LEARNS: Record<string, string> = { reply: "Reply writer", continue: "Deal analyst", wording: "Reply writer" };
 const ANSWER: Record<string, Record<string, string>> = {
   reply: { yes: "You said yes to its email", no: "You said no to its email", changed: "You changed its email before sending" },
+  wording: { yes: "You said leave it out", no: "You said keep it" },
   continue: { yes: "You went ahead", no: "You passed", more: "You asked for more first" },
 };
 const when = (at: string) => new Date(at).toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: "Australia/Perth" });

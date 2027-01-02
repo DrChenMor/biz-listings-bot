@@ -6,6 +6,8 @@ It reads the database and changes only tasks. No AI for its checks; only a desk-
   Tom's changes          Tom moved a deal to Passed: the pass email is written for his yes (decided means an email)
   Tom's next step        the tracker says a deal waits on Tom, but nothing is on his list: it puts it there,
                          unless he just did something on the deal and nobody has written since (toms.py)
+  Tom's wording          he keeps taking the same words out of emails: it asks him, in a pop-up, about the emails
+                         that still have them (wording.py)
   desk-wide asks         what Tom types in "Tell the agents" on Today: a question about the desk (answered from the
                          database), a standing order (it becomes a rule every agent reads), or a task for one deal
                          (handed to the task router)
@@ -20,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 from .. import gemini, phone
 from ..budget import BudgetBlocked
-from . import happened, toms
+from . import happened, toms, wording
 
 log = logging.getLogger(__name__)
 
@@ -32,7 +34,7 @@ PASS_KEY = "pass_email"
 def run(db, ask=gemini.ask, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     counts = {"replaced": one_ask_per_question(db, now), "passes": after_toms_changes(db, now),
-              "next_steps": toms_next_steps(db, now), "contacts": contacts_from_ads(db), "answered": 0}
+              "next_steps": toms_next_steps(db, now), "contacts": contacts_from_ads(db), "wording": wording.notice(db, now), "answered": 0}
     try:
         counts["answered"] = desk_asks(db, ask, now)
     except BudgetBlocked:
