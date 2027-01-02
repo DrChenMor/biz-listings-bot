@@ -9,6 +9,9 @@ Bonza you're interested and ask for a meeting?"), and goes only when he says yes
 (agent_lessons) and read before the next proposal, so the agent learns what he likes. When Tom marks one of his own
 tasks done (an NDA signed), after_done() proposes the next step at once.
 
+A failure halfway never loses an email: what the reader found is kept until every step is finished, and the next run
+carries on from there (tries.py). After three bad answers it stops and Tom gets a task.
+
 Run by GitHub every 30 minutes. Its log says only how many replies it read: the repository is public.
 """
 import json
@@ -18,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .. import gemini
-from . import analyst, brain, story
+from . import analyst, brain, story, tries
 from .story import stage_index as story_stage
 from ..budget import BudgetBlocked
 
@@ -102,31 +105,106 @@ def adopt(db, now: datetime | None = None) -> int:
     return taken
 
 
-def run(db, ask=gemini.ask) -> int:
-    """Read every new reply to a sent enquiry. Returns how many it read."""
+def run(db, ask=gemini.ask, now: datetime | None = None) -> int:
+    """Read every new reply to a sent enquiry, after finishing the ones an earlier run couldn't. Returns how many."""
+    now = now or datetime.now(timezone.utc)
     settings = {r["key"]: r["value"] for r in db.rows("settings", key="in.(agent_style,agent_signature,booking_link)")}
     adopt(db)
+    kept = tries.load(db)
     handled = 0
-    for enquiry in db.rows("enquiries", sent_at="not.is.null", status="not.in.(Closed,Evaluated)", order="sent_at"):
-        seen = {r["message_id"] for r in db.rows("agent_emails", select="message_id", enquiry_id=f"eq.{enquiry['id']}")}
-        replies = db.rows("mail", business_id=f"eq.{enquiry['business_id']}", incoming="eq.true",
-                          sent_at=f"gte.{enquiry['sent_at']}", order="sent_at")
-        for mail in replies:
-            # The mail sorter found it's about another business (or none): nothing to do for this deal.
-            if mail["gmail_id"] in seen or AUTOMATIC.search(mail.get("sender") or "") or mail.get("checked") in ("other", "none"):
-                continue
-            try:
-                handle(db, enquiry, mail, settings, ask)
-            except BudgetBlocked:
-                log.info("The AI budget said no, so the reader stopped. It tries again next run.")
-                return handled
-            except Exception as e:  # one odd email mustn't stop every other reply from being read
-                log.info("A reply couldn't be read: %s", type(e).__name__)
-                db.log(enquiry["business_id"], "Couldn't read this email. It tries again on the next run.", agent="Reply reader",
-                       story=mail_story(mail), title=mail_title(mail), state="stuck")
-                continue
-            handled += 1
+    try:
+        for key in [k for k, work in kept.items() if work.get("reading")]:
+            handled += again(db, kept, key, settings, ask, now)
+        for enquiry in db.rows("enquiries", sent_at="not.is.null", status="not.in.(Closed,Evaluated)", order="sent_at"):
+            seen = {r["message_id"] for r in db.rows("agent_emails", select="message_id", enquiry_id=f"eq.{enquiry['id']}")}
+            replies = db.rows("mail", business_id=f"eq.{enquiry['business_id']}", incoming="eq.true",
+                              sent_at=f"gte.{enquiry['sent_at']}", order="sent_at")
+            for mail in replies:
+                # The mail sorter found it's about another business (or none): nothing to do for this deal.
+                if mail["gmail_id"] in seen or AUTOMATIC.search(mail.get("sender") or "") or mail.get("checked") in ("other", "none"):
+                    continue
+                key = f"{mail['gmail_id']}|{enquiry['business_id']}"
+                if (kept.get(key) or {}).get("reading"):
+                    continue  # read already; again() finishes it
+                handled += attempt(db, kept, key, enquiry, mail, settings, ask, now)
+    except BudgetBlocked:
+        log.info("The AI budget said no, so the reader stopped. It tries again next run.")
+    old = [k for k, work in kept.items() if not work.get("reading") and (work.get("since") or "") < (now - tries.FORGET).isoformat()]
+    if old:
+        for key in old:
+            del kept[key]
+        tries.save(db, kept)
     return handled
+
+
+def attempt(db, kept: dict, key: str, enquiry: dict, mail: dict, settings: dict, ask, now: datetime) -> bool:
+    """Read one email and do everything that follows from it, or keep what is left for the next run. True when finished."""
+    work = kept.setdefault(key, {"since": now.isoformat()})
+    work["enquiry"] = enquiry["id"]
+    second_try = bool(work.get("reading"))
+    try:
+        if not second_try:
+            work["reading"] = read(db, enquiry, mail, ask)
+            tries.save(db, kept)  # before anything follows from it: a run that is cut off loses nothing
+        finish(db, enquiry, mail, work, settings, ask, second_try)
+    except BudgetBlocked:
+        if not work.get("reading") and "failing_since" not in work:
+            del kept[key]  # not read yet: the next run finds it by itself
+        tries.save(db, kept)
+        raise
+    except Exception as e:  # one odd email mustn't stop every other reply from being read
+        log.info("A reply couldn't be finished: %s", type(e).__name__)
+        first = "failing_since" not in work
+        if tries.count(work, e, now):
+            give_up(db, enquiry, mail, work)
+            del kept[key]
+        elif first or not tries.outage(e):  # a long outage is said once, not every half hour
+            what = "finish this email" if work.get("reading") else "read this email"
+            db.log(enquiry["business_id"], f"Couldn't {what}. It tries again on the next run.", agent="Reply reader",
+                   story=mail_story(mail), title=mail_title(mail), state="working")
+        tries.save(db, kept)
+        return False
+    del kept[key]
+    tries.save(db, kept)
+    return True
+
+
+def again(db, kept: dict, key: str, settings: dict, ask, now: datetime) -> bool:
+    """Carry on with an email an earlier run read but couldn't finish, unless something has settled it since."""
+    gmail_id, _, business_id = key.partition("|")
+    work = kept[key]
+    mail = (db.rows("mail", gmail_id=f"eq.{gmail_id}", business_id=f"eq.{business_id}") or [None])[0]
+    # Its own enquiry, whatever its status: a "sold" reply closes the enquiry before Tom has his task.
+    enquiry = (db.rows("enquiries", id=f"eq.{work.get('enquiry')}") or [None])[0]
+    tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
+    passed = tracking.get("archived_at") or (tracking.get("stage") == "Passed" and work.get("stage") != "Passed")
+    if not mail or not enquiry or mail.get("checked") in ("other", "none") or passed:
+        del kept[key]  # moved to another deal, or Tom is done with this one
+        tries.save(db, kept)
+        return False
+    return attempt(db, kept, key, enquiry, mail, settings, ask, now)
+
+
+def give_up(db, enquiry: dict, mail: dict, work: dict) -> None:
+    """It keeps failing: say so on the deal, and give Tom the email as a task (Margaret's own, when she made one)."""
+    business_id, who = enquiry["business_id"], mail_title(mail)
+    if work.get("reading"):
+        what = "finish with it"
+    else:
+        what = "read it"
+        # Noted as seen, so it isn't paid for again on every run.
+        note(db, enquiry, mail, {"kind": "other", "summary": "The agent couldn't read this email. Open it in Gmail."})
+    ask_tom(db, business_id, f"inbox:{mail['gmail_id']}", mail, f"{who}: I couldn't {what}. Please read it and answer")
+    db.log(business_id, f"Couldn't {what} after several tries, so it's on Tom's list", agent="Reply reader",
+           story=mail_story(mail), title=who, state="stuck")
+
+
+def ask_tom(db, business_id: str, key: str, mail: dict, title: str) -> None:
+    if db.rows("actions", business_id=f"eq.{business_id}", key=f"eq.{key}"):
+        return
+    db.save("actions", {"business_id": business_id, "key": key, "kind": "ask", "proposed_by": "Agent", "status": "open", "title": title[:200],
+                        "detail": f"Subject: {mail.get('subject') or 'none'}. The AI kept failing on it, so nothing was written or sent.",
+                        "payload": {"kind": "inbox", "gmail_id": mail["gmail_id"], "thread_id": mail.get("thread_id")}}, "business_id,key")
 
 
 def mail_story(mail: dict) -> str:
@@ -134,84 +212,118 @@ def mail_story(mail: dict) -> str:
     return f"mail:{mail['gmail_id']}"
 
 
+def mail_from(mail: dict) -> str:
+    return re.sub(r"\s*<.*", "", mail.get("sender") or "").strip('" ') or "the broker"
+
+
 def mail_title(mail: dict) -> str:
-    who = re.sub(r"\s*<.*", "", mail.get("sender") or "").strip('" ') or "the broker"
     files = len(mail.get("attachments") or [])
-    return f"Email from {who}" + (f", {files} file{'s' if files != 1 else ''}" if files else "")
+    return f"Email from {mail_from(mail)}" + (f", {files} file{'s' if files != 1 else ''}" if files else "")
 
 
-def handle(db, enquiry: dict, mail: dict, settings: dict, ask) -> None:
-    business_id = enquiry["business_id"]
-    story, title = mail_story(mail), mail_title(mail)
+def read(db, enquiry: dict, mail: dict, ask) -> dict:
+    """What the email is and asks for, checked against the email itself."""
     files = ", ".join(mail.get("attachments") or []) or "none"
     reading = ask(db, "Reply reader", gemini.READ,
                   f"{READ_PROMPT}\n\nThe buyer's enquiry:\n{enquiry.get('message') or ''}\n\nThe broker's reply\n"
                   f"From: {mail.get('sender')}\nSubject: {mail.get('subject')}\nAttachments: {files}\n\n{mail.get('body') or ''}",
-                  max_output=400, business_id=business_id)
-    kind = reading.get("kind") if reading.get("kind") in KINDS else "other"
-    found = links(reading, mail.get("body") or "")
-    summary = gemini.no_dashes(str(reading.get("summary") or "The broker replied."))[:500]
-    next_step = gemini.no_dashes(str(reading.get("next_step") or ""))[:200]
+                  max_output=400, business_id=enquiry["business_id"])
+    return {"kind": reading.get("kind") if reading.get("kind") in KINDS else "other",
+            "links": links(reading, mail.get("body") or ""),
+            "summary": gemini.no_dashes(str(reading.get("summary") or "The broker replied."))[:500],
+            "next_step": gemini.no_dashes(str(reading.get("next_step") or ""))[:200],
+            "needs_reply": bool(reading.get("needs_reply"))}
+
+
+def note(db, enquiry: dict, mail: dict, reading: dict) -> None:
+    """Keep the email with what it is, once. This is also the mark that it has been read."""
+    if db.rows("agent_emails", enquiry_id=f"eq.{enquiry['id']}", message_id=f"eq.{mail['gmail_id']}"):
+        return
     db.add("agent_emails", {"enquiry_id": enquiry["id"], "direction": "in", "message_id": mail["gmail_id"], "sender": mail.get("sender"),
-                            "subject": mail.get("subject"), "body": (mail.get("body") or "")[:20000], "kind": kind,
-                            "summary": summary, "at": mail["sent_at"]})
+                            "subject": mail.get("subject"), "body": (mail.get("body") or "")[:20000], "kind": reading["kind"],
+                            "summary": reading["summary"], "at": mail["sent_at"]})
+
+
+def finish(db, enquiry: dict, mail: dict, work: dict, settings: dict, ask, second_try: bool = False) -> None:
+    """Everything that follows from what the email says. Each step is marked once it's done, so a second try does only
+    what is left."""
+    business_id, reading, done = enquiry["business_id"], work["reading"], work.setdefault("done", [])
+    story, title = mail_story(mail), mail_title(mail)
+    kind, found, summary, next_step = reading["kind"], reading["links"], reading["summary"], reading["next_step"]
+    note(db, enquiry, mail, reading)
 
     if kind == "other_listing":
         # About another business: noted on the deal, and nothing for Tom to do on this one.
         db.log(business_id, f"About a different business: {summary}", agent="Reply reader", story=story, title=title)
         return
 
-    status = STATUS.get(kind, "Replied")
-    before = RANK.index(enquiry["status"]) if enquiry["status"] in RANK else -1
-    if RANK.index(status) > before:
-        db.set_status(enquiry, status, f"Read it: {summary}", story=story, agent="Reply reader", title=title)
-    else:
-        db.log(business_id, f"Read it: {summary}", agent="Reply reader", story=story, title=title)
+    if "status" not in done:
+        status = STATUS.get(kind, "Replied")
+        before = RANK.index(enquiry["status"]) if enquiry["status"] in RANK else -1
+        if RANK.index(status) > before:
+            db.set_status(enquiry, status, f"Read it: {summary}", story=story, agent="Reply reader", title=title)
+        else:
+            db.log(business_id, f"Read it: {summary}", agent="Reply reader", story=story, title=title)
+        done.append("status")
 
     tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
-    if kind == "documents" and tracking.get("stage") in EARLY_STAGES:
-        # The email says documents came; the stage waits for the files themselves (Tom's note, 16 Dec: deals moved to
-        # Documents in with nothing in the folder). The reader moves it once it has read real documents in the folder.
-        db.save("read_requests", {"business_id": business_id, "requested_by": EXPECTING_FILES,
-                                  "requested_at": datetime.now(timezone.utc).isoformat(), "story": story}, "business_id")
-        db.log(business_id, "The broker says documents were sent. The deal moves to Documents in once they're in its Drive folder.",
-               agent="Reply reader", story=story, title=title, state="working")
-    # Documents are the agents' job, not Tom's: links are saved into the deal's folder, the reader reads them, and the
-    # analyst gives Tom one task (meet, ask for more, or pass). Tom gets a task here only for what needs him.
-    needs_tom = [l for l in found if l["purpose"] != "documents"] if kind != "documents" else [l for l in found if l["purpose"] in ("nda", "booking")]
-    if kind in ("nda", "not_available") or (kind == "questions" and next_step) or needs_tom:
-        nda_url = next((l["url"] for l in found if l["purpose"] == "nda"), None)
-        attached_nda = kind == "nda" and any(re.search(r"nda|confidential|non.?disclosure", f, re.I) for f in mail.get("attachments") or [])
-        title = {"nda": "Complete the broker's confidentiality form" if nda_url
-                 else "Sign the NDA and send it back" if attached_nda
-                 else "Complete the broker's confidentiality form: use the button in the email",
-                 "not_available": "The broker says it's gone: pass on it?"}.get(kind, next_step or "Open the broker's links")
-        payload = {"gmail_id": mail["gmail_id"], "thread_id": mail.get("thread_id"), "kind": kind, "links": needs_tom}
-        if nda_url and kind == "nda":
-            payload["nda_url"] = nda_url
-        db.save("actions", {"business_id": business_id, "key": f"agent:{mail['gmail_id']}", "kind": "ask", "title": title[:200],
-                            "detail": summary, "proposed_by": "Agent", "payload": payload}, "business_id,key")
+    work.setdefault("stage", tracking.get("stage"))
+    if "files" not in done:
+        if kind == "documents" and tracking.get("stage") in EARLY_STAGES:
+            # The email says documents came; the stage waits for the files themselves (Tom's note, 16 Dec: deals moved to
+            # Documents in with nothing in the folder). The reader moves it once it has read real documents in the folder.
+            db.save("read_requests", {"business_id": business_id, "requested_by": EXPECTING_FILES,
+                                      "requested_at": datetime.now(timezone.utc).isoformat(), "story": story}, "business_id")
+            db.log(business_id, "The broker says documents were sent. The deal moves to Documents in once they're in its Drive folder.",
+                   agent="Reply reader", story=story, title=title, state="working")
+        done.append("files")
 
-    for link in found:
-        if link["purpose"] == "documents":
-            db.save("link_saves", {"business_id": business_id, "url": link["url"], "label": link["label"]}, "business_id,url")
+    if "task" not in done:
+        # Documents are the agents' job, not Tom's: links are saved into the deal's folder, the reader reads them, and the
+        # analyst gives Tom one task (meet, ask for more, or pass). Tom gets a task here only for what needs him.
+        needs_tom = [l for l in found if l["purpose"] != "documents"] if kind != "documents" else [l for l in found if l["purpose"] in ("nda", "booking")]
+        if kind in ("nda", "not_available") or (kind == "questions" and next_step) or needs_tom:
+            nda_url = next((l["url"] for l in found if l["purpose"] == "nda"), None)
+            attached_nda = kind == "nda" and any(re.search(r"nda|confidential|non.?disclosure", f, re.I) for f in mail.get("attachments") or [])
+            words = {"nda": "Complete the broker's confidentiality form" if nda_url
+                     else "Sign the NDA and send it back" if attached_nda
+                     else "Complete the broker's confidentiality form: use the button in the email",
+                     "not_available": "The broker says it's gone: pass on it?"}.get(kind, next_step or "Open the broker's links")
+            payload = {"gmail_id": mail["gmail_id"], "thread_id": mail.get("thread_id"), "kind": kind, "links": needs_tom}
+            if nda_url and kind == "nda":
+                payload["nda_url"] = nda_url
+            db.save("actions", {"business_id": business_id, "key": f"agent:{mail['gmail_id']}", "kind": "ask", "title": words[:200],
+                                "detail": summary, "proposed_by": "Agent", "payload": payload}, "business_id,key")
+        for link in found:
+            if link["purpose"] == "documents":
+                db.save("link_saves", {"business_id": business_id, "url": link["url"], "label": link["label"]}, "business_id,url")
+        done.append("task")
+
     # Answers to the analyst's questions (brokers like Bonza): the analyst reads them and gives Tom one task (meet, ask
     # more, or pass) instead of a reply. Files go through the document reader, which calls the analyst itself.
     if kind not in ("documents", "nda", "not_available") and analyst.is_answer(db, business_id, mail) \
             and story_stage(tracking.get("stage")) < story_stage("First meet"):
         evaluation = (db.rows("evaluations", business_id=f"eq.{business_id}") or [{}])[0]
         if evaluation.get("summary"):
+            if second_try and db.rows("actions", business_id=f"eq.{business_id}", key="like.decide:*", created_at=f"gte.{work['since']}"):
+                return  # Tom has the task already, and may have answered it
             analyst.review(db, business_id, evaluation["summary"], [*(evaluation.get("files") or []), mail["gmail_id"]], ask)
             return
     # An NDA is Tom's move first: the reply comes once he marks it done (after_done), so it never claims too early.
     # Documents get their answer after Tom's decision on the analyst's review (after_done), not before he's read them.
-    if reading.get("needs_reply") and kind not in ("not_available", "nda", "documents") and settings.get("agent_style"):
+    if reading["needs_reply"] and kind not in ("not_available", "nda", "documents") and settings.get("agent_style"):
+        # A second try: the email may be written already (the failure came after), or Tom has answered the broker himself.
+        if second_try and (tries.drafted(db, business_id, mail.get("thread_id"), work["since"]) or tries.answered(db, business_id, mail.get("thread_id"), work["since"])):
+            db.log(business_id, "Nothing left to write: the broker has an answer, or one is waiting for your yes", agent="Reply reader",
+                   story=story, title=title)
+            return
         draft(db, enquiry, mail, summary, settings, ask)
 
 
-def after_done(db, ask=gemini.ask) -> int:
+def after_done(db, ask=gemini.ask, now: datetime | None = None) -> int:
     """Tom marked one of his tasks done (signed the NDA, or the agent completed the form): propose the next email at
     once, so the deal keeps moving. Returns how many it proposed."""
+    now = now or datetime.now(timezone.utc)
     settings = {r["key"]: r["value"] for r in db.rows("settings", key="in.(agent_style,agent_signature,booking_link)")}
     if not settings.get("agent_style"):
         return 0
@@ -223,22 +335,46 @@ def after_done(db, ask=gemini.ask) -> int:
             step = DECIDE_STEP[payload["decision"]].format(missing="; ".join(payload.get("missing") or []) or "the latest financials and the lease")
         if not step or payload.get("followed") or not payload.get("gmail_id"):
             continue
+        # Read it again right before taking it: the NDA signer's job runs this step too, and may have it or be done with it.
+        payload = (db.rows("actions", id=f"eq.{action['id']}") or [action])[0].get("payload") or {}
+        if payload.get("followed") or tries.busy(payload.get("writing") or {}, now):
+            continue
+        business_id = action["business_id"]
+        mark = lambda **more: db.patch("actions", {"id": f"eq.{action['id']}"}, {"payload": {**payload, **more}})  # noqa: E731, B023
+        work = dict(payload.get("writing") or {})  # an earlier run couldn't write it
         mail = (db.rows("mail", gmail_id=f"eq.{payload['gmail_id']}") or [None])[0]
         # Deals Tom started by hand have no enquiry from the agent; the email still goes on the broker's thread.
-        enquiry = (db.rows("enquiries", business_id=f"eq.{action['business_id']}") or [None])[0] or {"business_id": action["business_id"], "message": ""}
-        db.patch("actions", {"id": f"eq.{action['id']}"}, {"payload": {**payload, "followed": True}})
-        if not mail or not enquiry:
+        enquiry = (db.rows("enquiries", business_id=f"eq.{business_id}") or [None])[0] or {"business_id": business_id, "message": ""}
+        if not mail or (work and settled(db, business_id, mail, work["since"])):
+            mark(followed=True)
             continue
-        if payload.get("kind") == "nda" and payload.get("nda_url") and tell_signed(db, action["business_id"], mail):
-            proposed += 1
-            continue
+        work.setdefault("since", now.isoformat())
+        mark(writing={**work, "busy": now.isoformat()})  # a run that is cut off leaves this, and is known to have tried
         try:
-            draft(db, enquiry, mail, step, settings, ask, step=step)
+            if not (payload.get("kind") == "nda" and payload.get("nda_url") and tell_signed(db, business_id, mail)):
+                draft(db, enquiry, mail, step, settings, ask, step=step)
+            mark(followed=True)
             proposed += 1
         except BudgetBlocked:
-            db.patch("actions", {"id": f"eq.{action['id']}"}, {"payload": {**payload, "followed": False}})
+            log.info("The AI budget said no, so the writer stopped. It tries again next run.")
+            mark(writing=work)
             break
+        except Exception as e:  # one email mustn't stop the others
+            log.info("The next email couldn't be written: %s", type(e).__name__)
+            stop = tries.count(work, e, now)
+            if stop:
+                ask_tom(db, business_id, f"write:{action['id']}", mail, f"I couldn't write the next email to {mail_from(mail)}. Please write it yourself")
+                db.log(business_id, "Couldn't write the next email after several tries, so it's on Tom's list", agent="Reply writer",
+                       story=mail_story(mail), title=mail_title(mail), state="stuck")
+            mark(writing=work, followed=stop)
     return proposed
+
+
+def settled(db, business_id: str, mail: dict, since: str) -> bool:
+    """Since the first try, the email was written after all, Tom wrote to the broker himself, or he passed."""
+    tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
+    return tracking.get("stage") == "Passed" or bool(tracking.get("archived_at")) \
+        or tries.drafted(db, business_id, mail.get("thread_id"), since) or tries.answered(db, business_id, mail.get("thread_id"), since)
 
 
 NOBODY = re.compile(r"no-?reply|do-?not-?reply|mailer-daemon|notifications?@", re.I)
@@ -373,7 +509,7 @@ def draft(db, enquiry: dict, mail: dict, summary: str, settings: dict, ask, step
     body = gemini.no_dashes(str(answer.get("email") or "")).strip()
     question = gemini.no_dashes(str(answer.get("question") or "Can I send this reply?")).strip()[:200]
     if not body:
-        return
+        raise gemini.GeminiError("The writer gave no email.")  # a failure like any other: tried again, never lost
     if settings.get("agent_signature"):
         body = f"{body}\n\n{settings['agent_signature']}"
     subject = mail.get("subject") or ""

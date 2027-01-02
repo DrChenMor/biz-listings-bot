@@ -8,9 +8,9 @@ up", "meeting is Thursday"), it works out which agent can do it and hands it ove
   meeting_date    the meeting goes on the desk, and the deal moves to First meet
   none            the agents can't (a call, a visit, a decision): the task stays Tom's, with why
 
-Each task is looked at once, with the cheap model. A task the agents finished is closed with what they did; one
-waiting on Tom (an email to approve) stays open. Everything goes in the deal's log. Run with the reply reader. The log
-says only counts: the repository is public.
+Each task is looked at once, with the cheap model; an answer that fails is tried again, three times at most (tries.py).
+A task the agents finished is closed with what they did; one waiting on Tom (an email to approve) stays open. Everything
+goes in the deal's log. Run with the reply reader. The log says only counts: the repository is public.
 """
 import logging
 from datetime import date, datetime, timedelta, timezone
@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 from .. import gemini
 from ..budget import BudgetBlocked
-from . import brain
+from . import brain, tries
 from .passing import says_pass
 from .followups import agent_can_send
 
@@ -59,6 +59,7 @@ def run(db, ask=gemini.ask, now: datetime | None = None) -> dict:
             break
         except gemini.GeminiError as e:
             log.info("The task router couldn't read a task: %s", type(e).__name__)
+            _again(db, task, task.get("payload") or {}, e, now, "the AI couldn't read this task")
             continue
         counts[kind] += 1
     return counts
@@ -70,6 +71,9 @@ def route(db, task: dict, ask, now: datetime) -> str:
     tracking = (db.rows("tracking", business_id=f"eq.{business_id}") or [{}])[0]
     mail = (db.rows("mail", business_id=f"eq.{business_id}", incoming="eq.true", order="sent_at.desc", limit="1") or [None])[0]
     today = now.astimezone(ZoneInfo("Australia/Perth")).date()
+    writing = (task.get("payload") or {}).get("writing")
+    if writing and mail:  # sorted on an earlier run, and only the email is left to write
+        return _write(db, task, {**task["payload"], "routed": "email"}, writing["what"], mail, ask, now)
     can_send = agent_can_send(business)
     prompt = PROMPT.format(
         today=today.isoformat(), name=tracking.get("display_name") or business.get("name") or "a business",
@@ -144,16 +148,46 @@ def route(db, task: dict, ask, now: datetime) -> str:
             return _did(db, task, payload, kind, "Passed. The broker never emailed, so there's no one to tell")
         if not mail:
             return _cant(db, task, payload, "no email from the broker yet, so there's no one to write to")
-        from .replies import email_for_task
-        if email_for_task(db, task, what, ask):
-            db.log(business_id, "Gave it to the reply writer: the email waits for your yes in Send now", agent="Task router",
-                   story=f"task:{task['id']}", title=task["title"][:120], state="waiting")
-            db.patch("actions", {"id": f"eq.{task['id']}"}, {"detail": "The agent wrote the email: it's waiting for your yes in Send now.",
-                                                             "payload": {**payload, "helped": True}})
-            return kind
-        return _cant(db, task, payload, "the writer couldn't write that email (the AI settings or style guide are missing)")
+        return _write(db, task, payload, what, mail, ask, now)
 
     return _cant(db, task, payload, gemini.no_dashes(str(answer.get("why_not") or "it needs you"))[:160])
+
+
+def _write(db, task: dict, payload: dict, what: str, mail: dict, ask, now: datetime) -> str:
+    """Hand the email to the writer. A failure keeps the task open for the next run instead of losing the email."""
+    from .replies import email_for_task
+    business_id = task["business_id"]
+    before = payload.get("writing")
+    work = before or {"what": what, "since": now.isoformat(), "thread_id": mail.get("thread_id")}
+    _mark(db, task, {**{k: v for k, v in payload.items() if k != "routed"}, "writing": work})
+    # A second try: the email may have been saved just before the failure.
+    if not (before and tries.drafted(db, business_id, work.get("thread_id"), work["since"])):
+        try:
+            wrote = email_for_task(db, task, what, ask)
+        except BudgetBlocked:
+            raise
+        except Exception as e:  # noqa: BLE001 - one task mustn't stop the others
+            log.info("An email Tom asked for couldn't be written: %s", type(e).__name__)
+            return _again(db, task, task["payload"], e, now, "the AI couldn't write this email")
+        if not wrote:
+            return _cant(db, task, {**payload, "routed": "email"}, "the writer couldn't write that email (the AI settings or style guide are missing)")
+    db.log(business_id, "Gave it to the reply writer: the email waits for your yes in Send now", agent="Task router",
+           story=f"task:{task['id']}", title=task["title"][:120], state="waiting")
+    done = {k: v for k, v in payload.items() if k not in ("writing", "failing")}
+    db.patch("actions", {"id": f"eq.{task['id']}"}, {"detail": "The agent wrote the email: it's waiting for your yes in Send now.",
+                                                     "payload": {**done, "routed": "email", "helped": True}})
+    return "email"
+
+
+def _again(db, task: dict, payload: dict, error: Exception, now: datetime, what: str) -> str:
+    """The AI failed on it: the next run tries again, and after three tries the task is Tom's, saying why."""
+    work = dict(payload.get("failing") or {})
+    if tries.count(work, error, now):
+        rest = {k: v for k, v in payload.items() if k not in ("failing", "writing")}
+        return _cant(db, task, {**rest, "routed": "none"}, f"{what} after {tries.MOST_TRIES} tries" if work.get("tries", 0) >= tries.MOST_TRIES
+                     else f"{what}: Google's AI has been down for two days")
+    _mark(db, task, {**payload, "failing": work})
+    return "none"
 
 
 def _mark(db, task: dict, payload: dict) -> None:

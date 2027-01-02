@@ -9,7 +9,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from . import away
+from . import away, tries
 
 HEALTH_KEY = "desk_health"
 TASKS_KEY = "dev_tasks"
@@ -101,6 +101,10 @@ def problems(db, now: datetime) -> list[dict]:
     if failed:
         found.append({"key": "drafts_failed", "kind": "stuck", "agent": "Reply writer",
                       "what": f"{len(failed)} emails couldn't be put in Gmail's drafts in the last 3 days"})
+    waiting = [w for w in tries.load(db).values() if (_at(w.get("failing_since")) or now) < now - timedelta(hours=2)]
+    if waiting:
+        found.append({"key": "replies_failing", "kind": "stuck", "agent": "Reply reader",
+                      "what": f"{len(waiting)} broker {'email has' if len(waiting) == 1 else 'emails have'} failed for over 2 hours: the agent keeps trying, and gives Tom a task if it can't"})
     links = db.rows("link_saves", status="eq.failed", made_at=f"gt.{(now - timedelta(days=3)).isoformat()}", select="id")
     if links:
         found.append({"key": "links_failed", "kind": "stuck", "agent": "Link fetcher",
